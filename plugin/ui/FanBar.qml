@@ -120,12 +120,18 @@ Item {
 
     // Shared chip tokens. A mirrored chip reverses the token order, never the reading direction,
     // so letters and numbers stay readable.
+    // Spins at a speed that follows the measured RPM, only while the fan turns and the pill is shown.
+    readonly property bool spinning: opts.fanAnimation && rpm > 0 && telemetryActive && (host?.visible ?? true)
+    readonly property real spinPeriod: rpm > 0 ? Math.max(600, 4000000 / rpm) : 4000
     property Component rotorToken: Component {
-        UI.BarGlyph {
+        UI.ShapeIcon {
             objectName: "rotorGlyph"
-            name: "fan"
-            size: root.textSize + Theme.spacingXS
+            glyph: "fan"
+            size: root.textSize + Theme.spacingS + 2
+            glyphScale: 0.66
             color: root.rpm <= 0 ? Theme.surfaceVariantText : root.accent
+            spinning: root.spinning
+            period: root.spinPeriod
             Accessible.ignored: true
         }
     }
@@ -389,10 +395,11 @@ Item {
             spacing: 5
             visible: root.asleep
             layoutDirection: root.mirrored ? Qt.RightToLeft : Qt.LeftToRight
-            DIcon {
+            UI.ShapeIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                name: "bedtime"
-                size: root.textSize + Theme.spacingXS
+                icon: "bedtime"
+                size: root.textSize + Theme.spacingS + 2
+                glyphScale: 0.66
                 color: root.accent
                 Accessible.ignored: true
             }

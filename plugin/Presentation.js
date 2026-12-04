@@ -226,3 +226,13 @@ function rpmProgress(rpm) {
     if (typeof rpm !== "number" || !isFinite(rpm) || rpm <= 0) return 0;
     return Math.min(1, rpm / 6000);
 }
+
+// ---- M3 Expressive shapes ------------------------------------------------------------------------
+// Each mode and device sits on its own shape from the M3 Expressive set (DMaterialShape names).
+var shapes = {
+    "Battery Saver": "clover4", "Quiet": "puffy", "Balanced": "cookie6", "Performance": "softBurst",
+    "Custom": "cookie9", "G-Mode": "burst",
+    chip: "square", card: "pill", fan: "cookie12", thermo: "pill", bolt: "gem", vram: "slanted",
+    gauge: "cookie4", asleep: "puffy"
+};
+function shapeFor(name) { return shapes[name] || "circle"; }

@@ -102,7 +102,10 @@ ShellRoot {
                     if (cpu.fan.temperature !== 84 || cpu.fan.rpm !== 5800 || !waited(300)) return;
                     check(named(cpuPill, "tempValue").color.toString() === named(gpuPill, "tempValue").color.toString(), "a hot reading keeps the normal text colour");
                     check(named(cpuPill, "rpmValue").color.toString() === named(gpuPill, "rpmValue").color.toString(), "a fast fan keeps the normal text colour");
-                    check(named(cpuPill, "rotorGlyph").rotation === 0 && named(gpuPill, "rotorGlyph").rotation === 0, "bar fan icons never rotate");
+                    check(cpu.fan.spinning && cpu.fan.spinPeriod < gpu.fan.spinPeriod, "a faster fan spins its icon faster");
+                    setOpt("fanAnimation", false);
+                    check(!cpu.fan.spinning && !gpu.fan.spinning, "the Spinning fans setting pauses the bar fans");
+                    setOpt("fanAnimation", true);
                     console.info("DELL_FANOPT_PASS: no heat colour or motion");
                     setOpt("fanPillHeat", false); setOpt("fanPillSpeedColor", false); setOpt("fanPillEffect", "off");
                     setOpt("fanPillTrend", true);

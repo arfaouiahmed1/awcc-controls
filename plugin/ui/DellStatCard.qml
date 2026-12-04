@@ -4,7 +4,7 @@ import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "." as Local
 
-// One measured fact: crisp vector icon badge, quiet label, bold value.
+// One measured fact: icon on an M3 shape, quiet label, bold value.
 Rectangle {
     id: root
     property string icon: ""
@@ -26,33 +26,19 @@ Rectangle {
         x: Theme.spacingS
         width: parent.width - Theme.spacingS * 2
         spacing: Theme.spacingS
-        Rectangle {
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(root.accent, 0.16)
-            Behavior on color { enabled: root.motionAllowed; DC.DColorAnim {} }
+        // The icon sits on its M3 Expressive shape, like everywhere else in the plugin.
+        Local.ShapeIcon {
+            objectName: "statIcon"
+            glyph: root.icon
+            size: 30
+            glyphScale: 0.56
+            color: root.accent
             anchors.verticalCenter: parent.verticalCenter
-            Local.BarGlyph {
-                id: vectorIcon
-                anchors.centerIn: parent
-                name: root.icon
-                size: Theme.iconSizeSmall
-                color: root.accent
-                Behavior on color { enabled: root.motionAllowed; DC.DColorAnim {} }
-            }
-            DIcon {
-                anchors.centerIn: parent
-                visible: !vectorIcon.hasGlyph
-                name: root.icon
-                filled: true
-                size: Theme.iconSizeSmall
-                color: root.accent
-                Behavior on color { enabled: root.motionAllowed; DC.DColorAnim {} }
-            }
         }
         Column {
             id: textCol
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 28 - parent.spacing
+            width: parent.width - 30 - parent.spacing
             StyledText { width: parent.width; text: root.label; font.pixelSize: Theme.fontSizeXSmall; color: Theme.surfaceVariantText; Behavior on color { enabled: root.motionAllowed; DC.DColorAnim {} } elide: Text.ElideRight }
             StyledText { width: parent.width; text: root.value; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; font.features: ({tnum:1}); color: Theme.surfaceText; Behavior on color { enabled: root.motionAllowed; DC.DColorAnim {} } elide: Text.ElideRight }
         }

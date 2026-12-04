@@ -2,8 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import qs.Common
 
-// Bold filled vector glyphs on a 24-unit grid (even-odd cutouts, never self-overlapping).
-// Matches ModeGlyph's crisp visual weight across tabs, stat cards, bar pills and alerts.
+// Filled vector glyphs on a 24-unit grid (even-odd cutouts), softened with a rounded outline.
 Item {
     id: root
     property string name: "thermo"   // chip | card | vram | bolt | thermo | gauge | flame | check | hourglass | fan
@@ -27,7 +26,7 @@ Item {
         // Temperature / Temp wall: sleek rounded thermometer stem + bulb, clean mercury cutout.
         "thermo": "M12 2.4A3 3 0 0 0 9 5.4V12.8A4.9 4.9 0 1 0 15 12.8V5.4A3 3 0 0 0 12 2.4ZM11 5.6A1 1 0 0 1 13 5.6V13.8H11ZM12 14.8A2.1 2.1 0 1 1 12 19A2.1 2.1 0 1 1 12 14.8Z",
         // RPM / Tachometer: sleek open-bottom speedometer arc with angled needle and hub.
-        "gauge": "M5.4 18.6A9.3 9.3 0 1 1 18.6 18.6L16.5 16.5A6.3 6.3 0 1 0 7.5 16.5ZM11.1 13.8A2.1 2.1 0 1 1 13.8 12.5L17.4 8.2L15.8 6.9L12.1 11.2A2.1 2.1 0 0 1 11.1 13.8Z",
+        "gauge": "M5.64 19.36A9 9 0 1 1 18.36 19.36L16.53 17.53A6.4 6.4 0 1 0 7.47 17.53ZM10.1 13A1.9 1.9 0 1 0 13.9 13A1.9 1.9 0 1 0 10.1 13ZM13.5 11.3L16.9 8.1L14.7 12.5Z",
         "hourglass": "M6 2.2H18V4.4H16.8V7.6L13.5 12L16.8 16.4V19.6H18V21.8H6V19.6H7.2V16.4L10.5 12L7.2 7.6V4.4H6Z",
         "flame": "M12.3 1.8C12.8 5.3 10 7.2 8.2 9.6 6.7 11.6 6 13.3 6 15.1A6.1 6.1 0 0 0 18 15.1C18 12.6 16.8 11 15.9 9.8 15.6 11 15 11.8 14.2 12.3 14.6 9 14 5.2 12.3 1.8ZM12 21.2A3.2 3.2 0 0 1 8.8 18C8.8 16.6 9.6 15.7 10.5 14.7 11.1 14 11.6 13.4 11.9 12.6 12.4 13.6 13.3 14.1 14 14.9 14.7 15.7 15.2 16.6 15.2 18A3.2 3.2 0 0 1 12 21.2Z",
         "check": "M12 2.5A9.5 9.5 0 1 0 12 21.5 9.5 9.5 0 0 0 12 2.5ZM10.4 16.7L6.5 12.8 7.9 11.4 10.4 13.9 16.1 8.2 17.5 9.6Z"
@@ -40,7 +39,11 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             fillColor: root.color
-            strokeColor: "transparent"
+            // Same rounded outline as ModeGlyph, so every icon shares one soft M3 Expressive weight.
+            strokeColor: root.color
+            strokeWidth: 1.2
+            joinStyle: ShapePath.RoundJoin
+            capStyle: ShapePath.RoundCap
             fillRule: ShapePath.OddEvenFill
             PathSvg { path: root.paths[root.name] ?? "" }
         }

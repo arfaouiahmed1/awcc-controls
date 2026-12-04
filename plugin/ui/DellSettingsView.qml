@@ -76,7 +76,7 @@ Item {
             {section:"Appearance & layout",key:"panelWidth",label:"Panel width",description:"Preferred popout width, clamped to the available screen.",kind:"slider",minimum:740,maximum:960,unit:" px"},
             {section:"Appearance & layout",key:"densityMode",label:"Panel density",description:"Follow Dux or pick a density for this panel only.",kind:"select",choices:[{label:"Follow Dux",value:"host"},{label:"Comfortable",value:"comfortable"},{label:"Compact",value:"compact"}]},
             {section:"Appearance & layout",key:"typeEmphasis",label:"Type style",description:"Heavy, wide sensor names with light numbers, or plainer headings.",kind:"select",choices:[{label:"Expressive",value:"expressive"},{label:"Restrained",value:"restrained"}]},
-            {section:"Appearance & layout",key:"fanAnimation",label:"Spinning fan",description:"Turn the fan in the panel at the measured speed. System reduced motion keeps it still."},
+            {section:"Appearance & layout",key:"fanAnimation",label:"Spinning fans",description:"Fans in the panel, bar and desktop turn at their measured speed. They stop when covered, idle, or with reduced motion."},
             {section:"Telemetry cards",key:"showPowerLine",label:"Power and VRAM",description:"Show package/GPU power and graphics memory use."},
             {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU utilization",description:"Show measured GPU activity beneath the instrument."},
             {section:"Telemetry cards",key:"showTccChip",label:"Thermal limit",description:"Show the active CPU temperature wall (TCC target). This does not change it."},
@@ -135,11 +135,23 @@ Item {
         id: body
         width: parent.width
         spacing: Theme.spacingM
-        StyledText {
-            text: root.heading
-            font.pixelSize: Theme.fontSizeXXLarge
-            font.weight: Font.Bold
-            color: Theme.surfaceText
+        Row {
+            spacing: Theme.spacingM
+            Local.ShapeIcon {
+                objectName: "headingIcon"
+                anchors.verticalCenter: parent.verticalCenter
+                mode: root.service?.displayIdentity?.mode ?? ""
+                glyph: mode ? "" : "fan"
+                size: 44
+                color: Theme.primary
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.heading
+                font.pixelSize: Theme.fontSizeXXLarge
+                font.weight: Font.Bold
+                color: Theme.surfaceText
+            }
         }
         StyledText {
             width: parent.width
@@ -153,8 +165,8 @@ Item {
             visible: root.instanceId === "" && !root.fixedCategory
             width: parent.width
             spacing: Theme.spacingXS
-            readonly property var choices: [{text:"Panel",value:"panel"},{text:"Bar",value:"bar"},{text:"Fans",value:"fan"},{text:"Desktop",value:"desktop"},{text:"Tuning",value:"tuning"}]
-            readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text)))+Theme.iconSizeSmall+Theme.spacingM*2+Theme.spacingS
+            readonly property var choices: [{text:"Panel",value:"panel",icon:"dashboard"},{text:"Bar",value:"bar",icon:"toolbar"},{text:"Fans",value:"fan",icon:"mode_fan"},{text:"Desktop",value:"desktop",icon:"desktop_windows"},{text:"Tuning",value:"tuning",icon:"tune"}]
+            readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text)))+Theme.iconSizeSmall*1.5+Theme.spacingM*3+Theme.spacingS
             readonly property int columns: width>=minimum*5+spacing*4?5:width>=minimum*3+spacing*2?3:width>=minimum*2+spacing?2:1
             readonly property int selected: ["panel","bar","fan","desktop","tuning"].indexOf(root.category)
             FontMetrics {id:categoryFont;font.family:DC.Style.fontFor("ui");font.pixelSize:Theme.fontSizeSmall;font.weight:Font.Medium}

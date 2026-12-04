@@ -89,7 +89,7 @@ PluginComponent {
     property Component modeHorizontal: Component {
         Row {
             spacing: Theme.spacingXS
-            UI.ModeGlyph { objectName: "modeIcon"; visible: root.barDisplay !== "text_only"; mode: root.controller?.displayIdentity?.mode ?? ""; fallback: root.modeGlyph; filled: !!root.controller?.identity; color: root.accent; size: root.iconSize; anchors.verticalCenter: parent.verticalCenter }
+            UI.ShapeIcon { objectName: "modeIcon"; visible: root.barDisplay !== "text_only"; mode: root.controller?.displayIdentity?.mode ?? ""; icon: mode ? "" : root.modeGlyph; filled: !!root.controller?.identity; color: root.accent; size: root.iconSize + 4; glyphScale: 0.62; anchors.verticalCenter: parent.verticalCenter }
             StyledText {
                 objectName: "modeLabel"
                 visible: root.barDisplay !== "icon_only"
@@ -136,14 +136,15 @@ PluginComponent {
     property Component modeVertical: Component {
         Column {
             spacing: Theme.spacingXS
-            UI.ModeGlyph {
+            UI.ShapeIcon {
                 objectName: "modeIcon"
                 visible: root.barDisplay !== "text_only"
                 mode: root.controller?.displayIdentity?.mode ?? ""
-                fallback: root.modeGlyph
+                icon: mode ? "" : root.modeGlyph
                 filled: !!root.controller?.identity
                 color: root.accent
-                size: root.iconSize
+                size: root.iconSize + 4
+                glyphScale: 0.62
                 anchors.horizontalCenter: parent.horizontalCenter
             }
             Item {

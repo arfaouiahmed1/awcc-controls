@@ -115,8 +115,10 @@ Item {
         anchors.centerIn: parent
         width: root.innerSide
         height: root.innerSide
-        shape: "cookie4"
+        shape: "cookie12"
         color: Theme.withAlpha(root.accent, 0.12)
+        // The M3 shape turns with the rotor, more slowly.
+        rotation: root.phase * 4
         Behavior on color { enabled: root.colorAnimOk; DC.DColorAnim {} }
     }
     Local.BarGlyph {

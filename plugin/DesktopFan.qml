@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -38,7 +39,12 @@ DesktopPluginComponent {
         : accentRole === "tertiary" ? Theme.onTertiaryContainer : (Theme.currentThemeData?.onPrimaryContainer ?? Theme.onPrimaryContainer)
     readonly property bool showTemperature: appearance.desktopShowTemperature
     readonly property bool telemetryActive: visible && !lockScreen
-    // Static card: the fan glyph does not spin on the desktop. Colour changes still respect reduced motion.
+    // Fans spin only while someone can see them: not when a window covers the desktop on this screen.
+    readonly property string hostScreenName: root.Window.window?.screen?.name ?? ""
+    readonly property bool desktopOccluded: typeof CompositorService !== "undefined" && CompositorService
+        && typeof CompositorService.filterCurrentWorkspace === "function" && Array.isArray(CompositorService.sortedToplevels)
+        ? CompositorService.filterCurrentWorkspace(CompositorService.sortedToplevels, hostScreenName).length > 0 : false
+    readonly property bool spinOk: appearance.fanAnimation && telemetryActive && !desktopOccluded
     readonly property bool colorAnimOk: telemetryActive && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property real bgOpacity: appearance.desktopBackgroundOpacity / 100
     readonly property real pad: Math.min(Theme.spacingM, width * 0.05)
@@ -111,7 +117,7 @@ DesktopPluginComponent {
         typeEmphasis: root.appearance.typeEmphasis
         accentRole: root.accentRole
         backgroundOpacity: root.bgOpacity
-        motionEnabled: false
+        motionEnabled: root.spinOk
         showDialArc: true
         showUsageChip: root.appearance.desktopShowChip
         usageLabel: root.usageChipFor(sensor)
@@ -168,7 +174,7 @@ DesktopPluginComponent {
             temperatureUnit: root.appearance.temperatureUnit
             typeEmphasis: root.appearance.typeEmphasis
             accentRole: root.accentRole
-            motionEnabled: false
+            motionEnabled: root.spinOk
             showDialArc: true
             showUsageChip: root.appearance.desktopShowChip
             usageLabel: root.usageChipFor("cpu")
@@ -208,7 +214,7 @@ DesktopPluginComponent {
             temperatureUnit: root.appearance.temperatureUnit
             typeEmphasis: root.appearance.typeEmphasis
             accentRole: root.accentRole
-            motionEnabled: false
+            motionEnabled: root.spinOk
             showDialArc: true
             showUsageChip: root.appearance.desktopShowChip
             usageLabel: root.usageChipFor("gpu")

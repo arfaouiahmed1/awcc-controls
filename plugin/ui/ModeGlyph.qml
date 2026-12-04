@@ -59,7 +59,7 @@ Item {
         property real turn: 0
         anchors.fill: parent
         transformOrigin: Item.Center
-        rotation: turn
+        rotation: glyph.turn || 0
         scale: 1
         Shape {
             visible: root.current !== null
@@ -69,7 +69,11 @@ Item {
             ShapePath {
                 fillColor: root.color
                 Behavior on fillColor { enabled: root.animated; DC.DColorAnim {} }
-                strokeColor: "transparent"
+                // A same-colour rounded outline softens every corner and thickens thin parts (M3 Expressive).
+                strokeColor: root.color
+                strokeWidth: 1.2
+                joinStyle: ShapePath.RoundJoin
+                capStyle: ShapePath.RoundCap
                 fillRule: ShapePath.OddEvenFill
                 PathSvg { path: (root.current ?? []).join(" ") }
             }
