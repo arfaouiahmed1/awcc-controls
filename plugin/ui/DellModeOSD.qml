@@ -15,27 +15,14 @@ DOSD {
     // Alt+Q presses queue in order; the head is the preset being applied now.
     readonly property var queue: controller?.queueTargets ?? []
     readonly property bool queueActive: queue.length > 0
-    property bool queueFull: false
-    Timer { id: fullTimer; interval: 1500; onTriggered: root.queueFull = false }
     readonly property string shownMode: queueActive ? queue[0] : mode
     readonly property string shownText: shownMode
-    readonly property var modeSubtitles: ({
-        "Battery Saver": "Extended runtime",
-        "Quiet": "Low-noise acoustics",
-        "Balanced": "Adaptive cooling",
-        "Performance": "High thermal headroom",
-        "Custom": "Custom CPU policy",
-        "G-Mode": "Maximum cooling"
-    })
-    readonly property string shownSubtitle: queueFull ? "Queue full, wait for the current change"
-        : queueActive ? "Applying" + (queue.length > 1 ? " · then " + queue.slice(1).join(", ") : "")
-        : (modeSubtitles[mode] ?? "")
     readonly property var tones: ({"Battery Saver": Theme.tertiary, "Quiet": Theme.primary, "Balanced": Theme.primary,
         "Performance": Theme.secondary, "Custom": Theme.secondary, "G-Mode": Theme.error})
 
     readonly property real slot: 112
     osdWidth: slot * 3
-    osdHeight: 104
+    osdHeight: 86
     autoHideInterval: 2200
     enableMouseInteraction: false
 
@@ -54,7 +41,6 @@ DOSD {
         function onDisplayIdentityChanged() { root.observe(); }
         function onQueueTargetsChanged() { if (root.primed && root.queue.length > 0 && root.osdOn()) root.show(); }
         function onRejectedAtChanged() {
-            root.queueFull = true; fullTimer.restart();
             if (root.osdOn()) { root.show(); root.contentLoader.item?.refuse(); }
         }
     }
@@ -96,8 +82,8 @@ DOSD {
             id: window
             objectName: "modeStrip"
             width: parent.width
-            height: 64
-            y: 10
+            height: 62
+            y: 6
             clip: true
             visible: !stage.special
             transform: Translate { id: nudge; x: 0 }
@@ -119,10 +105,11 @@ DOSD {
                         Column {
                             anchors.centerIn: parent
                             spacing: 4
-                            Local.ModeGlyph {
+                            Local.LiquidGlyph {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 mode: cell.name
-                                filled: !(cell.current && stage.applying)
+                                applying: cell.current && stage.applying
+                                animated: stage.animated
                                 size: cell.current ? 26 : 20
                                 color: cell.current ? (root.tones[cell.name] ?? Theme.primary) : Theme.surfaceText
                             }
@@ -145,10 +132,11 @@ DOSD {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 14
             spacing: 4
-            Local.ModeGlyph {
+            Local.LiquidGlyph {
                 anchors.horizontalCenter: parent.horizontalCenter
                 mode: root.shownMode
-                filled: !stage.applying
+                applying: stage.applying
+                animated: stage.animated
                 size: 28
                 color: root.tone
             }
@@ -160,40 +148,17 @@ DOSD {
                 color: Theme.surfaceText
             }
         }
-        // Under the current mode: fills while the change is applied, then stays as a solid mark.
+        // Under the current mode once it is confirmed: a line that grows out from the centre.
         Rectangle {
-            id: progress
-            objectName: "applyingLine"
+            objectName: "confirmLine"
+            readonly property real full: root.slot * 0.4
             anchors.horizontalCenter: parent.horizontalCenter
             y: window.y + window.height + 2
             height: 2
             radius: 1
             color: root.tone
-            readonly property real full: root.slot * 0.42
-            property real fillWidth: full
-            width: stage.applying ? fillWidth : full
-            opacity: stage.applying ? 0.9 : 0.55
-            NumberAnimation { id: fill; target: progress; property: "fillWidth"; from: 0; to: progress.full; duration: 1400; easing.type: Easing.OutCubic }
-            function sync() {
-                fill.stop();
-                fillWidth = stage.applying && stage.animated ? 0 : full;
-                if (stage.applying && stage.animated) fill.restart();
-            }
-            // The pop-up can open already applying, so start on creation as well as on change.
-            Component.onCompleted: sync()
-            Connections { target: stage; function onApplyingChanged() { progress.sync(); } }
-        }
-        StyledText {
-            objectName: "modeSubtitle"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: progress.y + 8
-            width: parent.width - Theme.spacingL * 2
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: root.shownSubtitle
-            font.pixelSize: Theme.fontSizeXSmall
-            font.weight: Font.Medium
-            color: Theme.surfaceVariantText
+            width: stage.applying ? 0 : full
+            Behavior on width { enabled: stage.animated; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         }
         // A refused press (queue full): a short sideways shake, like a locked selector.
         SequentialAnimation {

@@ -11,6 +11,12 @@ ShellRoot {
     property var osd: null
     readonly property var modes: ["Quiet", "Balanced", "Performance", "Battery Saver", "Custom", "G-Mode", "Balanced"]
     function check(ok, text) { if (!ok) throw new Error(text); }
+    function all(item, name, out) {
+        out = out || [];
+        if (item?.objectName === name) out.push(item);
+        for (var child of item?.children ?? []) all(child, name, out);
+        return out;
+    }
     function named(item, name) {
         if (item?.objectName === name) return item;
         for (var child of item?.children ?? []) { var found = named(child, name); if (found) return found; }
@@ -38,25 +44,27 @@ ShellRoot {
                     fake.queueTargets = ["Performance", "Battery Saver"];
                 } else if (step === 1) {
                     check(root.osd.shouldBeVisible, "a queued change opens the pop-up");
-                    check(root.osd.shownText === "Performance" && root.osd.shownSubtitle === "Applying · then Battery Saver", "applying text: " + root.osd.shownSubtitle);
+                    check(root.osd.shownText === "Performance", "the pop-up shows the target mode while applying");
                     check(named(stage, "modeStrip").visible && stage.position % 4 === 3, "the strip moves to Performance");
-                    check(named(stage, "applyingLine").width < named(stage, "applyingLine").full, "the line under the target fills while applying");
+                    check(all(stage, "liquid").some(l => l.height < l.parent.height), "the target icon is still filling while applying");
+                    check(named(stage, "confirmLine").width < named(stage, "confirmLine").full, "no confirm line until the change is confirmed");
                     fake.queueTargets = [];
                 } else if (step >= 2 && step < 2 + root.modes.length) {
                     var mode = root.modes[step - 2];
                     fake.displayIdentity = {mode: mode, turbo: "efficient"};
                     check(root.osd.mode === mode && root.osd.shownText === mode, "confirmed " + mode);
-                    check(!stage.applying && named(stage, "applyingLine").width === named(stage, "applyingLine").full, "a confirmed mode has a full line");
+                    check(!stage.applying, "confirmed");
+                    check(all(stage, "liquid").every(l => l.height === l.parent.height || !l.parent.visible), "every icon is full once confirmed");
                     var special = mode === "Custom" || mode === "G-Mode";
                     check(named(stage, "specialMode").visible === special && named(stage, "modeStrip").visible === !special, "Custom and G-Mode stand apart from the strip: " + mode);
                     if (!special) check(stage.presets[stage.position % 4] === mode, "the strip centres " + mode + " (position " + stage.position + ", target " + stage.target + ", shown " + root.osd.shownMode + ")");
                 } else if (step === 2 + root.modes.length) {
                     fake.rejectedAt = Date.now();
-                    check(root.osd.shownSubtitle.indexOf("Queue full") === 0, "a refused press says the queue is full");
+                    check(named(stage, "modeSubtitle") === null, "no description text anywhere");
                     SettingsData.reduceMotion = true;
                     fake.queueTargets = ["Quiet"];
                 } else if (step === 3 + root.modes.length) {
-                    check(named(stage, "applyingLine").width === named(stage, "applyingLine").full && stage.position % 4 === 1, "reduced motion: no fill animation, the strip jumps straight to Quiet");
+                    check(stage.position % 4 === 1, "reduced motion: the strip jumps straight to Quiet");
                     fake.queueTargets = []; fake.displayIdentity = {mode: "Quiet", turbo: "efficient"};
                     SettingsData.reduceMotion = false;
                     console.info("DELL_SMOKE_PASS: mode pop-up applies, confirms every mode and reports a full queue");
