@@ -540,7 +540,7 @@ def custom_capabilities():
         lower, upper = max(65, critical - maximum), min(95, critical)
         if lower > upper or not _startup_cpu_ready(upper):
             return None
-        return {'power_min_w': 15, 'power_max_w': 115,
+        return {'power_min_w': 15, 'power_max_w': cpu_power_max_w(),
                 'target_min_c': lower, 'target_max_c': upper}
     except (OSError, TypeError, ValueError):
         return None
@@ -713,8 +713,11 @@ def apply_turbo_policy(profile, mode=None):
         print(f"Error: invalid turbo policy '{profile}'", file=sys.stderr)
         return False
     tuning = mode_tuning(mode) if mode in MODE_POWER_W else None
-    power_limits = (tuning["pl1"], tuning["pl2"]) if tuning else TURBO_POWER_W[profile]
-    target_c = tuning["tcc"] if tuning else TURBO_TARGET_C[profile]
+    if not tuning:
+        pl1, pl2 = TURBO_POWER_W[profile]
+        tuning = dict(cap_power({"pl1": pl1, "pl2": pl2}), tcc=TURBO_TARGET_C[profile])
+    power_limits = (tuning["pl1"], tuning["pl2"])
+    target_c = tuning["tcc"]
     if not _apply_turbo_policy(profile, power_w=power_limits, target_c=target_c):
         safe_cpu_fallback(f"failed to apply {profile}")
         return False
@@ -853,6 +856,44 @@ STOCK_FILE_NAME = "stock-cpu.json"
 TUNED_BOOT_NAME = "tuned-boot.json"
 EPP_CHOICES = ("power", "balance_power", "balance_performance", "performance")
 TUNING_POWER_RANGE = (5, 115)
+CPUINFO_PATH = Path("/proc/cpuinfo")
+# Intel's "maximum turbo power" (PL2) per model family; the kernel doesn't expose it.
+# shortcut: covers the 12th-14th gen H/HX and Core Ultra H chips in G-series and Alienware laptops; add rows for others.
+CPU_MAX_TURBO_W = (
+    (re.compile(r"\bi[579]-1[234]\d{3}HX\b"), 157),
+    (re.compile(r"\bi5-1[23]\d{3}H\b"), 95),
+    (re.compile(r"\bi[79]-1[23]\d{3}HK?\b"), 115),
+    (re.compile(r"\bUltra [579] 1\d5H\b"), 115),
+)
+_cpu_power_max = None
+
+
+def cpu_power_max_w():
+    """Highest package power limit this CPU supports: Intel's max turbo power for a known model,
+    else the peak power the CPU reports through RAPL, never above TUNING_POWER_RANGE."""
+    global _cpu_power_max
+    if _cpu_power_max is None:
+        supported = None
+        try:
+            model = next((line.split(":", 1)[1] for line in CPUINFO_PATH.read_text().splitlines()
+                          if line.startswith("model name")), "")
+            supported = next((watts for pattern, watts in CPU_MAX_TURBO_W if pattern.search(model)), None)
+        except OSError:
+            pass
+        if supported is None:
+            try:
+                peak = int(_rapl_constraint(RAPL_PATHS[0], "peak_power").read_text()) // 1_000_000
+                supported = peak if 15 <= peak <= 400 else None
+            except (OSError, ValueError, AttributeError):
+                pass
+        _cpu_power_max = min(TUNING_POWER_RANGE[1], supported or TUNING_POWER_RANGE[1])
+    return _cpu_power_max
+
+
+def cap_power(entry):
+    """Keeps a mode's limits within what the CPU supports, sustained no higher than boost."""
+    pl2 = min(entry["pl2"], cpu_power_max_w())
+    return dict(entry, pl1=min(entry["pl1"], pl2), pl2=pl2)
 MODE_KEYS = {"battery": "Battery Saver", "quiet": "Quiet", "balanced": "Balanced",
              "performance": "Performance", "gmode": "G-Mode"}
 
@@ -876,11 +917,11 @@ def tcc_range():
     return (low, high) if low <= high else None
 
 
-def validate_mode_tuning(entry, ceiling=None):
+def validate_mode_tuning(entry, ceiling=None, power_max=None):
     if not isinstance(entry, dict):
         raise ValueError("mode tuning must be an object")
     pl1, pl2, tcc = entry.get("pl1"), entry.get("pl2"), entry.get("tcc")
-    low, high = TUNING_POWER_RANGE
+    low, high = TUNING_POWER_RANGE[0], power_max or TUNING_POWER_RANGE[1]
     if not all(type(v) is int for v in (pl1, pl2, tcc)) or not low <= pl1 <= pl2 <= high:
         raise ValueError(f"power limits must be whole watts from {low} to {high}, sustained no higher than boost")
     tlow, thigh = ceiling or (65, 95)
@@ -922,7 +963,7 @@ def load_tuning():
     data = _read_state_json(TUNING_FILE_NAME) or {}
     overrides = _tuning_overrides()
     return {"enabled": data.get("enabled") is True,
-            "modes": {mode: overrides.get(mode) or default_mode_tuning(mode) for mode in MODE_POWER_W},
+            "modes": {mode: cap_power(overrides.get(mode) or default_mode_tuning(mode)) for mode in MODE_POWER_W},
             "customised": sorted(overrides)}
 
 
@@ -1065,7 +1106,7 @@ def set_mode_tuning(key, entry):
     mode = MODE_KEYS.get(key)
     if mode is None:
         raise ValueError("mode must be one of " + ", ".join(MODE_KEYS))
-    entry = validate_mode_tuning(entry, tcc_range())
+    entry = validate_mode_tuning(entry, tcc_range(), cpu_power_max_w())
     with CliLock():
         overrides = _tuning_overrides()
         if entry == default_mode_tuning(mode):
@@ -1086,7 +1127,7 @@ def tuning_status():
     stock = _read_state_json(STOCK_FILE_NAME)
     ceiling = tcc_range()
     return dict(state, defaults={mode: default_mode_tuning(mode) for mode in MODE_POWER_W},
-                limits={"power_min_w": TUNING_POWER_RANGE[0], "power_max_w": TUNING_POWER_RANGE[1],
+                limits={"power_min_w": TUNING_POWER_RANGE[0], "power_max_w": cpu_power_max_w(),
                         "tcc_min_c": ceiling[0] if ceiling else None, "tcc_max_c": ceiling[1] if ceiling else None},
                 epp_choices=list(EPP_CHOICES),
                 blocked=tuning_missing_interfaces(),

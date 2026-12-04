@@ -61,11 +61,13 @@ Off by default. When on, each of Battery Saver, Quiet, Balanced, Performance and
 
 | Value | Range | Balanced default |
 |---|---|---|
-| Sustained power (PL1) | 5–115 W, no higher than boost | 45 W |
-| Boost power (PL2) | 5–115 W | 65 W |
+| Sustained power (PL1) | 5 W up to the CPU's limit, no higher than boost | 45 W |
+| Boost power (PL2) | 5 W up to the CPU's limit | 65 W |
 | Temperature ceiling | what the CPU's TCC offset allows, within 65–95 °C | 90 °C |
 | Turbo | off, efficient (78 % max clock), full | efficient |
 | Energy preference | power saving, balanced power, balanced performance, performance | balanced performance |
+
+The CPU's limit is Intel's maximum turbo power for that model, or the peak power the CPU reports when the model isn't known, and never more than 115 W. An i5-12500H stops at 95 W; i7 and i9 H chips and every HX chip get the full 115 W. Values saved before you changed CPUs, or before 1.0.12, are lowered to it when they're applied.
 
 Each change applies on release, and right away if that mode is active. *Reset* puts a mode back to its defaults.
 

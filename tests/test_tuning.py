@@ -153,6 +153,36 @@ class ModeTuningTests(fixtures.CpuPolicyTests):
         with self.assertRaises(ValueError):
             self.m.set_mode_tuning("custom", good)
 
+    def cpu(self, model):
+        self.put("cpuinfo", f"processor\t: 0\nmodel name\t: {model}\n")
+
+    def test_power_limits_stop_at_the_cpus_max_turbo_power(self):
+        self.cpu("12th Gen Intel(R) Core(TM) i5-12500H")
+        self.assertEqual(self.m.tuning_status()["limits"]["power_max_w"], 95)
+        self.assertEqual(self.m.load_tuning()["modes"]["G-Mode"], self.m.default_mode_tuning("G-Mode"), "65/95 W fits")
+        with self.assertRaisesRegex(ValueError, "from 5 to 95"):
+            self.m.set_mode_tuning("performance", {"pl1": 55, "pl2": 96, "tcc": 92, "turbo": "full", "epp": "performance"})
+        self.assertEqual(self.m.custom_capabilities()["power_max_w"], 95)
+
+    def test_values_saved_before_the_cap_are_lowered_when_applied(self):
+        self.cpu("12th Gen Intel(R) Core(TM) i5-12500H")
+        self.m._write_custom_file("tuning.json", {"enabled": True, "modes": {
+            "Balanced": {"pl1": 110, "pl2": 115, "tcc": 90, "turbo": "full", "epp": "performance"}}})
+        self.assertEqual(self.m.set_mode("balanced"), "Balanced")
+        self.assertEqual(self.m.read_power_limits(), (95, 95))
+
+    def test_hx_chips_and_unknown_cpus_never_go_past_the_tuning_range(self):
+        self.cpu("13th Gen Intel(R) Core(TM) i7-13650HX")
+        self.assertEqual(self.m.cpu_power_max_w(), 115, "157 W spec, still capped at 115")
+
+    def test_an_unknown_cpu_is_capped_at_the_peak_power_it_reports(self):
+        self.cpu("Some Future CPU")
+        self.put("powercap/intel-rapl:0/constraint_2_name", "peak_power")
+        self.put("powercap/intel-rapl:0/constraint_2_power_limit_uw", "60000000")
+        self.assertEqual(self.m.cpu_power_max_w(), 60)
+        self.m.set_mode("performance")
+        self.assertEqual(self.m.read_power_limits(), (55, 60), "boost lowered, sustained kept below it")
+
     def test_tcc_ceiling_follows_what_the_cpu_can_enforce(self):
         self.put("thermal/cooling_device0/max_state", 10)
         self.assertEqual(self.m.tcc_range(), (90, 95))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.12 – 2026-12-04
+
+- CPU tuning's power sliders stop at what the CPU supports: Intel's maximum turbo power for known models (95 W on an i5-12500H, 115 W on i7/i9 H chips; HX chips stay at 115 W), otherwise the peak power the CPU reports. Saved values above it are lowered when applied, and Custom uses the same limit.
+
 ## 1.0.11 – 2026-12-04
 
 - The curl installer asks before each step and can set up everything: it offers to install AWCC for Linux when it's missing (Arch-based distros: `awcc-bin` from the AUR with the kernel headers DKMS needs; Debian and Ubuntu: built from source), load `acpi_call`, start `awccd`, give CPU tuning permissions (Intel) and add the Alt+Q shortcut. Questions read from the terminal, so they work under `curl | sh`; with no terminal the sudo steps are skipped, and `sh -s -- --yes` accepts them all. It ends with the setup check.
