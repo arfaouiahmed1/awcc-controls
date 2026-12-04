@@ -127,3 +127,30 @@ test('queue projection handles an unknown previous preset without inventing one'
  assert.deepEqual(Array.from(c.project(s)),[]);
  assert.equal(c.finish(s,0,JSON.stringify(d),2001),null);assert.match(s.error,/normal preset/i);
 });
+test('tuning actions build exact argv and reject anything outside the ranges',()=>{
+ const c=core();
+ assert.deepEqual(Array.from(c.args('tuning',true)),['tuning','on']);
+ assert.deepEqual(Array.from(c.args('tuning',false)),['tuning','off']);
+ const good={mode:'balanced',pl1:40,pl2:60,tcc:85,turbo:'full',epp:'balance_power'};
+ assert.deepEqual(Array.from(c.args('modeTune',good)),['tuning','set','balanced','40','60','85','full','balance_power']);
+ for(const bad of [{pl1:61},{pl1:4},{pl2:116},{tcc:96},{tcc:64},{pl1:40.5},{turbo:'max'},{epp:'fast'},{mode:'custom'},{mode:'quiet; rm'},{pl1:'40'}])
+  assert.equal(c.args('modeTune',Object.assign({},good,bad)),null,JSON.stringify(bad));
+ for(const bad of ['on',1,null,undefined])assert.equal(c.args('tuning',bad),null,String(bad));
+});
+test('tuning changes are verified by read-back and a mismatch stops the queue',()=>{
+ const c=core(),s=c.create();fresh(c,s,'Balanced');
+ const good={mode:'balanced',pl1:40,pl2:60,tcc:85,turbo:'full',epp:'balance_power'};
+ const withTuning=(enabled,modes,stamp)=>Object.assign(data('Balanced',stamp),{tuning:{enabled,modes}});
+ c.request(s,'tuning',true,2000);c.request(s,'modeTune',good,2000);
+ assert.deepEqual(Array.from(c.finish(s,0,JSON.stringify(withTuning(false,{},2001)),2001)),['tuning','on']);
+ c.finish(s,0,'ok',2002);
+ assert.deepEqual(Array.from(c.finish(s,0,JSON.stringify(withTuning(true,{},2003)),2003)).slice(0,3),['tuning','set','balanced']);
+ c.finish(s,0,'ok',2004);
+ const wrong={Balanced:Object.assign({},good,{pl1:45})};delete wrong.Balanced.mode;
+ assert.equal(c.finish(s,0,JSON.stringify(withTuning(true,wrong,2005)),2005),null);
+ assert.match(s.error,/Tuning read-back mismatch/);
+ const s2=c.create();fresh(c,s2,'Balanced');c.request(s2,'tuning',true,2000);
+ c.finish(s2,0,JSON.stringify(withTuning(false,{},2001)),2001);c.finish(s2,0,'ok',2002);
+ assert.equal(c.finish(s2,0,JSON.stringify(withTuning(true,{},2003)),2003),null);
+ assert.equal(s2.error,'');assert.equal(s2.pending,false);
+});

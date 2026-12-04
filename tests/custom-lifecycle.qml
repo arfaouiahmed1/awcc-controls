@@ -31,6 +31,7 @@ ShellRoot {
         property bool busy:false
         property bool stale:false
         property bool canAct:true
+        property bool tuningOn:true
         property string error:""
         function metricNumber(key){return null;}
         function metricValue(key,unit){return "Unavailable";}

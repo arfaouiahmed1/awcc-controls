@@ -142,7 +142,9 @@ FocusScope {
                         width:parent.width
                         readonly property var order:["Battery Saver","Quiet","Balanced","Performance","Custom"]
                         currentIndex:order.indexOf(root.identity?.mode)
-                        model:[{text:"Battery Saver",mode:"Battery Saver",value:"battery"},{text:"Quiet",mode:"Quiet",value:"quiet"},{text:"Balanced",mode:"Balanced",value:"balanced"},{text:"Performance",mode:"Performance",value:"performance"},{text:"Custom",mode:"Custom",value:"custom"}]
+                        // Custom needs CPU tuning, so it is offered only while tuning is on.
+                        model:[{text:"Battery Saver",mode:"Battery Saver",value:"battery"},{text:"Quiet",mode:"Quiet",value:"quiet"},{text:"Balanced",mode:"Balanced",value:"balanced"},{text:"Performance",mode:"Performance",value:"performance"}]
+                            .concat(root.service?.tuningOn ? [{text:"Custom",mode:"Custom",value:"custom"}] : [])
                         controlsEnabled:(root.service?.canAct??false)&&root.service?.identity?.mode!=="G-Mode"
                         customSelected:root.customActive
                         customEnabled:(root.service?.canAct??false)&&root.identity?.mode!=="G-Mode"&&!!root.service?.customPolicy?.available
@@ -185,7 +187,7 @@ FocusScope {
                 Column {
                     width:parent.width
                     spacing:Theme.spacingXS
-                    visible:root.options.showTurboControls
+                    visible:root.options.showTurboControls && (root.service?.tuningOn ?? false)
                     Row {
                         width: parent.width
                         spacing: Theme.spacingS

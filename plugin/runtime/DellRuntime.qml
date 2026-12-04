@@ -52,6 +52,9 @@ Item {
     readonly property var displayIdentity: confirmedIdentity || identity
     // The NVIDIA dGPU is runtime-suspended (fresh sample only). Its fan/board readings still come from the EC.
     readonly property bool gpuAsleep: healthy && Model.gpuAsleep(snapshot, now)
+    // CPU tuning state from the backend. Off (stock) unless the user turned it on.
+    readonly property var tuning: snapshot?.tuning ?? null
+    readonly property bool tuningOn: tuning?.enabled === true
     readonly property bool canAct: identity !== null && !pending
     property int requestId: 0
     property int completedId: 0

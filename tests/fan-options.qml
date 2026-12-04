@@ -75,6 +75,8 @@ ShellRoot {
                     step = 1;
                 } else if (step === 1) {
                     if (!waited(700)) return;
+                    // The fixture window lives in the hidden scratchpad, so lay rows out explicitly.
+                    settle(cpuPill); settle(gpuPill);
                     check(named(cpuPill, "chipLabelIcon").visible && !named(cpuPill, "chipLabel").visible, "icons replace the CPU label");
                     check(named(cpuPill, "rpmUnitIcon").visible && !named(cpuPill, "rpmUnit").visible, "gauge icon replaces the RPM word");
                     check(x(cpuPill, "rpmUnitIcon") < x(cpuPill, "rpmValue"), "icon leads its number");

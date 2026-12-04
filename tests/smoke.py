@@ -18,7 +18,7 @@ FIXTURES = {
     "--fanchips": "fanchips", "--fan-options": "fan-options", "--thermal-deck": "thermal-deck",
     "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
     "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
-    "--osd": "osd",
+    "--osd": "osd", "--tuning": "tuning",
 }
 chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
 assert len(chosen) <= 1, "pick one fixture flag per run"
@@ -27,7 +27,7 @@ visual = "--visual" in sys.argv
 startup = fixture == "startup"
 fan_options = fixture == "fan-options"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from shell_env import shell_source, shot_dir
+from shell_env import shell_source, shot_dir, run_in_scratchpad
 
 source = shell_source()
 shots = shot_dir()
@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
         env.pop(key, None)
     if startup:
         env["PATH"] = "/nonexistent-dell-startup-fixture"
-    result = subprocess.run(["/usr/bin/qs", "-p", str(root), "--no-color"], env=env, capture_output=True, text=True, timeout=(150 if fan_options else 25))
+    result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=(150 if fan_options else 25), show=visual or fixture == "native-visuals")
     output = result.stdout + result.stderr
     print(output)
     print("Runner exit:", result.returncode)

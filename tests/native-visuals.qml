@@ -49,7 +49,7 @@ ShellRoot {
         var stamp=Date.now(),opt=next??{},asleep=!!opt.asleep,mode=opt.mode??"Balanced";
         var limits={power_min_w:15,power_max_w:50,target_min_c:65,target_max_c:90};
         Dell.DellService.snapshot={mode:mode,turbo_mode:mode==="G-Mode"?"full":"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,
-            tcc_target_c:mode==="Custom"?80:85,power_limit_w:mode==="Custom"?35:45,cpu_power_w:12.4,device_model:"Dell G15 5520",
+            tuning:{enabled:true},tcc_target_c:mode==="Custom"?80:85,power_limit_w:mode==="Custom"?35:45,cpu_power_w:12.4,device_model:"Dell G15 5520",
             custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null},
             gpu_suspended:asleep,gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:37,
             sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400}};

@@ -40,7 +40,7 @@ ShellRoot {
             sensors: {sampled_at_ms: stamp, valid: {cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true}, cpu_temp:60,gpu_temp:50,cpu_rpm:0,gpu_rpm:1200}};
     }
     function setState(data, healthy, busy, pending, error) {
-        Dell.DellService.snapshot = data;
+        Dell.DellService.snapshot = data ? Object.assign({tuning: {enabled: true}}, data) : data;
         Dell.DellService.healthy = healthy;
         Dell.DellService.busy = busy;
         Dell.DellService.pending = pending;
@@ -113,7 +113,7 @@ ShellRoot {
                     check(named(view,"thermalDeck")!==null,"connected thermal deck replaces equal cards");
                     check(named(view,"presetGroup").currentIndex === -1, "first read selects nothing");
                     check(!button(view,"Full").enabled, "first read disables hardware actions");
-                    check(named(view,"turboReadState").visible && named(view,"turboReadState").text === "Reading…", "empty turbo selection is explicitly reading, never presented as Full");
+                    check(!named(view,"turboHeading").visible, "turbo controls stay hidden until the first read says CPU tuning is on, never presented as Full");
                     
                     check(named(view,"instrumentValue").text === "–", "no fake temperature");
                     console.info("DELL_STATE_PASS: first read");

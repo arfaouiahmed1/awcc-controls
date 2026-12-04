@@ -8,7 +8,22 @@ function customLimits(limits) {
         && limits.power_min_w >= 15 && limits.power_max_w <= 115 && limits.power_min_w <= limits.power_max_w
         && limits.target_min_c >= 65 && limits.target_max_c <= 95 && limits.target_min_c <= limits.target_max_c;
 }
-function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0,requestedAt:0,refreshedForFull:false}; }
+var tuneModes = {battery:"Battery Saver", quiet:"Quiet", balanced:"Balanced", performance:"Performance", gmode:"G-Mode"};
+var eppChoices = ["power","balance_power","balance_performance","performance"];
+function validTune(v) {
+    return !!v && tuneModes[v.mode] !== undefined && [v.pl1,v.pl2,v.tcc].every(Number.isInteger)
+        && v.pl1 >= 5 && v.pl1 <= v.pl2 && v.pl2 <= 115 && v.tcc >= 65 && v.tcc <= 95
+        && ["off","efficient","full"].indexOf(v.turbo) >= 0 && eppChoices.indexOf(v.epp) >= 0;
+}
+// After a tuning action, the read-back must show exactly what was asked for.
+function tuningMatches(data, check) {
+    var t = data && data.tuning;
+    if (!t) return false;
+    if (check.kind === "tuning") return t.enabled === check.value;
+    var m = t.modes && t.modes[tuneModes[check.value.mode]];
+    return !!m && ["pl1","pl2","tcc","turbo","epp"].every(function(k) { return m[k] === check.value[k]; });
+}
+function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTuning:null,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0,requestedAt:0,refreshedForFull:false}; }
 function valid(data, now) {
     return data && modes.concat(["Custom","G-Mode"]).indexOf(data.mode)>=0 && typeof data.mode_sampled_at_ms === "number" && data.mode_sampled_at_ms>0 && data.mode_sampled_at_ms<=now && now-data.mode_sampled_at_ms<=15000;
 }
@@ -22,6 +37,9 @@ function args(kind,value) {
     if(kind==="turbo" && ["off","efficient","full"].indexOf(value)>=0)return ["turbo",value];
     if(kind==="gmode" && value===true)return ["toggle-g"];
     if((kind==="cpuFan" || kind==="gpuFan") && [0,15,30,50].indexOf(value)>=0)return ["fan-boost",kind==="cpuFan"?"cpu":"gpu",String(value)];
+    if(kind==="tuning" && typeof value==="boolean")return ["tuning",value?"on":"off"];
+    if(kind==="modeTune" && validTune(value))
+        return ["tuning","set",value.mode,String(value.pl1),String(value.pl2),String(value.tcc),value.turbo,value.epp];
     return null;
 }
 function request(s,kind,value,now) {
@@ -56,7 +74,7 @@ function project(s) {
     }
     return out;
 }
-function fail(s,message) {s.queue=[];s.activeTarget=null;s.activeCustom=null;s.pending=false;s.busy=false;s.error=message;return null;}
+function fail(s,message) {s.queue=[];s.activeTarget=null;s.activeCustom=null;s.activeTuning=null;s.pending=false;s.busy=false;s.error=message;return null;}
 function finish(s,code,output,now) {
     if(!s.busy)return null;
     if(s.kind==="action") {
@@ -80,6 +98,10 @@ function finish(s,code,output,now) {
             return fail(s,"Custom read-back mismatch; check actual CPU policy.");
         s.activeCustom=null;
     }
+    if (s.activeTuning) {
+        if (!tuningMatches(data, s.activeTuning)) return fail(s,"Tuning read-back mismatch; check the CPU tuning settings.");
+        s.activeTuning=null;
+    }
     s.activeTarget=null;
     var intent=s.queue.shift();
     if(intent) {
@@ -96,7 +118,8 @@ function finish(s,code,output,now) {
             intent={kind:"mode",value:key};
         }
         var command=args(intent.kind,intent.value);
-        if(command){s.customStartedAt=now;s.activeCustom=intent.kind==="custom"?intent.value:null;s.kind="action";s.activeTarget=intent.kind==="mode"?modes[keys.indexOf(intent.value)]:null;s.error="";return command;}
+        if(command){s.customStartedAt=now;s.activeCustom=intent.kind==="custom"?intent.value:null;
+            s.activeTuning=intent.kind==="tuning"||intent.kind==="modeTune"?{kind:intent.kind,value:intent.value}:null;s.kind="action";s.activeTarget=intent.kind==="mode"?modes[keys.indexOf(intent.value)]:null;s.error="";return command;}
     }
     s.busy=false;s.pending=false;s.error="";return null;
 }

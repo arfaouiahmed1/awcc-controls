@@ -43,6 +43,8 @@ stamp = int(time.time() * 1000)
 defaults_w = {"Battery Saver": 20, "Quiet": 30, "Balanced": 45, "Performance": 55, "G-Mode": 65}
 defaults_c = {"Battery Saver": 80, "Quiet": 85, "Balanced": 90, "Performance": 92, "G-Mode": 92}
 result = dict(state, mode_sampled_at_ms=stamp)
+# Panel fixtures exercise the tuned controls; a "tuning_off" file switches to stock.
+result["tuning"] = {"enabled": not (directory / "tuning_off").exists(), "modes": {}, "customised": []}
 result.update(startup_policy={"state": "verified", "boot_id": "fixture"},
     custom_policy={"available": True, "managed": state.get("custom_active") is not None, "saved": state.get("custom_saved"), "active": state.get("custom_active"),
     "limits": {"power_min_w": 15, "power_max_w": 115, "target_min_c": 65, "target_max_c": 95}},

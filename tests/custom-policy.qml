@@ -30,6 +30,7 @@ ShellRoot {
         property var displayIdentity: ({mode:"Balanced",turbo:"full"})
         property var identity: displayIdentity
         property bool canAct: !pending
+        property bool tuningOn: true
         property bool pending: false
         property bool busy: false
         property bool stale: false

@@ -153,13 +153,13 @@ Item {
             visible: root.instanceId === "" && !root.fixedCategory
             width: parent.width
             spacing: Theme.spacingXS
-            readonly property var choices: [{text:"Panel",value:"panel"},{text:"Bar",value:"bar"},{text:"Bar fans",value:"fan"},{text:"Desktop",value:"desktop"}]
-            readonly property real minimum: categoryFont.advanceWidth("Desktop")+Theme.iconSizeSmall+Theme.spacingM*2+Theme.spacingS
-            readonly property int columns: width>=minimum*4+spacing*3?4:width>=minimum*2+spacing?2:1
-            readonly property int selected: ["panel","bar","fan","desktop"].indexOf(root.category)
+            readonly property var choices: [{text:"Panel",value:"panel"},{text:"Bar",value:"bar"},{text:"Fans",value:"fan"},{text:"Desktop",value:"desktop"},{text:"Tuning",value:"tuning"}]
+            readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text)))+Theme.iconSizeSmall+Theme.spacingM*2+Theme.spacingS
+            readonly property int columns: width>=minimum*5+spacing*4?5:width>=minimum*3+spacing*2?3:width>=minimum*2+spacing?2:1
+            readonly property int selected: ["panel","bar","fan","desktop","tuning"].indexOf(root.category)
             FontMetrics {id:categoryFont;font.family:DC.Style.fontFor("ui");font.pixelSize:Theme.fontSizeSmall;font.weight:Font.Medium}
             Repeater {
-                model: Math.ceil(4/categories.columns)
+                model: Math.ceil(categories.choices.length/categories.columns)
                 DButtonGroup {
                     required property int index
                     readonly property int offset:index*categories.columns
@@ -177,11 +177,11 @@ Item {
         }
         Item {
             width: parent.width
-            implicitHeight: root.narrow ? fieldsColumn.height + Theme.spacingL + previewColumn.height : Math.max(fieldsColumn.height,previewColumn.height)
+            implicitHeight: root.narrow && previewColumn.visible ? fieldsColumn.height + Theme.spacingL + previewColumn.height : Math.max(fieldsColumn.height, previewColumn.visible ? previewColumn.height : 0)
             height: implicitHeight
             Column {
                 id: fieldsColumn
-                width: root.narrow ? parent.width : parent.width - root.previewWidth - Theme.spacingL
+                width: root.narrow || root.category === "tuning" ? parent.width : parent.width - root.previewWidth - Theme.spacingL
                 spacing: DC.Style.groupedListGap
                 Repeater {
                     model: root.displayItems
@@ -241,6 +241,13 @@ Item {
                     }
                     }
                 }
+                Local.DellTuningView {
+                    objectName: "tuningView"
+                    visible: root.category === "tuning"
+                    width: parent.width
+                    service: root.service
+                    editingEnabled: root.editingEnabled
+                }
                 StyledText {
                     visible: root.category === "desktop" && root.instanceId === ""
                     width: parent.width
@@ -280,6 +287,7 @@ Item {
             }
             Column {
                 id: previewColumn
+                visible: root.category !== "tuning"
                 x: root.narrow ? 0 : parent.width - width
                 y: root.narrow ? fieldsColumn.height + Theme.spacingL : 0
                 width: root.previewWidth

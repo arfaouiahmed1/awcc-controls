@@ -17,7 +17,7 @@ ShellRoot {
     function check(ok,message){if(!ok)throw new Error(message);}
     function named(item,name){if(item?.objectName===name)return item;for(var child of item?.children??[]){var found=named(child,name);if(found)return found;}return null;}
     function setting(item,key){if(item?.settingKey===key&&item.visible)return item;for(var child of item?.children??[]){var found=setting(child,key);if(found)return found;}return null;}
-    function categoryLabels(item){if(item?.visible&&["Panel","Bar","Bar fans","Desktop"].indexOf(item.text)>=0)check(!item.truncated,"category labels stay readable at large text: "+item.text);for(var child of item?.children??[])categoryLabels(child);}
+    function categoryLabels(item){if(item?.visible&&["Panel","Bar","Fans","Desktop","Tuning"].indexOf(item.text)>=0)check(!item.truncated,"category labels stay readable at large text: "+item.text);for(var child of item?.children??[])categoryLabels(child);}
     function visibleText(item,text){if(item?.visible&&item.text===text)return true;return (item?.children??[]).some(child=>visibleText(child,text));}
     FloatingWindow {visible:false;implicitWidth:1000;implicitHeight:800;Item{id:content;anchors.fill:parent}}
     QtObject {
