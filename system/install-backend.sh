@@ -11,7 +11,7 @@ bin="$HOME/.local/bin/awcc-controls"
 units="$HOME/.config/systemd/user"
 
 # The plugin does nothing without AWCC; install it anyway, but say so.
-command -v awcc >/dev/null || echo "Note: the awcc command isn't installed. Thermal modes need AWCC for Linux (see docs/INSTALL.md)." >&2
+command -v awcc >/dev/null || echo "Note: the awcc command isn't installed. Thermal modes need AWCC for Linux; run python3 system/check.py to see what's missing." >&2
 # Validate before touching the running service.
 python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$source_backend"
 backups="$HOME/.local/state/awcc-controls/backups"

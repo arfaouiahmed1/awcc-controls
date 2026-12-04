@@ -3,10 +3,20 @@
 ## Requirements
 
 - A Dell G-series or Alienware laptop (tested on the G15 5520) that [AWCC for Linux](https://github.com/tr1xem/AWCC) supports
-- AWCC for Linux, with its daemon running (`awcc` must answer `awcc qm`)
+- AWCC for Linux, with its daemon running (`awcc` must answer `awcc qm`). The scripts here don't install it: it needs a kernel module and a root daemon, set up once by you (see below)
+- The `acpi_call` kernel module, which AWCC uses. With Secure Boot on, it has to be signed
 - DankMaterialShell 2.1 or newer
 - Python 3
+- Optional: an Intel CPU with the `intel_pstate` driver, for CPU tuning
 - Optional: an NVIDIA GPU with `nvidia-smi` for GPU load, power and VRAM
+
+To see what this machine has and what's missing, run this from the repo. It changes nothing and needs no sudo:
+
+```sh
+python3 system/check.py
+```
+
+It checks AWCC, `acpi_call`, the AWCC daemon, whether your laptop is in AWCC's device list (and which modes it has), the alienware-wmi driver, DMS, and CPU tuning, and prints a fix for each problem.
 
 ## Setting up AWCC on CachyOS (or another Arch-based distro)
 
@@ -18,6 +28,7 @@ paru -S awcc-git                                      # or yay; AWCC for Linux f
 sudo systemctl enable --now awccd.service             # the AWCC daemon
 sudo modprobe acpi_call
 awcc qm                                               # should print "Current Mode: ..."
+python3 system/check.py                               # from the repo: everything should say ok
 ```
 
 `awcc` prints `LightFX ... Failed to find device` errors on laptops without its keyboard-lighting device. They are harmless.

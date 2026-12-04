@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 – 2026-12-04
+
+- `python3 system/check.py` checks what this machine has: AWCC, the `acpi_call` module (and Secure Boot), the AWCC daemon, whether the laptop is in AWCC's device list and which modes it has, the alienware-wmi driver, DMS, and CPU tuning. It prints a fix for each problem and changes nothing.
+- README and INSTALL say plainly that AWCC isn't installed by these scripts, and why.
+
 ## 1.0.5 – 2026-12-04
 
 - Quick start is one command: `sh system/update.sh` installs the backend and the plugin on a new machine too. The old `cp -r` step failed when `~/.config/dms/plugins` didn't exist yet and nested a second copy when the plugin was already there.

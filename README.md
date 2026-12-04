@@ -85,11 +85,12 @@ The mode chip and both fan pills, in a few of the looks the settings allow:
 
 ## Quick start
 
-You need DankMaterialShell 2.1 or newer, Python 3, and [AWCC for Linux](https://github.com/tr1xem/AWCC) with its daemon running (`awcc qm` should print the current mode).
+You need DankMaterialShell 2.1 or newer, Python 3, and [AWCC for Linux](https://github.com/tr1xem/AWCC) with its daemon running (`awcc qm` should print the current mode). AWCC isn't installed by these scripts: it needs the `acpi_call` kernel module and a root daemon, so you set it up once yourself ([CachyOS/Arch steps](docs/INSTALL.md#setting-up-awcc-on-cachyos-or-another-arch-based-distro)).
 
 ```sh
 git clone https://github.com/arfaouiahmed1/awcc-controls
 cd awcc-controls
+python3 system/check.py    # what this machine has and what's missing; changes nothing
 sh system/update.sh    # installs the awcc-controls command and the plugin, then restarts DMS; no sudo
 ```
 
