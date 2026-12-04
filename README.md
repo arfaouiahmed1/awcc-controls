@@ -62,6 +62,8 @@ The mode chip and both fan pills, in a few of the looks the settings allow:
 
 ### Mode pop-up
 
+<p align="center"><img src="docs/screenshots/osd-switch.gif" alt="The pop-up as Alt+Q steps through Performance, Battery Saver, Quiet and Balanced" width="380"></p>
+
 <table>
   <tr>
     <td align="center" width="50%"><img src="docs/screenshots/osd-modes.png" alt="The pop-up for Battery Saver, Quiet, Balanced and Performance" width="336"></td>

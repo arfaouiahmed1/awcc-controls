@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2 – 2026-12-04
+
+- Redrawn CPU and GPU glyphs that stay readable at bar size (the CPU chip no longer looks like a gear).
+- Settings tabs show the plugin's own glyphs on M3 shapes, without the extra checkmark.
+- The tuning tab's mode picker uses the mode colours.
+- New banner and logo, made from the plugin's own shapes; README gallery of bar looks and a GIF of the mode pop-up. All are rendered by fixtures (`tests/smoke.py --banner`, `--bar-gallery`, `--osd-motion`).
+
 ## 1.0.1 – 2026-12-04
 
 - Renamed from Dell G15 Controls to AWCC Controls (plugin id `awccControls`, command `awcc-controls`). `system/migrate-to-awcc-controls.py` moves your settings and backend state over.

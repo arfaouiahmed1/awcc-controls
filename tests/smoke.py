@@ -11,14 +11,17 @@ from smoke_checks import assert_runtime_clean, assert_calls
 project = Path(__file__).resolve().parents[1]
 package = Path(os.environ['DELL_TEST_PACKAGE']) if os.environ.get('DELL_TEST_PACKAGE') else None
 plugin_source = package if package else project / 'plugin'
-# One flag per fixture; --visual adds screenshots to any of them.
+# One flag per fixture; --visual adds screenshots to any of them. --banner, --bar-gallery and --osd-motion
+# render README images into $DELL_SHOT_DIR; turn the --osd-motion frames into a GIF with:
+#   (record with --visual so the pop-up keeps its card)
+#   magick -delay 7 -loop 0 osd-frame-*.png -background "#2b2930" -alpha remove -bordercolor "#2b2930" -border 22x18 -layers Optimize osd-switch.gif
 FIXTURES = {
     "--startup": "startup", "--runtime": "runtime", "--presentation": "presentation", "--custom-policy": "custom-policy",
     "--custom-lifecycle": "custom-lifecycle", "--followups": "followups", "--fans": "fan-surfaces",
     "--fanchips": "fanchips", "--fan-options": "fan-options", "--thermal-deck": "thermal-deck",
     "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
     "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
-    "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs", "--settings-shots": "settings-shots", "--banner": "banner", "--bar-gallery": "bar-gallery",
+    "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs", "--settings-shots": "settings-shots", "--banner": "banner", "--bar-gallery": "bar-gallery", "--osd-motion": "osd-motion",
 }
 chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
 assert len(chosen) <= 1, "pick one fixture flag per run"
@@ -83,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     if startup:
         env["PATH"] = "/nonexistent-dell-startup-fixture"
     # Screenshot fixtures render in a private headless compositor: steady frames, nothing on your screen.
-    show = visual or fixture in ("native-visuals", "glyphs", "settings-shots", "banner", "bar-gallery")
+    show = visual or fixture in ("native-visuals", "glyphs", "settings-shots", "banner", "bar-gallery", "osd-motion")
     if show and shutil.which("labwc"):
         with headless_compositor() as display:
             result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], dict(env, WAYLAND_DISPLAY=display), timeout=60)
