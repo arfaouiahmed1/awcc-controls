@@ -125,6 +125,9 @@ Item {
     readonly property real spinPeriod: rpm > 0 ? Math.max(600, 4000000 / rpm) : 4000
     readonly property real iconSize: root.textSize + Theme.spacingS + 2
     readonly property real iconGlyphScale: 0.66
+    // Unit marks (gauge, thermometer, usage chip) sit beside their numbers like a unit, without a shape.
+    readonly property real unitGlyphSize: root.textSize + 2
+    readonly property color unitTone: Theme.withAlpha(root.accent, 0.85)
     property Component rotorToken: Component {
         UI.ShapeIcon {
             objectName: "rotorGlyph"
@@ -148,7 +151,8 @@ Item {
                 glyph: root.cpu ? "chip" : "card"
                 size: root.iconSize
                 glyphScale: root.iconGlyphScale
-                color: root.accent
+                color: Theme.surface
+                container: root.accent
                 Accessible.ignored: true
             }
             StyledText {
@@ -177,7 +181,7 @@ Item {
         Item {
             implicitWidth: root.icons ? unitIcon.width : unitText.implicitWidth
             implicitHeight: root.icons ? unitIcon.height : unitText.implicitHeight
-            UI.ShapeIcon { id: unitIcon; visible: root.icons; objectName: "rpmUnitIcon"; glyph: "gauge"; size: root.iconSize; glyphScale: root.iconGlyphScale; color: root.accent; Accessible.ignored: true }
+            UI.BarGlyph { id: unitIcon; visible: root.icons; objectName: "rpmUnitIcon"; name: "gauge"; size: root.unitGlyphSize; color: root.unitTone; anchors.verticalCenter: parent.verticalCenter; Accessible.ignored: true }
             StyledText {
                 id: unitText
                 visible: !root.icons
@@ -193,13 +197,12 @@ Item {
         Row {
             spacing: root.icons ? Theme.spacingXS : 3
             layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
-            UI.ShapeIcon {
+            UI.BarGlyph {
                 visible: root.icons
                 objectName: "usageIcon"
-                glyph: root.cpu ? "chip" : "card"
-                size: root.iconSize
-                glyphScale: root.iconGlyphScale
-                color: root.accent
+                name: root.cpu ? "chip" : "card"
+                size: root.unitGlyphSize
+                color: root.unitTone
                 Accessible.ignored: true
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -264,13 +267,12 @@ Item {
         Row {
             spacing: root.icons ? Theme.spacingXS : 3
             layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
-            UI.ShapeIcon {
+            UI.BarGlyph {
                 visible: root.icons
                 objectName: "tempIcon"
-                glyph: "thermo"
-                size: root.iconSize
-                glyphScale: root.iconGlyphScale
-                color: root.accent
+                name: "thermo"
+                size: root.unitGlyphSize
+                color: root.unitTone
                 Accessible.ignored: true
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -370,7 +372,7 @@ Item {
                         // needs none, or the reserve shows as a gap next to the name.
                         readonly property real rpmGroupMinWidth: isRpmGroup && !root.boxes && root.rpm !== 0
                             ? rpmReserveRef.implicitWidth + (root.opts.fanPillShowUnit
-                                ? (root.icons ? root.iconSize : unitReserveRef.implicitWidth) + groupRow.spacing
+                                ? (root.icons ? root.unitGlyphSize : unitReserveRef.implicitWidth) + groupRow.spacing
                                 : 0)
                             : 0
                         // Boxes are real bar pills: the host's own fill, radius and height, one per group.

@@ -2,6 +2,11 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
+## 2.1.2 – 2026-12-05
+
+### Changed
+- Icon mode on the bar is calmer: only the fan and the CPU/GPU badge sit on shapes, and the badge is solid. The gauge, thermometer and usage icons are plain marks next to their numbers.
+
 ## 2.1.1 – 2026-12-04
 
 ### Fixed

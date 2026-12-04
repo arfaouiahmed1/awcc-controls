@@ -130,7 +130,7 @@ ShellRoot {
                 } else if (step === 701) {
                     settle(cpuPill); settle(gpuPill);
                     check(named(cpuPill, "usageIcon").visible && named(gpuPill, "usageIcon").visible, "usage icon follows Icons instead of text");
-                    check(named(cpuPill, "usageIcon").glyph === "chip" && named(gpuPill, "usageIcon").glyph === "card", "usage uses the chip and card icons");
+                    check(named(cpuPill, "usageIcon").name === "chip" && named(gpuPill, "usageIcon").name === "card", "usage uses the chip and card icons");
                     check(x(cpuPill, "usageIcon") < x(cpuPill, "usageValue") && x(gpuPill, "usageValue") < x(gpuPill, "usageIcon"), "usage icon flips to the right side when mirrored: cpu=" + x(cpuPill,"usageIcon") + "/" + x(cpuPill,"usageValue") + " gpu=" + x(gpuPill,"usageValue") + "/" + x(gpuPill,"usageIcon"));
                     setOpt("fanPillMirrorStyle", "order");
                     step = 702;
