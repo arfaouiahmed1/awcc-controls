@@ -113,7 +113,7 @@ python3 system/migrate-to-awcc-controls.py --dry-run   # shows what would change
 python3 system/migrate-to-awcc-controls.py
 ```
 
-It backs up your DMS settings first and prints the command to undo it. Then install the backend and plugin as above, and delete the old `dellG15*`, `dellCpuFan` and `dellGpuFan` folders from `~/.config/dms/plugins/`. If you ran `system/install.sh` before, run it again so the permissions use the new `awcc-controls` group.
+It backs up your DMS settings first and prints the command to undo it. `sh system/update.sh` runs it for you when it finds old settings. Then delete the old `dellG15*`, `dellCpuFan` and `dellGpuFan` folders from `~/.config/dms/plugins/`. If you ran `system/install.sh` before, run it again: it replaces the old permission files and resume hook with the new ones.
 
 ## Uninstall
 
