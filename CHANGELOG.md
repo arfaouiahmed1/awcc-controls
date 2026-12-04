@@ -2,6 +2,21 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
+## 2.1.0 – 2026-12-04
+
+### Added
+- Switch modes on your own when you unplug or plug in (Settings → Bar).
+- The panel's trend line shows the last 30 minutes, even if the panel was closed.
+- Desktop widgets: 30-minute history, mode switcher and power draw. One button adds all three.
+- A Control Center tile for the thermal mode.
+- Fan curve presets: Silent, Default and Aggressive.
+- The CPU fan graph marks the temperature wall.
+
+### Changed
+- Custom hides the turbo row; it always runs Full.
+- The Custom card has more room: presets on two rows, no "Active" tag, no extra caption.
+- Bar icons (icon mode) and Custom preset icons sit on M3 shapes, with bolder glyphs.
+
 ## 2.0.0 – 2026-12-04
 
 ### Added

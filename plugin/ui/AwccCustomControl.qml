@@ -19,31 +19,32 @@ Rectangle {
     readonly property bool needsApply: !pending && (dirty || !customPolicy?.managed)
     readonly property bool narrow: width < 460
     readonly property real padX: Theme.spacingM
-    readonly property real padY: Theme.spacingS
+    readonly property real padY: Theme.spacingM
     readonly property string statusTag: {
         if (pending) return "Applying…";
         if (!customPolicy?.available) return customPolicy?.stale ? "Status stale · refresh" : "Controls unavailable";
         if (!customPolicy?.managed) return "Unmanaged · click Apply";
         if (dirty) return "Unsaved edits";
-        return "Active";
+        return "";
     }
     // Clamped to this machine's limits (never above the CPU's power cap); a preset that lands on the same values
     // as the one before it is dropped, so a low-power CPU doesn't show three identical chips.
     readonly property var presets: {
         var list = [], all = [
-            {name: "Whisper", icon: "bedtime", w: 15, c: 70},
-            {name: "Eco", icon: "eco", w: 25, c: 75},
-            {name: "Cool", icon: "ac_unit", w: 35, c: 80},
-            {name: "Balanced", icon: "balance", w: 55, c: 88},
-            {name: "Turbo", icon: "speed", w: 75, c: 92},
-            {name: "Max", icon: "local_fire_department", w: 115, c: 95}];
+            {name: "Whisper", shape: "puffy", icon: "bedtime", w: 15, c: 70},
+            {name: "Eco", shape: "clover4", icon: "eco", w: 25, c: 75},
+            {name: "Cool", shape: "cookie6", icon: "ac_unit", w: 35, c: 80},
+            {name: "Balanced", shape: "cookie9", icon: "balance", w: 55, c: 88},
+            {name: "Turbo", shape: "softBurst", icon: "speed", w: 75, c: 92},
+            {name: "Max", shape: "burst", icon: "local_fire_department", w: 115, c: 95}];
         if (!limits) return list;
         for (var p of all) {
             var w = Math.max(limits.power_min_w, Math.min(limits.power_max_w, p.w));
             var c = Math.max(limits.target_min_c, Math.min(limits.target_max_c, p.c));
             var last = list[list.length - 1];
-            if (last && last.w === w && last.c === c) list[list.length - 1] = {name: p.name, icon: p.icon, w: w, c: c};
-            else list.push({name: p.name, icon: p.icon, w: w, c: c});
+            var entry = {name: p.name, icon: p.icon, shape: p.shape, w: w, c: c};
+            if (last && last.w === w && last.c === c) list[list.length - 1] = entry;
+            else list.push(entry);
         }
         return list;
     }
@@ -68,7 +69,7 @@ Rectangle {
         id: content
         x: root.padX; y: root.padY
         width: parent.width - root.padX * 2
-        spacing: Theme.spacingXS
+        spacing: Theme.spacingM
         Flow {
             id: headerBar
             width: parent.width
@@ -118,8 +119,9 @@ Rectangle {
             id: presetGrid
             objectName: "customPresets"
             width: parent.width
-            columns: root.narrow ? 2 : Math.max(1, root.presets.length)
-            spacing: Theme.spacingXS
+            // Three per row so each chip has room for its name and values.
+            columns: root.narrow ? 2 : Math.min(3, Math.max(1, root.presets.length))
+            spacing: Theme.spacingS
             visible: !!root.limits && !!root.customPolicy?.available
             Repeater {
                 model: root.presets
@@ -143,7 +145,15 @@ Rectangle {
                     Row {
                         anchors.centerIn: parent
                         spacing: Theme.spacingS
-                        DIcon { name: presetChip.modelData.icon; size: Theme.iconSizeSmall; filled: presetChip.on; color: presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                        Local.ShapeIcon {
+                            icon: presetChip.modelData.icon
+                            shape: presetChip.modelData.shape
+                            size: 30
+                            glyphScale: 0.6
+                            color: presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer
+                            container: Theme.withAlpha(color, presetChip.on ? 0.2 : 0.14)
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             StyledText { text: presetChip.modelData.name; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; color: presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer }
@@ -211,6 +221,7 @@ Rectangle {
             visible: !!root.customPolicy?.managed && !!root.customPolicy?.fan_curve?.curve
             service: root.service
             fanCurve: root.customPolicy?.fan_curve ?? null
+            wall: root.draft.target_c
         }
     }
 }

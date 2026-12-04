@@ -4,6 +4,7 @@ import qs.Common
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "../Presentation.js" as Presentation
+import "../Model.js" as Model
 import "." as Local
 
 Rectangle {
@@ -16,6 +17,9 @@ Rectangle {
     // The graph follows its own setting (temperature, fan speed or off), not the big reading.
     readonly property string graph: options.panelGraph
     onGraphChanged: histories = ({cpu: [], gpu: []})
+    // The runtime's 30-minute history when it has one; the local since-opened buffer otherwise.
+    readonly property var historySeries: graph === "off" || service?.history === undefined ? null
+        : Model.series(service.history, selectedSensor + (graph === "rpm" ? "_rpm" : "_temp"))
     readonly property real mainValue: (options.mainReading === "rpm" ? service?.sensorNumber(selectedSensor + "_rpm") : service?.sensorNumber(selectedSensor + "_temp")) ?? NaN
     function record(sensor) {
         if (graph === "off") return;
@@ -169,7 +173,8 @@ Rectangle {
             turboLabel: root.service?.displayIdentity?.turbo ?? ""
             temperatureUnit: root.options.temperatureUnit
             asleep: root.gpu && root.gpuSleeping
-            trend: root.graph === "off" ? [] : (root.histories[root.selectedSensor] ?? [])
+            trend: root.graph === "off" ? [] : root.historySeries ? root.historySeries.values.filter(v => v !== null) : (root.histories[root.selectedSensor] ?? [])
+            trendCaption: Presentation.historyCaption(root.historySeries, root.graph, root.service?.now ?? Date.now(), root.settings)
             trendMetric: root.graph
             motionEnabled: root.motionOk && root.options.fanAnimation
         }

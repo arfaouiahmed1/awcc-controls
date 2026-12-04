@@ -161,12 +161,15 @@ ShellRoot {
                     settle(panel);
                     root.withEditor=viewport.contentHeight;root.editorHeight=loader.item.height;
                     check(root.editorHeight>0,"editor has a measured height");
+                    check(!named(panel,"turboSection").visible,"Custom hides the turbo row: it always runs Full");
                     service.displayIdentity={mode:"Balanced",turbo:"full"};
                 } else if(root.step===9) {
                     settle(panel);
                     // Regression: a closed Loader used to keep its last height as an empty slot below the profiles.
                     check(!loader.active&&!loader.visible,"leaving Custom unloads the editor");
-                    check(viewport.contentHeight<=root.withEditor-root.editorHeight+1,"leaving Custom gives back the whole editor slot: before="+root.withEditor+" editor="+root.editorHeight+" after="+viewport.contentHeight);
+                    var turboRow=named(panel,"turboSection");
+                    check(turboRow.visible,"leaving Custom brings the turbo row back");
+                    check(viewport.contentHeight<=root.withEditor-root.editorHeight+turboRow.height+Theme.spacingM+1,"leaving Custom gives back the whole editor slot: before="+root.withEditor+" editor="+root.editorHeight+" after="+viewport.contentHeight);
                     check(root.actions.length===2,"navigation and polling cause no extra actions");
                     service.customPolicy={available:false,managed:false,saved:null,active:null,limits:null};
                 } else if(root.step===10) {

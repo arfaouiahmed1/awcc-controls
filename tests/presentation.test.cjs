@@ -20,7 +20,7 @@ const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowC
 const CHOICES = {
   accentRole: ['primary','secondary','tertiary'], mainReading: ['temperature','rpm'], panelGraph: ['temperature','rpm','off'], temperatureUnit: ['C','F'],
   densityMode: ['host','comfortable','compact'], typeEmphasis: ['expressive','restrained'],
-  barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'], powerProfileSync: ['off','both','from_profile','to_profile'],
+  barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'], powerProfileSync: ['off','both','from_profile','to_profile'], onBatteryMode: ['off','battery','quiet','balanced'], onAcMode: ['off','quiet','balanced','performance'],
   fanPillTrendMetric: ['temperature','rpm'], fanPillMirrorStyle: ['full','icons','order'], fanPillSeparator: ['dot','boxes','none'],
   fanPillAccent: ['primary','secondary','tertiary'], fanPillAutoHide: ['off','idle','cool'],
   desktopMainReading: ['rpm','temperature'], desktopFanAccent: ['primary','secondary','tertiary'], desktopClickAction: ['panel','none']
@@ -218,4 +218,13 @@ test('each thermal mode has its own colour role, unknown modes fall back to prim
   assert.equal(p.modeTone('', theme), 'p');
   assert.equal(p.modeTone(undefined, theme), 'p');
   assert.equal(p.modeTone('Battery Saver', {primary: 'p'}), 'p', 'a theme without the role falls back to primary');
+});
+
+test('history caption says how far back the line goes and its range', () => {
+  const P = presentation();
+  const series = {times: [0, 60000], min: 52.4, max: 70.6};
+  assert.equal(P.historyCaption(series, 'temperature', 12 * 60000, {}), '12 min \u00b7 52\u00b0\u201371\u00b0');
+  assert.equal(P.historyCaption(series, 'temperature', 90 * 60000, {temperatureUnit: 'F'}), '30 min \u00b7 126\u00b0\u2013159\u00b0');
+  assert.equal(P.historyCaption({times: [0], min: 1200, max: 2400}, 'rpm', 10000, {}), '1 min \u00b7 1200\u20132400 rpm');
+  assert.equal(P.historyCaption(null, 'rpm', 0, {}), '');
 });

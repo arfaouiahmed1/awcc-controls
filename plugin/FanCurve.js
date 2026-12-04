@@ -30,3 +30,13 @@ function change(settings, fan, what, value) {
     return out;
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+// Ready-made curves per fan; Default matches the backend's FAN_CURVE_DEFAULTS.
+var PRESETS = {
+    cpu: [{name: "Silent", points: [[65, 0], [78, 15], [88, 40], [95, 80]]},
+          {name: "Default", points: [[55, 0], [70, 20], [82, 50], [92, 100]]},
+          {name: "Aggressive", points: [[45, 10], [58, 35], [70, 70], [80, 100]]}],
+    gpu: [{name: "Silent", points: [[60, 0], [73, 15], [83, 40], [90, 80]]},
+          {name: "Default", points: [[50, 0], [65, 20], [77, 50], [87, 100]]},
+          {name: "Aggressive", points: [[40, 10], [53, 35], [65, 70], [75, 100]]}]
+};
+function presets(fan) { return PRESETS[fan] || []; }

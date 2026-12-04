@@ -10,12 +10,16 @@ import "ui" as DellUI
 
 DesktopPluginComponent {
     id: root
+    // What this desktop widget shows: the fan card (default), the 30-minute history, a mode switcher or power draw.
+    readonly property string kind: ["history", "modes", "power"].indexOf(pluginData.kind) >= 0 ? pluginData.kind : "fan"
+    readonly property bool fanCard: kind === "fan"
     readonly property string sensor: pluginData.sensor === "both" ? "both" : pluginData.sensor === "gpu" ? "gpu" : "cpu"
-    readonly property bool combined: sensor === "both"
-    property real defaultWidth: combined ? 540 : 320
-    property real defaultHeight: combined ? 156 : 144
-    minWidth: combined ? 260 : 180
-    minHeight: combined ? Math.max(120, combinedBody.implicitHeight) : Math.max(100, instrument.implicitHeight)
+    readonly property bool combined: fanCard && sensor === "both"
+    property real defaultWidth: kind === "history" ? 380 : kind === "modes" ? 300 : kind === "power" ? 320 : combined ? 540 : 320
+    property real defaultHeight: kind === "history" ? 190 : kind === "modes" ? 150 : kind === "power" ? 140 : combined ? 156 : 144
+    minWidth: kind === "history" ? 260 : kind === "modes" ? 260 : combined ? 260 : 180
+    minHeight: kind === "history" ? 140 : kind === "modes" ? 140 : kind === "power" ? 120
+        : combined ? Math.max(120, combinedBody.implicitHeight) : Math.max(100, instrument.implicitHeight)
     width: widgetWidth
     height: Math.max(widgetHeight, minHeight)
     property var controller: PluginService.pluginDaemonInstances.awccControls ?? null
@@ -105,7 +109,7 @@ DesktopPluginComponent {
         id: instrument
         objectName: "desktopInstrument"
         anchors.fill: parent
-        visible: !root.combined
+        visible: root.fanCard && !root.combined
         miniature: true
         sensor: root.sensor === "gpu" ? "gpu" : "cpu"
         mirrored: Presentation.fanMirrored(root.mergedSettings, root.sensor === "gpu" ? "gpu" : "cpu")
@@ -252,6 +256,41 @@ DesktopPluginComponent {
         }
     }
 
+    // ---- History, mode switcher and power cards: one main thing each, on the same card background ----
+    Rectangle {
+        objectName: "desktopCardBackground"
+        visible: !root.fanCard
+        anchors.fill: parent
+        radius: DC.Style.cornerRadiusXL
+        color: Theme.withAlpha(root.containerColor, root.bgOpacity)
+        border.width: 1
+        border.color: Theme.withAlpha(root.contentColor, 0.14 * root.bgOpacity)
+    }
+    DellUI.DesktopHistory {
+        objectName: "desktopHistory"
+        anchors.fill: parent
+        visible: root.kind === "history"
+        history: root.controller?.history ?? []
+        metric: root.mainReading
+        settings: root.mergedSettings
+        contentColor: root.contentColor
+        now: root.controller?.now ?? Date.now()
+    }
+    DellUI.DesktopModes {
+        objectName: "desktopModes"
+        anchors.fill: parent
+        visible: root.kind === "modes"
+        controller: root.controller
+        contentColor: root.contentColor
+    }
+    DellUI.DesktopPower {
+        objectName: "desktopPower"
+        anchors.fill: parent
+        visible: root.kind === "power"
+        controller: root.controller
+        contentColor: root.contentColor
+    }
+
     readonly property string tooltipDetails: {
         var lines = [];
         var mode = controller?.displayIdentity?.mode;
@@ -265,21 +304,22 @@ DesktopPluginComponent {
             lines.push(label + ": " + (rpm === null ? "–" : Math.round(rpm) + " RPM") + " · " + Presentation.tempText(temperature, mergedSettings, true) + (usageChipFor(sensor) ? " · " + usageChipFor(sensor) : ""));
         }
         lines.push("Temp wall: " + Presentation.tempText(wallC, mergedSettings, true));
-        if (appearance.desktopClickAction === "panel") lines.push("Click to open AWCC Controls");
+        if (appearance.desktopClickAction === "panel" && kind !== "modes") lines.push("Click to open AWCC Controls");
         return lines.join("\n");
     }
 
     StateLayer {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
-        cursorShape: root.appearance.desktopClickAction === "panel" ? Qt.PointingHandCursor : Qt.ArrowCursor
+        cursorShape: root.appearance.desktopClickAction === "panel" && root.kind !== "modes" ? Qt.PointingHandCursor : Qt.ArrowCursor
         stateColor: "transparent"
         enableRipple: false
         tooltipText: root.tooltipDetails
     }
     MouseArea {
         anchors.fill: parent
-        enabled: root.appearance.desktopClickAction === "panel"
+        // The mode switcher takes its own clicks.
+        enabled: root.appearance.desktopClickAction === "panel" && root.kind !== "modes"
         acceptedButtons: Qt.LeftButton
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: {

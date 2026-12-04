@@ -11,6 +11,9 @@ Column {
     required property var service
     property var fanCurve: null
     property string fan: "cpu"
+    // The CPU's temperature wall: the CPU never gets hotter, so curve points past it never apply.
+    property var wall: null
+    readonly property var shownWall: fan === "cpu" && typeof wall === "number" && wall > 30 && wall < 100 ? wall : null
     readonly property var saved: fanCurve?.curve ?? null
     // The settings being changed, kept until the saved ones catch up so nothing jumps back while saving.
     property var draft: null
@@ -23,7 +26,7 @@ Column {
     readonly property var boost: fanCurve?.running ? (fanCurve?.boost?.[fan] ?? null) : null
     readonly property color ink: Theme.onSecondaryContainer
     readonly property string fanName: fan === "cpu" ? "CPU" : "GPU"
-    spacing: Theme.spacingXS
+    spacing: Theme.spacingS
 
     function commit() {
         if (!draft || !saved) return;
@@ -31,6 +34,7 @@ Column {
     }
     function move(index, t, b) { draft = Curve.change(shown, fan, "points", Curve.clampDrag(points, index, t, b)); }
     function setMode(mode) { draft = Curve.change(shown, fan, "modes", mode); commit(); }
+    function setPoints(points) { draft = Curve.change(shown, fan, "points", points); commit(); }
     function setOffset(value) { draft = Curve.change(shown, fan, "offsets", Math.round(value)); commit(); }
     onSavedChanged: if (draft && Curve.same(saved, draft)) draft = null
     onPendingChanged: if (!pending) draft = null
@@ -135,10 +139,11 @@ Column {
     Column {
         visible: root.fanMode === "offset"
         width: parent.width
-        spacing: Theme.spacingXXS
+        // Room above the slider for its value bubble.
+        spacing: Theme.spacingL
         Item {
             width: parent.width; height: offsetReadout.implicitHeight
-            StyledText { anchors.left: parent.left; anchors.baseline: offsetReadout.baseline; text: "Extra fan speed"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.DemiBold; color: root.ink }
+            StyledText { anchors.left: parent.left; anchors.baseline: offsetReadout.baseline; text: "On top of Dell's curve"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.DemiBold; color: root.ink }
             StyledText { id: offsetReadout; objectName: "fanOffsetReadout"; anchors.right: parent.right; text: "+" + root.offset + " %"; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; font.features: ({tnum: 1}); color: root.ink }
         }
         DSlider {
@@ -153,6 +158,41 @@ Column {
         }
     }
 
+    Row {
+        id: curvePresets
+        objectName: "fanCurvePresets"
+        visible: root.fanMode === "curve"
+        spacing: Theme.spacingS
+        Repeater {
+            model: Curve.presets(root.fan)
+            Rectangle {
+                id: presetChip
+                required property var modelData
+                readonly property bool on: Curve.same(root.points, modelData.points)
+                objectName: "fanCurvePreset-" + modelData.name
+                height: 28
+                width: presetText.implicitWidth + Theme.spacingL
+                radius: on ? height / 2 : DC.Style.cornerRadiusS
+                color: on ? Theme.primary : Theme.withAlpha(root.ink, 0.09)
+                StyledText {
+                    id: presetText
+                    anchors.centerIn: parent
+                    text: presetChip.modelData.name
+                    font.pixelSize: Theme.fontSizeXSmall
+                    font.weight: presetChip.on ? Font.Bold : Font.Medium
+                    color: presetChip.on ? Theme.primaryText : root.ink
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !root.pending && !!root.saved && !presetChip.on
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.setPoints(presetChip.modelData.points)
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.name + " fan curve"
+            }
+        }
+    }
     Item {
         id: graph
         objectName: "fanCurveGraph"
@@ -172,7 +212,9 @@ Column {
             id: canvas
             anchors.fill: parent
             property var pts: root.points
+            property var wallT: root.shownWall
             onPtsChanged: requestPaint()
+            onWallTChanged: requestPaint()
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
             // Hidden in Auto and Offset: draw again when Curve shows it.
@@ -185,6 +227,15 @@ Column {
                 ctx.lineWidth = 1;
                 for (var b = 0; b <= 100; b += 50) { ctx.beginPath(); ctx.moveTo(graph.padL, graph.py(b)); ctx.lineTo(graph.padL + graph.plotW, graph.py(b)); ctx.stroke(); }
                 for (var t = 40; t <= 100; t += 20) { ctx.beginPath(); ctx.moveTo(graph.px(t), 8); ctx.lineTo(graph.px(t), 8 + graph.plotH); ctx.stroke(); }
+                if (wallT !== null) {
+                    // Past the wall: shaded, since the CPU never gets there.
+                    ctx.fillStyle = Theme.withAlpha(root.ink, 0.07);
+                    ctx.fillRect(graph.px(wallT), 8, graph.px(100) - graph.px(wallT), graph.plotH);
+                    ctx.strokeStyle = Theme.withAlpha(root.ink, 0.55);
+                    ctx.setLineDash([4, 3]);
+                    ctx.beginPath(); ctx.moveTo(graph.px(wallT), 8); ctx.lineTo(graph.px(wallT), 8 + graph.plotH); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
                 ctx.beginPath();
                 ctx.moveTo(graph.px(30), graph.py(pts[0][1]));
                 for (var i = 0; i < pts.length; i++) ctx.lineTo(graph.px(pts[i][0]), graph.py(pts[i][1]));
@@ -223,6 +274,17 @@ Column {
                 font.pixelSize: Theme.fontSizeXSmall
                 color: Theme.withAlpha(root.ink, 0.6)
             }
+        }
+        StyledText {
+            objectName: "fanCurveWall"
+            visible: root.shownWall !== null
+            readonly property real lineX: graph.px(root.shownWall ?? 30)
+            x: lineX + width + 4 <= graph.width ? lineX + 4 : lineX - width - 4
+            y: 10
+            text: "Limit " + (root.shownWall ?? 0) + "°"
+            font.pixelSize: Theme.fontSizeXSmall
+            font.weight: Font.DemiBold
+            color: Theme.withAlpha(root.ink, 0.75)
         }
         // Where the fan is now.
         Rectangle {
@@ -278,12 +340,5 @@ Column {
                 }
             }
         }
-    }
-    StyledText {
-        width: parent.width
-        text: "Boost adds to Dell's own fan curve, so the fans never run slower than stock."
-        font.pixelSize: Theme.fontSizeXSmall
-        color: Theme.withAlpha(root.ink, 0.7)
-        wrapMode: Text.WordWrap
     }
 }

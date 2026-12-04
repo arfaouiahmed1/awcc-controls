@@ -53,3 +53,22 @@ test('GPU utilization is a finite percentage, with honest zero and unknown', () 
   for (const value of [0, 37, 100]) assert.equal(m.metric({sampled_at_ms:1000,gpu_utilization_pct:value}, 'gpu_utilization_pct', 2000), value);
   for (const value of [null, '37', -1, 101, Infinity, NaN]) assert.equal(m.metric({sampled_at_ms:1000,gpu_utilization_pct:value}, 'gpu_utilization_pct', 2000), null);
 });
+
+test('history keeps one sample per 10 s for 30 minutes and skips empty readings', () => {
+  const m = model();
+  let h = [];
+  h = m.appendHistory(h, {cpu_temp: 50, gpu_temp: null, cpu_rpm: 1200, gpu_rpm: 0}, 1000000);
+  assert.equal(h.length, 1);
+  const same = m.appendHistory(h, {cpu_temp: 51}, 1005000);
+  assert.equal(same, h, 'too soon: same list');
+  assert.equal(m.appendHistory(h, {cpu_temp: null, gpu_temp: null}, 1020000), h, 'no readings: same list');
+  h = m.appendHistory(h, {cpu_temp: 52}, 1010000);
+  assert.equal(h.length, 2);
+  assert.equal(h[1].gpu_rpm, null);
+  h = m.appendHistory(h, {cpu_temp: 60}, 1000000 + 30 * 60 * 1000 + 5000);
+  assert.equal(h.length, 2, 'the oldest sample aged out');
+  assert.equal(h[0].cpu_temp, 52);
+  const s = m.series(h, 'cpu_temp');
+  assert.equal(s.min, 52); assert.equal(s.max, 60);
+  assert.equal(m.series(h, 'gpu_temp'), null, 'fewer than two readings');
+});

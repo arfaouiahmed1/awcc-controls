@@ -16,7 +16,7 @@ var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureU
     "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
     "fanPillMirrorStyle", "fanPillSeparator", "fanPillAccent", "fanPillAutoHide", "fanPillHideBelow",
     "desktopMainReading", "desktopShowTemperature", "desktopShowTrend", "desktopShowChip", "desktopFanAccent",
-    "desktopBackgroundOpacity", "desktopClickAction", "powerProfileSync"];
+    "desktopBackgroundOpacity", "desktopClickAction", "powerProfileSync", "onBatteryMode", "onAcMode"];
 
 // Display name typed by the user: printable characters only, trimmed, at most 32 characters.
 function displayName(value) {
@@ -64,6 +64,8 @@ function options(source, hostCompact) {
         desktopBackgroundOpacity: bounded(s.desktopBackgroundOpacity, 0, 100, 80),
         desktopClickAction: choice(s.desktopClickAction, ["panel", "none"], "panel"),
         powerProfileSync: choice(s.powerProfileSync, ["off", "both", "from_profile", "to_profile"], "off"),
+        onBatteryMode: choice(s.onBatteryMode, ["off", "battery", "quiet", "balanced"], "off"),
+        onAcMode: choice(s.onAcMode, ["off", "quiet", "balanced", "performance"], "off"),
         fanPillMirrorCpu: flag(s.fanPillMirrorCpu, false),
         fanPillMirrorGpu: flag(s.fanPillMirrorGpu, true)
     };
@@ -157,6 +159,15 @@ function tempText(celsius, source, withUnit) {
     if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return "\u2013";
     var unit = options(source, false).temperatureUnit;
     return Math.round(tempConvert(celsius, unit)) + (withUnit ? "\u00b0" + unit : "\u00b0");
+}
+
+// Caption under the history line: how far back it goes and its range, e.g. "30 min · 52–71°".
+function historyCaption(series, metric, now, source) {
+    if (!series || !series.times.length) return "";
+    var minutes = Math.max(1, Math.min(30, Math.round((now - series.times[0]) / 60000)));
+    var range = metric === "rpm" ? Math.round(series.min) + "\u2013" + Math.round(series.max) + " rpm"
+        : tempText(series.min, source, false) + "\u2013" + tempText(series.max, source, false);
+    return minutes + " min \u00b7 " + range;
 }
 
 // ---- Auto-hide --------------------------------------------------------------------------------

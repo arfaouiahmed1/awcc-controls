@@ -17,7 +17,7 @@ PluginSettings {
 
     function reloadSettings() {
         var data = root.instanceId ? Object.assign({}, SettingsData.pluginSettings.awccControls ?? {}) : {};
-        for (var key of Presentation.keys.concat(["sensor"])) {
+        for (var key of Presentation.keys.concat(["sensor", "kind"])) {
             var value = root.loadValue(key,null);
             if (value !== null && value !== undefined) data[key] = value;
         }
@@ -56,6 +56,23 @@ PluginSettings {
         });
     }
 
+    function addExtraWidgets() {
+        if (!root.pluginService || !root.hasPermission) return;
+        var cards = [{kind: "history", name: "Fan history", x: 0.03, width: 380, height: 190},
+                     {kind: "modes", name: "Thermal modes", x: 0.5, width: 300, height: 150},
+                     {kind: "power", name: "Power draw", x: 0.03, width: 320, height: 140}];
+        for (var card of cards) {
+            var exists = (SettingsData.desktopWidgetInstances || []).some(item => item.widgetType === "awccControls" && item.config?.kind === card.kind);
+            if (exists) continue;
+            var instance = SettingsData.createDesktopWidgetInstance("awccControls", card.name, {
+                kind: card.kind, syncPositionAcrossScreens: true, displayPreferences: ["all"]
+            });
+            SessionData.updateDesktopWidgetInstancePosition(instance.id, "_synced", {
+                anchorX: card.kind === "modes" ? "center" : "start", anchorY: "start", x: card.x, y: card.kind === "power" ? 0.3 : 0.05, width: card.width, height: card.height
+            });
+        }
+    }
+
     Item {
         width: parent.width
         implicitHeight: view.implicitHeight
@@ -73,6 +90,7 @@ PluginSettings {
             onSettingEdited: (key,value) => root.saveValue(key,value)
             onAddFanPairRequested: root.addFanPair()
             onAddCombinedWidgetRequested: root.addCombinedWidget()
+            onAddExtraWidgetsRequested: root.addExtraWidgets()
         }
     }
 }

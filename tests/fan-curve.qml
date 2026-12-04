@@ -58,6 +58,8 @@ ShellRoot {
                     check(root.actions.length===1&&root.actions[0].kind==="fanCurve","letting go saves once");
                     check(JSON.stringify(root.actions[0].value.cpu[1])==="[72,30]"&&JSON.stringify(root.actions[0].value.gpu)===JSON.stringify(root.defaults.gpu)&&root.actions[0].value.modes.cpu==="curve","only the dragged CPU point changes");
                     check(curve.points[1][0]===72,"the handle stays where it was dropped while saving");
+                    check(named(curve,"fanCurveWall").visible&&named(curve,"fanCurveWall").text==="Limit 90°","the CPU graph marks the temperature wall");
+                    check(named(curve,"fanCurvePreset-Default").on===false,"a dragged curve matches no preset");
                 } else if(root.step===1) {
                     var saved=root.withModes(root.defaults,"curve","curve");saved.cpu=[[55,0],[72,30],[82,50],[92,100]];
                     service.customPolicy=root.policy(saved,true);service.pending=false;
@@ -68,6 +70,12 @@ ShellRoot {
                     named(curve,"fanCurveTab-gpu").children[1].clicked(null);
                 } else if(root.step===2) {
                     check(curve.fan==="gpu"&&curve.points[0][0]===50,"the GPU tab shows the GPU curve");
+                    check(!named(curve,"fanCurveWall").visible,"the GPU graph has no CPU wall");
+                    check(named(curve,"fanCurvePreset-Default").on,"the default GPU curve lights Default");
+                    named(curve,"fanCurvePreset-Aggressive").children[1].clicked(null);
+                    check(root.actions.length===2&&JSON.stringify(root.actions[1].value.gpu)==="[[40,10],[53,35],[65,70],[75,100]]","a preset saves in one click, for this fan only");
+                    check(JSON.stringify(root.actions[1].value.cpu)===JSON.stringify([[55,0],[72,30],[82,50],[92,100]]),"the CPU curve is untouched");
+                    root.actions=root.actions.slice(0,1);service.pending=false;
                     check(named(curve,"fanCurveStatus").text==="GPU asleep · no extra boost","an asleep GPU says so");
                     curve.move(0,99,100);
                     check(curve.points[0][0]===62&&curve.points[0][1]===20,"a point can't pass its neighbour: "+JSON.stringify(curve.points[0]));

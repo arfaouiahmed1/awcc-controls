@@ -11,7 +11,7 @@ PluginComponent {
     layerNamespacePlugin: "awccControls"
     popoutWidth: Presentation.options(settingsData,false).panelWidth
     // Matches AwccPanel.maxHeight: taller in Custom, for the fan curve.
-    popoutHeight: controller?.displayIdentity?.mode === "Custom" ? 900 : 690
+    popoutHeight: controller?.displayIdentity?.mode === "Custom" ? 960 : 690
     // One plugin, three bar widgets. DMS sets variantId after creation for "awccControls:cpu" / "awccControls:gpu";
     // a bare "awccControls" entry (no variant) is the thermal-mode chip.
     property string variantId: ""
@@ -52,6 +52,21 @@ PluginComponent {
     readonly property color accent: shownMode ? Presentation.modeTone(shownMode, Theme)
         : settingsData.accentRole === "secondary" ? Theme.secondary : settingsData.accentRole === "tertiary" ? Theme.tertiary : Theme.primary
     readonly property bool colorAnimOk: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
+
+    // Control Center tile (the mode chip only): tap steps to the next mode, the arrow opens the mode switcher.
+    ccWidgetIcon: device === "mode" ? modeGlyph : ""
+    ccWidgetPrimaryText: "Thermal mode"
+    ccWidgetSecondaryText: controller?.displayIdentity?.mode ?? "Reading…"
+    ccWidgetIsActive: shownMode !== ""
+    onCcWidgetToggled: if (controller?.canAct) controller.act("cycle", 1)
+    ccDetailHeight: 150
+    ccDetailContent: Component {
+        UI.DesktopModes {
+            objectName: "ccModes"
+            controller: root.controller
+            contentColor: Theme.surfaceText
+        }
+    }
 
     function syncPanel() {
         if (!registered) return;

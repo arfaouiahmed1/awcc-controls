@@ -27,6 +27,8 @@ Item {
     property string temperatureUnit: "C"
     // Recent readings of the main value, oldest first; drawn as a quiet trend line.
     property var trend: []
+    // Shown under the trend line, e.g. "30 min · 52–71°"; empty hides it.
+    property string trendCaption: ""
     // What the panel graph draws: "temperature" or "rpm" (sets the smallest span so noise stays flat).
     property string trendMetric: "temperature"
     property bool showTrend: true
@@ -394,6 +396,16 @@ Item {
                 joinStyle: ShapePath.RoundJoin
                 PathSvg { path: spark.trendPath }
             }
+        }
+        StyledText {
+            objectName: "trendCaption"
+            visible: root.trendCaption !== ""
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            text: root.trendCaption
+            font.pixelSize: Theme.fontSizeXSmall
+            font.features: ({tnum: 1})
+            color: Theme.withAlpha(root.contentColor, 0.72)
         }
         // The live point: a small M3 shape in a soft halo.
         Item {

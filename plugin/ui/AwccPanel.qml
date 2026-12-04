@@ -25,7 +25,7 @@ FocusScope {
     readonly property var identity:service?.displayIdentity??null
     readonly property string statusText:service?.error ? service.error : (service?.stale&&!service?.busy&&!service?.pending ? "Dell controller isn't responding" : "")
     // Custom's fan curve needs more room; AwccControls.qml grows the popout to match.
-    readonly property int maxHeight:service?.displayIdentity?.mode==="Custom"?900:690
+    readonly property int maxHeight:service?.displayIdentity?.mode==="Custom"?960:690
     implicitHeight:Math.min(body.implicitHeight,maxHeight-PopoutMetrics.contentPadding*2)
     height:implicitHeight
     Accessible.role:Accessible.Pane
@@ -189,9 +189,10 @@ FocusScope {
                     DButton {text:"Restore Balanced";variant:"tonal";enabled:root.service?.canAct??false;onClicked:root.service.act("mode","balanced")}
                 }
                 Column {
+                    objectName:"turboSection"
                     width:parent.width
                     spacing:Theme.spacingXS
-                    visible:root.options.showTurboControls && (root.service?.tuningOn ?? false)
+                    visible:root.options.showTurboControls && (root.service?.tuningOn ?? false) && !root.customActive  // Custom always runs turbo Full
                     Row {
                         width: parent.width
                         spacing: Theme.spacingS

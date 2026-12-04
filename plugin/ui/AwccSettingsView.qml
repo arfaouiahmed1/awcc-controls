@@ -20,6 +20,7 @@ Item {
     signal settingEdited(string key, var value)
     signal addFanPairRequested()
     signal addCombinedWidgetRequested()
+    signal addExtraWidgetsRequested()
     readonly property var options: Presentation.options(settings,DC.Style.densityLevel < 0)
     readonly property bool narrow: width < Theme.fontSizeMedium * 36
     readonly property real previewWidth: narrow ? width : Math.max(180,width*0.35)
@@ -34,6 +35,7 @@ Item {
         var o = options;
         switch (key) {
         case "fanPillAccent": return o.fanPillShowIcon;
+        case "sensor": return (settings.kind ?? "fan") === "fan";
         case "fanPillHideBelow": return o.fanPillAutoHide === "cool";
         case "fanPillTrendMetric": return o.fanPillTrend;
         case "fanPillIcons": return o.fanPillShowLabel || (o.fanPillShowUnit && o.fanPillShowRpm) || o.fanPillTemperature || o.fanPillShowUsage;
@@ -110,6 +112,7 @@ Item {
         }
         if (category === "desktop") {
             var result=[];
+            if (instance) result.push({section:"Widget",key:"kind",label:"Shows",description:"What this desktop widget shows.",kind:"select",choices:[{label:"Fan",value:"fan"},{label:"History, last 30 minutes",value:"history"},{label:"Mode switcher",value:"modes"},{label:"Power draw",value:"power"}]});
             if (instance) result.push({section:"Widget",key:"sensor",label:"Sensor",description:"Choose CPU, GPU, or a combined CPU + GPU dual card for this desktop instance.",kind:"select",choices:[{label:"CPU",value:"cpu"},{label:"GPU",value:"gpu"},{label:"CPU + GPU (Combined)",value:"both"}]});
             result.push(
                 {section:"Readouts",key:"desktopMainReading",label:"Main reading",description:"Show fan RPM or temperature as the large headline figure on desktop widgets.",kind:"select",choices:[{label:"Fan speed (RPM)",value:"rpm"},{label:"Temperature",value:"temperature"}]},
@@ -127,7 +130,9 @@ Item {
             {section:"Mode chip",key:"barPillTextSize",label:"Text size",description:"Scale Dell mode text without changing other bar widgets.",kind:"slider",minimum:75,maximum:150,unit:"%"},
             {section:"Mode chip",key:"showStatusBadge",label:"Status badge",description:"Keep a visible warning or pending indicator when status needs attention."},
             {section:"Pop-ups",key:"osdEnabled",label:"Mode pop-up",description:"Show the on-screen pop-up when the thermal mode changes or Alt+Q presses are queued."},
-            {section:"Power profile",key:"powerProfileSync",label:"Sync with power profile",description:"Link thermal modes to the power saver, balanced and performance profiles.",kind:"select",choices:[{label:"Off",value:"off"},{label:"Both ways",value:"both"},{label:"Profile changes the mode",value:"from_profile"},{label:"Mode changes the profile",value:"to_profile"}]}
+            {section:"Automatic switching",key:"onBatteryMode",label:"On battery",description:"Switch to this mode when you unplug.",kind:"select",choices:[{label:"Don't switch",value:"off"},{label:"Battery Saver",value:"battery"},{label:"Quiet",value:"quiet"},{label:"Balanced",value:"balanced"}]},
+            {section:"Automatic switching",key:"onAcMode",label:"Plugged in",description:"Switch to this mode when you plug in.",kind:"select",choices:[{label:"Don't switch",value:"off"},{label:"Quiet",value:"quiet"},{label:"Balanced",value:"balanced"},{label:"Performance",value:"performance"}]},
+            {section:"Automatic switching",key:"powerProfileSync",label:"Sync with power profile",description:"Link thermal modes to the power saver, balanced and performance profiles.",kind:"select",choices:[{label:"Off",value:"off"},{label:"Both ways",value:"both"},{label:"Profile changes the mode",value:"from_profile"},{label:"Mode changes the profile",value:"to_profile"}]}
         ];
         return [];
     }
@@ -300,7 +305,7 @@ Item {
                             maximum: fieldLoader.modelData.maximum ?? 100
                             unit: fieldLoader.modelData.unit ?? ""
                             placeholder: settingKey === "deviceName" ? Presentation.panelTitle({}, root.service?.snapshot?.device_model) : ""
-                            value: settingKey === "sensor" ? (root.settings.sensor ?? "cpu") : root.options[settingKey]
+                            value: settingKey === "sensor" ? (root.settings.sensor ?? "cpu") : settingKey === "kind" ? (root.settings.kind ?? "fan") : root.options[settingKey]
                             first: fieldLoader.isFirst
                             last: fieldLoader.isLast
                             enabled: root.editingEnabled
@@ -351,6 +356,19 @@ Item {
                     iconName: "dashboard"
                     enabled: root.editingEnabled
                     onClicked: root.addCombinedWidgetRequested()
+                }
+                DButton {
+                    objectName: "addExtraWidgets"
+                    visible: root.category === "desktop" && root.instanceId === ""
+                    width: parent.width
+                    maximumWidth: width
+                    buttonHeight: Math.max(48,Theme.buttonHeightS)
+                    wrapText: true
+                    variant: "tonal"
+                    text: "Add history, mode and power cards"
+                    iconName: "add_chart"
+                    enabled: root.editingEnabled
+                    onClicked: root.addExtraWidgetsRequested()
                 }
             }
             // Preview in a hero card: a large, faint M3 shape sits behind the live sample.

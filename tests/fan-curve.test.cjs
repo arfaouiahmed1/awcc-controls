@@ -58,3 +58,19 @@ test('a saved fan setting is read back before the next action', () => {
   assert.equal(state.finish(s, 0, read({...settings, offsets: {cpu: 0, gpu: 0}}, 1100), 1100), null);
   assert.match(s.error, /Fan curve read-back mismatch/);
 });
+
+test('every fan curve preset follows the curve rules, and Default is the default', () => {
+  const defaults = {cpu: [[55,0],[70,20],[82,50],[92,100]], gpu: [[50,0],[65,20],[77,50],[87,100]]};
+  for (const fan of ['cpu', 'gpu']) {
+    const list = curve.presets(fan);
+    assert.deepEqual(JSON.parse(JSON.stringify(list.map(p => p.name))), ['Silent', 'Default', 'Aggressive']);
+    assert.deepEqual(JSON.parse(JSON.stringify(list[1].points)), defaults[fan]);
+    for (const {points} of list) {
+      assert.equal(points.length, 4);
+      for (let i = 0; i < 4; i++) {
+        assert.ok(points[i][0] >= 30 && points[i][0] <= 100 && points[i][1] >= 0 && points[i][1] <= 100);
+        if (i) { assert.ok(points[i][0] >= points[i-1][0] + 3); assert.ok(points[i][1] >= points[i-1][1]); }
+      }
+    }
+  }
+});

@@ -30,3 +30,22 @@ function metric(data, key, now) {
 function gpuAsleep(data, now) {
     return !!data && fresh(data.sampled_at_ms, now, 5000) && data.gpu_suspended === true;
 }
+
+// Rolling 30-minute history of fan and temperature readings, at most one sample per 10 s.
+// Returns the same list when nothing is added, so bindings don't fire on every poll.
+var HISTORY_MS = 30 * 60 * 1000, HISTORY_STEP_MS = 10000;
+function appendHistory(list, sample, now) {
+    var keys = ["cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm"];
+    if (!sample || !keys.some(function(k) { return typeof sample[k] === "number"; })) return list;
+    var last = list.length ? list[list.length - 1] : null;
+    if (last && now - last.t < HISTORY_STEP_MS) return list;
+    var entry = {t: now};
+    for (var k of keys) entry[k] = typeof sample[k] === "number" ? sample[k] : null;
+    return list.filter(function(s) { return now - s.t <= HISTORY_MS; }).concat([entry]);
+}
+// One series from the history, nulls kept (gaps), plus its range; null when it has fewer than 2 readings.
+function series(list, key) {
+    var values = list.map(function(s) { return s[key]; }), real = values.filter(function(v) { return v !== null; });
+    if (real.length < 2) return null;
+    return {values: values, times: list.map(function(s) { return s.t; }), min: Math.min.apply(null, real), max: Math.max.apply(null, real)};
+}

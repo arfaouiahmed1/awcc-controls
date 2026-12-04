@@ -25,10 +25,11 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 
 - **Five thermal modes, each with its own colour:** Battery Saver (green), Quiet, Balanced, Performance (orange) and G-Mode (red). Colours come from your DMS theme.
 - **Switch from anywhere:** the bar chip, the panel, or Alt+Q / Alt+Shift+Q. Quick presses queue in order, and every change is read back from the firmware before it shows as done.
-- **Power profile sync** (optional): DMS's power saver / balanced / performance buttons and the thermal mode follow each other, one way or both.
-- **Fan readings** for the CPU and GPU in the bar, the panel and as desktop widgets. A powered-down NVIDIA GPU shows as *Asleep* instead of zeros.
+- **Automatic switching** (optional): pick a mode for battery and one for when you plug in, and sync with DMS's power saver / balanced / performance buttons, one way or both.
+- **Fan readings** for the CPU and GPU in the bar and the panel, with the last 30 minutes as a trend line. A powered-down NVIDIA GPU shows as *Asleep* instead of zeros.
+- **Desktop widgets:** a fan card, a 30-minute history, a mode switcher and a power card. A Control Center tile switches modes too.
 - **A mode pop-up** that matches the DMS on-screen displays.
-- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode with its own fan settings per fan: Dell's curve, a fixed offset, or a curve you drag. Your stock values are saved and restored when you turn it off.
+- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode with one-click presets and its own fan settings per fan: Dell's curve, a fixed offset, or a curve you drag (or pick Silent, Default or Aggressive). Your stock values are saved and restored when you turn it off.
 
 ## Screenshots
 
@@ -46,6 +47,8 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
     <td><img src="docs/screenshots/fans-dark.png" alt="CPU and GPU fans on the desktop"></td>
   </tr>
 </table>
+
+<p align="center"><img src="docs/screenshots/desktop-widgets.png" alt="Desktop widgets: fan, 30-minute history, mode switcher and power draw" width="760"></p>
 
 ### Bar
 

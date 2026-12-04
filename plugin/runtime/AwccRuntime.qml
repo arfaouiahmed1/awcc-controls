@@ -78,7 +78,12 @@ Item {
         completedId=id;startupWatch.stop();
         var next=State.finish(state,code,text,Date.now());publish();if(next)launch(next);
     }
-    function refresh() {launch(State.poll(state,expandedPanels>0 || telemetrySubscribers>0));}
+    // Every poll reads the sensors (about 60 ms, and it never wakes an asleep dGPU), so history builds up in the background.
+    function refresh() {launch(State.poll(state,true));}
+    // The last 30 minutes of temperatures and fan speeds, one sample per 10 s or more.
+    property var history: []
+    onSnapshotChanged: history=Model.appendHistory(history,{cpu_temp:sensorNumber("cpu_temp"),gpu_temp:sensorNumber("gpu_temp"),
+        cpu_rpm:sensorNumber("cpu_rpm"),gpu_rpm:sensorNumber("gpu_rpm")},Date.now())
     function act(kind,value) {var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}
     function sensorNumber(key) {
         var data=snapshot?.sensors;
@@ -118,6 +123,15 @@ Item {
             if(root.settingProfile)return;  // our own write, following the mode
             // The confirmed mode, not displayIdentity: that binding can still hold the previous mode here.
             var key=PowerSync.modeFor(root.syncSetting(),root.confirmedIdentity?.mode??root.displayIdentity?.mode??null,root.profileSlug());
+            if(key)root.act("mode",key);
+        }
+    }
+    // Optional switch on plugging in or unplugging (Settings → Bar). Off by default; acts on the change only.
+    Connections {
+        target: UPower
+        function onOnBatteryChanged() {
+            var key=PowerSync.sourceMode(UPower.onBattery,SettingsData.getPluginSetting(root.pluginId,"onBatteryMode","off"),
+                SettingsData.getPluginSetting(root.pluginId,"onAcMode","off"),root.confirmedIdentity?.mode??root.displayIdentity?.mode??null);
             if(key)root.act("mode",key);
         }
     }

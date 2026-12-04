@@ -10,7 +10,7 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Alienware logo | on / off | on |
 | Instrument accent | primary, secondary, tertiary | primary |
 | Main reading | temperature, fan speed | temperature |
-| Graph | temperature, fan speed, off | temperature |
+| Graph | temperature, fan speed, off (the last 30 minutes, with its range underneath) | temperature |
 | Temperature unit | °C, °F | °C |
 | Panel width | 740–960 px | 900 |
 | Panel density | follow DMS, comfortable, compact | follow DMS |
@@ -28,7 +28,11 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Text size | 75–150 % | 100 |
 | Status badge | on / off | on |
 | Mode pop-up | on / off | on |
+| On battery | don't switch, Battery Saver, Quiet, Balanced | don't switch |
+| Plugged in | don't switch, Quiet, Balanced, Performance | don't switch |
 | Sync with power profile | off, both ways, profile changes the mode, mode changes the profile | off |
+
+On battery and Plugged in act when you unplug or plug in, not at startup.
 
 ### Power profile sync
 
@@ -62,7 +66,8 @@ Links thermal modes to power-profiles-daemon, the power saver / balanced / perfo
 
 | Setting | Values | Default |
 |---|---|---|
-| Sensor (per widget) | CPU, GPU, both | CPU |
+| Shows (per widget) | fan, history (last 30 minutes), mode switcher, power draw | fan |
+| Sensor (per fan widget) | CPU, GPU, both | CPU |
 | Main reading | fan speed, temperature | fan speed |
 | Secondary reading, Sparkline trend | on / off | on |
 | Usage & power chip | on / off | off |
@@ -86,6 +91,10 @@ The CPU's limit is the lowest of: the maximum power the CPU's own power-info reg
 
 Each change applies on release, and right away if that mode is active. *Reset* puts a mode back to its defaults.
 
+### Custom mode
+
+Custom sets one power cap and one temperature wall, and always runs turbo Full, so the turbo row is hidden there. Presets apply in one click: Whisper (15 W / 70 °C), Eco (25 / 75), Cool (35 / 80), Balanced (55 / 88), Turbo (75 / 92) and Max (115 / 95). Each is lowered to what your CPU allows; presets that end up the same are shown once.
+
 ### Custom mode fans
 
 In Custom, each fan (CPU and GPU, switched with the tabs) has one of three settings:
@@ -102,9 +111,15 @@ The boost is added on top of Dell's curve, so the fans never run slower than sto
 - A curve's temperatures must rise from point to point, and its boost can't drop as it gets hotter.
 - The CPU fan follows the CPU package temperature, and the GPU fan the GPU temperature from the embedded controller. An asleep GPU gets the curve's lowest point.
 - Between points the boost follows a straight line, in 5 % steps. It drops only once the temperature is 3 °C below where it rose, so the fans don't hunt.
+- In Curve, *Silent*, *Default* and *Aggressive* set ready-made points for that fan.
+- On the CPU graph, a dashed line marks the temperature wall. The CPU never gets hotter, so points past it never apply.
 - *Reset* puts both fans back to Auto and the default curves.
 
 A small service, `awcc-controls-fan-curve`, applies this every 2 seconds while Custom is active. It stops on its own when you leave Custom; if it's stopped while Custom is still on, it sets the boost back to 0. The panel says when it isn't running.
+
+## Control Center
+
+Add *Thermal mode* to DMS's Control Center. A tap steps to the next mode; the arrow opens the mode switcher.
 
 ## IPC
 

@@ -21,3 +21,11 @@ function modeFor(sync, mode, profile) {
     if (!want || !mode || profileOf[mode] === profile) return null;
     return want;
 }
+
+// Mode to switch to when the laptop is plugged in or unplugged, or null ("off", or already there).
+var modeNames = {battery: "Battery Saver", quiet: "Quiet", balanced: "Balanced", performance: "Performance"};
+function sourceMode(onBattery, batteryChoice, acChoice, mode) {
+    var key = onBattery ? batteryChoice : acChoice;
+    if (!modeNames[key] || modeNames[key] === mode) return null;
+    return key;
+}

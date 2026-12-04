@@ -123,6 +123,8 @@ Item {
     // Spins at a speed that follows the measured RPM, only while the fan turns and the pill is shown.
     readonly property bool spinning: opts.fanAnimation && rpm > 0 && telemetryActive && (host?.visible ?? true)
     readonly property real spinPeriod: rpm > 0 ? Math.max(600, 4000000 / rpm) : 4000
+    readonly property real iconSize: root.textSize + Theme.spacingS + 2
+    readonly property real iconGlyphScale: 0.66
     property Component rotorToken: Component {
         UI.ShapeIcon {
             objectName: "rotorGlyph"
@@ -139,13 +141,15 @@ Item {
         Item {
             implicitWidth: root.icons ? chipIcon.width : chipName.implicitWidth
             implicitHeight: root.icons ? chipIcon.height : chipName.implicitHeight
-            UI.BarGlyph {
+            UI.ShapeIcon {
                 id: chipIcon
                 visible: root.icons
                 objectName: "chipLabelIcon"
-                name: root.cpu ? "chip" : "card"
-                size: root.textSize + Theme.spacingXS
-                color: root.iconTone
+                glyph: root.cpu ? "chip" : "card"
+                size: root.iconSize
+                glyphScale: root.iconGlyphScale
+                color: root.accent
+                Accessible.ignored: true
             }
             StyledText {
                 id: chipName
@@ -173,7 +177,7 @@ Item {
         Item {
             implicitWidth: root.icons ? unitIcon.width : unitText.implicitWidth
             implicitHeight: root.icons ? unitIcon.height : unitText.implicitHeight
-            UI.BarGlyph { id: unitIcon; visible: root.icons; objectName: "rpmUnitIcon"; name: "gauge"; size: root.textSize + Theme.spacingXS; color: root.iconTone }
+            UI.ShapeIcon { id: unitIcon; visible: root.icons; objectName: "rpmUnitIcon"; glyph: "gauge"; size: root.iconSize; glyphScale: root.iconGlyphScale; color: root.accent; Accessible.ignored: true }
             StyledText {
                 id: unitText
                 visible: !root.icons
@@ -187,14 +191,16 @@ Item {
     }
     property Component usageToken: Component {
         Row {
-            spacing: 3
+            spacing: root.icons ? Theme.spacingXS : 3
             layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
-            UI.BarGlyph {
+            UI.ShapeIcon {
                 visible: root.icons
                 objectName: "usageIcon"
-                name: root.cpu ? "chip" : "card"
-                size: root.textSize + Theme.spacingXS
-                color: root.iconTone
+                glyph: root.cpu ? "chip" : "card"
+                size: root.iconSize
+                glyphScale: root.iconGlyphScale
+                color: root.accent
+                Accessible.ignored: true
                 anchors.verticalCenter: parent.verticalCenter
             }
             StyledText {
@@ -256,14 +262,16 @@ Item {
     }
     property Component tempToken: Component {
         Row {
-            spacing: 3
+            spacing: root.icons ? Theme.spacingXS : 3
             layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
-            UI.BarGlyph {
+            UI.ShapeIcon {
                 visible: root.icons
                 objectName: "tempIcon"
-                name: "thermo"
-                size: root.textSize + Theme.spacingXS
-                color: root.iconTone
+                glyph: "thermo"
+                size: root.iconSize
+                glyphScale: root.iconGlyphScale
+                color: root.accent
+                Accessible.ignored: true
                 anchors.verticalCenter: parent.verticalCenter
             }
             StyledText {
@@ -321,7 +329,7 @@ Item {
             id: tokens
             objectName: "chipTokens"
             visible: !asleepRow.visible
-            spacing: root.boxes ? root.barSpacing : 6
+            spacing: root.boxes ? root.barSpacing : root.icons ? Theme.spacingM : 6
             readonly property var layout: Presentation.fanLayout(root.shared, root.device)
             readonly property var order: Presentation.fanTokens(root.shared, root.device)
             function isData(item) {
@@ -336,8 +344,10 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool isDot: !!modelData.dot
+                    // Icon mode uses spacing between readings, not dot separators.
+                    visible: !(isDot && root.icons)
                     // With no separator, adjacent readings get a little more room than icon -> value.
-                    readonly property real extraGap: (!root.boxes && root.opts.fanPillSeparator === "none" && index > 0 && tokens.isData(modelData) && tokens.isData(tokens.layout[index - 1])) ? 4 : 0
+                    readonly property real extraGap: (!root.boxes && root.opts.fanPillSeparator === "none" && !root.icons && index > 0 && tokens.isData(modelData) && tokens.isData(tokens.layout[index - 1])) ? 4 : 0
                     width: isDot ? dotText.implicitWidth : (groupBox.width + extraGap)
                     height: isDot ? dotText.implicitHeight : groupBox.height
                     anchors.verticalCenter: parent.verticalCenter
@@ -360,7 +370,7 @@ Item {
                         // needs none, or the reserve shows as a gap next to the name.
                         readonly property real rpmGroupMinWidth: isRpmGroup && !root.boxes && root.rpm !== 0
                             ? rpmReserveRef.implicitWidth + (root.opts.fanPillShowUnit
-                                ? (root.icons ? (root.textSize + Theme.spacingXS) : unitReserveRef.implicitWidth) + groupRow.spacing
+                                ? (root.icons ? root.iconSize : unitReserveRef.implicitWidth) + groupRow.spacing
                                 : 0)
                             : 0
                         // Boxes are real bar pills: the host's own fill, radius and height, one per group.
@@ -375,7 +385,7 @@ Item {
                             x: (groupBox.isRpmGroup && !root.boxes)
                                 ? (root.mirrorOrder ? 0 : Math.max(0, groupBox.width - width))
                                 : (groupBox.width - width) / 2
-                            spacing: root.icons ? 3 : Theme.spacingXS
+                            spacing: Theme.spacingXS
                             Repeater {
                                 model: entry.isDot ? [] : entry.modelData.tokens
                                 delegate: Loader {

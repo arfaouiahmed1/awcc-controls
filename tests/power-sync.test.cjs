@@ -49,3 +49,13 @@ test('both ways never bounce', () => {
     assert.equal(s.profileFor('both', mode, profile), null, profile);
   }
 });
+
+test('plugging in or unplugging picks the chosen mode, unless off or already there', () => {
+  assert.equal(s.sourceMode(true, 'battery', 'performance', 'Performance'), 'battery');
+  assert.equal(s.sourceMode(false, 'battery', 'performance', 'Battery Saver'), 'performance');
+  assert.equal(s.sourceMode(true, 'off', 'performance', 'Performance'), null);
+  assert.equal(s.sourceMode(false, 'battery', 'off', 'Battery Saver'), null);
+  assert.equal(s.sourceMode(true, 'quiet', 'balanced', 'Quiet'), null);
+  assert.equal(s.sourceMode(true, 'quiet', 'balanced', 'Custom'), 'quiet', 'leaves Custom too');
+  assert.equal(s.sourceMode(true, 'gmode', 'balanced', 'Balanced'), null, 'only the four presets');
+});
