@@ -18,7 +18,7 @@ echo "Installing AWCC Controls $version"
 
 # Old Dell G15 Controls settings and state, only if there are any.
 config="${XDG_CONFIG_HOME:-$HOME/.config}/dms"
-if [ -d "$HOME/.local/state/dell-g15" ] || grep -qsE 'dellG15|dellCpuFan|dellGpuFan|dellThermal' "$config/settings.json" "$config/plugin_settings.json"; then
+if [ -n "$(ls -A "$HOME/.local/state/dell-g15" 2>/dev/null)" ] || grep -qsE 'dellG15|dellCpuFan|dellGpuFan|dellThermal' "$config/settings.json" "$config/plugin_settings.json"; then
     python3 "$here/migrate-to-awcc-controls.py"
 fi
 
