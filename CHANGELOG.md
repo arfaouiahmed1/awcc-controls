@@ -1,31 +1,43 @@
 # Changelog
 
+Each release lists what was **Added**, **Changed** and **Fixed**.
+
 ## 1.1.1 – 2026-12-04
 
+### Added
 - Six Custom presets: Whisper, Eco, Cool, Balanced, Turbo and Max. One click applies. None go above your CPU's power limit.
+
+### Changed
 - Sharper bar screenshots in the README.
 
 ## 1.1.0 – 2026-12-04
 
+### Added
 - Fan settings in Custom mode, per fan: Auto, Offset or Curve. The boost adds to Dell's curve, so fans never run slower than stock.
-- New command: `awcc-controls fan-curve get | set | reset`.
+- `awcc-controls fan-curve get | set | reset`.
 
 ## 1.0.13 – 2026-12-04
 
+### Changed
 - `install.sh` reads your CPU's own power rating, so tuning can never set a limit above it. Run `sh system/install.sh` again to get it.
 
 ## 1.0.12 – 2026-12-04
 
-- Power sliders stop at what your CPU supports (95 W on an i5-12500H, 115 W on i7/i9).
+### Fixed
+- Power sliders went above what some CPUs support. They now stop at the CPU's limit (95 W on an i5-12500H, 115 W on i7/i9).
 
 ## 1.0.11 – 2026-12-04
 
-- The curl installer asks before each step and can install AWCC for Linux, CPU tuning permissions and the Alt+Q shortcut. Add `sh -s -- --yes` to accept everything.
+### Added
+- The curl installer asks before each step and can install AWCC for Linux, CPU tuning permissions and the Alt+Q shortcut. `sh -s -- --yes` accepts everything.
 
 ## 1.0.10 – 2026-12-04
 
+### Added
 - One-line install and update: `curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh`
-- A plugin without its backend says so, instead of a timeout error.
+
+### Fixed
+- A plugin without its backend showed a timeout error. It now says the backend is missing.
 
 ## 1.0.9 – 2026-12-04
 
