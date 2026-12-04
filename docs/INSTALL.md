@@ -89,11 +89,10 @@ sh system/install.sh
 
 It asks for sudo once and:
 
-- creates a `awcc-controls` group and adds you to it
-- installs udev and tmpfiles rules that let that group write the CPU power limits, the TCC temperature offset, the energy preference and `max_perf_pct`
+- installs udev and tmpfiles rules that let your admin group (`wheel` on Arch and Fedora, `sudo` on Debian and Ubuntu) write the CPU power limits, the TCC temperature offset, the energy preference and `max_perf_pct`. You're already in that group, so there's no logout
 - installs a resume hook that re-applies your CPU settings after sleep, run as you, not as root
 
-Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → AWCC Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
+Then turn on **CPU tuning** in Settings → Plugins → AWCC Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
 
 ## Updating
 
@@ -103,7 +102,7 @@ From your clone:
 sh system/update.sh              # or --no-pull to install what's checked out
 ```
 
-It runs `git pull --ff-only`, moves any old Dell G15 Controls settings over, reinstalls the backend (keeping a backup), replaces `~/.config/dms/plugins/awccControls` (a symlink to the clone is left alone) and restarts DMS. It never uses sudo. If the permission files from step 4 differ from the installed ones, it says so; run `sh system/install.sh` again and log back in.
+It runs `git pull --ff-only`, moves any old Dell G15 Controls settings over, reinstalls the backend (keeping a backup), replaces `~/.config/dms/plugins/awccControls` (a symlink to the clone is left alone) and restarts DMS. It never uses sudo. If the permission files from step 4 differ from the installed ones, it says so; run `sh system/install.sh` again.
 
 ## Upgrading from Dell G15 Controls
 
@@ -138,6 +137,6 @@ python3 system/check.py --report    # writes awcc-controls-report.txt in the cur
 The report has your distro, kernel, laptop model, CPU, versions, the check results, the backend's status, CPU tuning permissions, the installed system files, and the last lines of the AWCC Controls and AWCC daemon logs. Your user name, host name and home folder are replaced, and it reads no serial numbers. Read it before you share it.
 
 - **The panel says the status is unavailable.** Run `awcc-controls json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
-- **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `awcc-controls`. If it's missing, log out and back in after `system/install.sh`.
+- **CPU tuning won't turn on, or values don't stick.** Run `python3 system/check.py`. If it says CPU tuning needs permissions, run `sh system/install.sh`. You need to be in `wheel`, `sudo` or `admin`.
 - **The GPU always shows Asleep, or never does.** "Asleep" comes from the NVIDIA device's runtime power state in `/sys/bus/pci/devices/*/power/runtime_status`. A GPU that never suspends is normal on some setups.
 - **The plugin doesn't appear.** Run `dms ipc call plugin-scan scan` and check that `~/.config/dms/plugins/awccControls/plugin.json` exists.

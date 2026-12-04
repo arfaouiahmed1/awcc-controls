@@ -89,20 +89,21 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
 
     def test_install_script_tracks_pstate_max_perf_tmpfiles_rule(self):
         rule_text = (PROJECT / "system/awcc-controls-pstate.tmpfiles.conf").read_text()
-        self.assertIn("z /sys/devices/system/cpu/intel_pstate/max_perf_pct 0664 root awcc-controls -", rule_text)
+        self.assertIn("z /sys/devices/system/cpu/intel_pstate/max_perf_pct 0664 root @GROUP@ -", rule_text)
         self.assertIn("w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost - - - - 1", rule_text)
         install_sh = (PROJECT / "system/install.sh").read_text()
-        self.assertIn('install -o root -g root -m 0644 "$here/awcc-controls-pstate.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-pstate.conf', install_sh)
+        self.assertIn('install -o root -g root -m 0644 "$staged/awcc-controls-pstate.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-pstate.conf', install_sh)
         self.assertIn("systemd-tmpfiles --create /etc/tmpfiles.d/awcc-controls-epp.conf /etc/tmpfiles.d/awcc-controls-pstate.conf", install_sh)
 
 
-    def test_permission_rules_use_only_the_awcc_controls_group(self):
+    def test_permission_rules_leave_the_group_to_install_sh(self):
         for name in ("99-awcc-controls-rapl.rules", "99-awcc-controls-tcc.rules", "awcc-controls-epp.tmpfiles.conf", "awcc-controls-pstate.tmpfiles.conf"):
-            text = (PROJECT / "system" / name).read_text()
-            self.assertIn("awcc-controls", text, name)
-            self.assertNotIn("wheel", text, name)
+            text = "\n".join(l for l in (PROJECT / "system" / name).read_text().splitlines() if not l.startswith("#"))
+            self.assertIn("@GROUP@", text, name)
+            for group in ("wheel", "sudo ", "awcc-controls -", "chgrp awcc"):
+                self.assertNotIn(group, text, name)
 
-    def run_system_install(self, user="tester", home=None):
+    def run_system_install(self, user="tester", home=None, groups="users wheel"):
         """install.sh with sudo/id/udevadm faked: records commands, writes nothing outside the temp tree."""
         for name in ("install.sh", "awcc-controls-resume-sleep", "99-awcc-controls-rapl.rules", "99-awcc-controls-tcc.rules",
                      "awcc-controls-epp.tmpfiles.conf", "awcc-controls-pstate.tmpfiles.conf"):
@@ -117,7 +118,7 @@ exit 0
         (self.bin / "sudo").write_text(fake_sudo)
         (self.bin / "sudo").chmod(0o755)
         (self.bin / "id").write_text(f'''#!/bin/sh
-case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} awcc-controls";; esac
+case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} {groups}";; esac
 ''')
         (self.bin / "id").chmod(0o755)
         env = dict(os.environ, HOME=str(home or self.home), XDG_STATE_HOME=str(self.home / ".local/state"),
@@ -132,12 +133,27 @@ case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} awcc-control
         self.assertIn(f'bin="{self.home}/.local/bin/awcc-controls"', hook)
         self.assertNotIn("@", hook)
         log = (self.root / "sudo.log").read_text()
-        self.assertIn("groupadd -f awcc-controls", log)
-        self.assertIn("usermod -aG awcc-controls tester", log)
+        self.assertNotIn("groupadd", log, "no new group, so no logout")
+        self.assertNotIn("usermod", log)
         self.assertIn("/etc/udev/rules.d/99-awcc-controls-tcc.rules", log)
         self.assertIn("rm -f /etc/udev/rules.d/99-dell-g15-rapl.rules", log, "the pre-rename files are removed")
         self.assertIn("/usr/lib/systemd/system-sleep/dell-g15-thermal", log)
         self.assertLess(log.index("99-awcc-controls-rapl.rules"), log.index("99-dell-g15-rapl.rules"), "new rules go in before the old ones go")
+
+    def test_system_install_gives_the_rules_to_your_admin_group(self):
+        for groups, expected in (("users wheel", "wheel"), ("adm sudo users", "sudo"), ("admin", "admin")):
+            result, captured = self.run_system_install(groups=groups)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rapl = (captured / "99-awcc-controls-rapl.rules").read_text()
+            self.assertIn(f"chgrp {expected} ", rapl, groups)
+            self.assertIn(f"0664 root {expected} -", (captured / "awcc-controls-pstate.conf").read_text(), groups)
+            self.assertNotIn("@GROUP@", rapl)
+
+    def test_system_install_refuses_without_an_admin_group(self):
+        result, _ = self.run_system_install(groups="users audio")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("aren't in an admin group", result.stderr)
+        self.assertFalse((self.root / "sudo.log").exists(), "nothing runs as root")
 
     def test_system_install_rejects_unsafe_user_names_and_paths(self):
         for user, home in (("bad;rm -rf", None), ("tester", self.root / "home with space")):

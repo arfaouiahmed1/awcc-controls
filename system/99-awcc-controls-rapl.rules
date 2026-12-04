@@ -1,2 +1,2 @@
-# Let members of the awcc-controls group set CPU package power limits (PL1/PL2) for the thermal modes.
-SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0|intel-rapl-mmio:0", RUN+="/bin/sh -c 'chgrp awcc-controls /sys%p/constraint_*_power_limit_uw; chmod 0664 /sys%p/constraint_*_power_limit_uw'"
+# Let the admin group (filled in by install.sh: wheel, sudo or admin) set CPU package power limits (PL1/PL2) for the thermal modes.
+SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0|intel-rapl-mmio:0", RUN+="/bin/sh -c 'chgrp @GROUP@ /sys%p/constraint_*_power_limit_uw; chmod 0664 /sys%p/constraint_*_power_limit_uw'"

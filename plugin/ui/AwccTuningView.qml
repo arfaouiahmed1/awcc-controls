@@ -95,7 +95,7 @@ Column {
         visible: root.blocked.length > 0
         wrapMode: Text.WordWrap
         text: (root.on ? "Tuning is on but can't run, so modes switch without it. " : "")
-            + (root.needsPermission ? "Run system/install.sh, then log out and back in. " : "CPU tuning needs an Intel CPU with intel_pstate. ")
+            + (root.needsPermission ? "Run system/install.sh. " : "CPU tuning needs an Intel CPU with intel_pstate. ")
             + "Unavailable: " + root.blocked.join(", ") + "."
         color: Theme.error
         font.pixelSize: Theme.fontSizeSmall

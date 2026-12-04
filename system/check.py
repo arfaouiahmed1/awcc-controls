@@ -60,16 +60,6 @@ OLD_SYSTEM_FILES = ("/etc/udev/rules.d/99-dell-g15-rapl.rules", "/etc/udev/rules
                     "/usr/lib/systemd/system-sleep/dell-g15-thermal")
 
 
-def waiting_for_login():
-    """In the awcc-controls group on paper, but not in this session's groups yet."""
-    import grp
-    try:
-        group = grp.getgrnam("awcc-controls")
-    except KeyError:
-        return False
-    return getpass.getuser() in group.gr_mem and group.gr_gid not in os.getgroups()
-
-
 def checks():
     """Yields (level, message): level is ok, fail (thermal modes won't work) or note (optional)."""
     awcc = shutil.which("awcc")
@@ -143,11 +133,8 @@ def checks():
         rapl = path("/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw")
         if rapl.exists() and os.access(rapl, os.W_OK):
             yield "ok", "CPU tuning can write the power limits"
-        elif waiting_for_login():
-            yield "note", "CPU tuning (optional): you're in the awcc-controls group, but this login started before. Log out and back in"
         else:
-            yield "note", ("CPU tuning (optional) needs permissions: run sh system/install.sh, "
-                           "then log out and back in")
+            yield "note", "CPU tuning (optional) needs permissions: run sh system/install.sh"
 
 
 LABELS = {"ok": "ok  ", "fail": "FAIL", "note": "note"}
@@ -243,13 +230,9 @@ def report(results):
              ("intel_pstate no_turbo", path("/sys/devices/system/cpu/intel_pstate/no_turbo")),
              ("Energy preference (cpu0)", path("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference")),
              ("TCC offset", tcc / "cur_state" if tcc else path("/nonexistent"))]
-    try:
-        import grp
-        member = getpass.getuser() in grp.getgrnam("awcc-controls").gr_mem or os.getgid() == grp.getgrnam("awcc-controls").gr_gid
-        group = "you're a member" + ("" if grp.getgrnam("awcc-controls").gr_gid in os.getgroups() else ", but not in this login yet (log out and back in)") if member else "exists; you're not a member"
-    except KeyError:
-        group = "doesn't exist (system/install.sh creates it)"
-    section("CPU tuning permissions", [f"awcc-controls group: {group}"] + [f"{label}: {describe(file)}" for label, file in files])
+    import grp
+    groups = ", ".join(sorted(grp.getgrgid(gid).gr_name for gid in os.getgroups() if gid in {g.gr_gid for g in grp.getgrall()}))
+    section("CPU tuning permissions", [f"Your groups in this session: {groups}"] + [f"{label}: {describe(file)}" for label, file in files])
 
     lines = []
     for target, source in SYSTEM_FILES:
@@ -257,7 +240,9 @@ def report(results):
         if not installed_file.exists():
             lines.append(f"{target}: missing")
         elif source and (REPO / "system" / source).exists():
-            match = installed_file.read_bytes() == (REPO / "system" / source).read_bytes()
+            template = (REPO / "system" / source).read_text()
+            # install.sh fills in the admin group.
+            match = installed_file.read_text(errors="replace") in {template.replace("@GROUP@", g) for g in ("wheel", "sudo", "admin")}
             lines.append(f"{target}: {'matches this checkout' if match else 'differs from this checkout'}")
         else:
             lines.append(f"{target}: present")

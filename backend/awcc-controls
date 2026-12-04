@@ -1025,7 +1025,7 @@ def tuning_missing_interfaces():
 
 
 def tuning_blocked_message(missing):
-    hint = (" Run system/install.sh, then log out and back in." if any("permission" in name for name in missing)
+    hint = (" Run system/install.sh." if any("permission" in name for name in missing)
             else " CPU tuning needs an Intel CPU with intel_pstate.")
     return "CPU tuning can't use: " + ", ".join(missing) + "." + hint
 

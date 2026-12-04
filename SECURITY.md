@@ -8,14 +8,14 @@
 
 ## What `system/install.sh` grants
 
-Members of the `awcc-controls` group can write:
+Members of your admin group (`wheel`, `sudo` or `admin`, whichever you're in; the same people who can already use sudo) can write:
 
 - the CPU package power limits (RAPL)
 - the Intel TCC offset (temperature ceiling)
 - the CPU energy-performance preference
 - `intel_pstate/max_perf_pct`
 
-Any program running as a group member can change these values too. A bad value can slow the CPU down or let it run hotter, up to the CPU's own critical temperature, which the hardware still enforces. It cannot run code as root. Without `install.sh`, CPU tuning is unavailable and the plugin only switches firmware thermal modes.
+Any program running as a member of that group can change these values too. A bad value can slow the CPU down or let it run hotter, up to the CPU's own critical temperature, which the hardware still enforces. It cannot run code as root. Without `install.sh`, CPU tuning is unavailable and the plugin only switches firmware thermal modes.
 
 ## Hardening
 

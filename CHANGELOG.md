@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9 – 2026-12-04
+
+- CPU tuning permissions go to the admin group you're already in (`wheel`, `sudo` or `admin`) instead of a separate `awcc-controls` group, so `install.sh` never needs a logout or reboot. A new group didn't reach services started before the login, such as a DMS running under a lingering systemd user manager. Running `install.sh` again switches over and removes the old group.
+
 ## 1.0.8 – 2026-12-04
 
 - The setup check says "log out and back in" when you're already in the awcc-controls group and that's all that's missing, instead of asking you to run `install.sh` again.

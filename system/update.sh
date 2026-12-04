@@ -45,10 +45,16 @@ for pair in "99-awcc-controls-rapl.rules:/etc/udev/rules.d/99-awcc-controls-rapl
             "awcc-controls-epp.tmpfiles.conf:/etc/tmpfiles.d/awcc-controls-epp.conf" \
             "awcc-controls-pstate.tmpfiles.conf:/etc/tmpfiles.d/awcc-controls-pstate.conf"; do
     source_file="$here/${pair%%:*}"; installed="${pair#*:}"
-    if [ -e "$installed" ] && ! cmp -s "$source_file" "$installed"; then outdated="yes"; fi
+    [ -e "$installed" ] || continue
+    # install.sh fills in the admin group; any of them counts as up to date.
+    current=""
+    for group in wheel sudo admin; do
+        if sed "s|@GROUP@|$group|" "$source_file" | cmp -s - "$installed"; then current="yes"; fi
+    done
+    [ -n "$current" ] || outdated="yes"
 done
 if [ -n "$outdated" ]; then
-    echo "The CPU-tuning permissions changed. Run: sh system/install.sh (asks for sudo), then log out and back in."
+    echo "The CPU-tuning permissions changed. Run: sh system/install.sh (asks for sudo)."
 fi
 
 if command -v dms >/dev/null; then

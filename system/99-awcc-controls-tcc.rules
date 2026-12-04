@@ -1,2 +1,2 @@
-# Let members of the awcc-controls group set the CPU temperature target (Intel TCC offset).
-ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="cooling_device*", ATTR{type}=="TCC Offset", RUN+="/usr/bin/chgrp awcc-controls /sys/class/thermal/%k/cur_state", RUN+="/usr/bin/chmod 0664 /sys/class/thermal/%k/cur_state"
+# Let the admin group (filled in by install.sh: wheel, sudo or admin) set the CPU temperature target (Intel TCC offset).
+ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="cooling_device*", ATTR{type}=="TCC Offset", RUN+="/usr/bin/chgrp @GROUP@ /sys/class/thermal/%k/cur_state", RUN+="/usr/bin/chmod 0664 /sys/class/thermal/%k/cur_state"
