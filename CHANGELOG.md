@@ -8,6 +8,7 @@ Each release lists what was **Added**, **Changed** and **Fixed**.
 - The mode pop-up opened on the wrong preset and slid several notches; it now starts on the mode you're leaving and moves one notch.
 - In the pop-up, the mode you left no longer drains and refills, and icons no longer jump in size or reflow their labels mid-slide.
 - The Battery Saver icon's plus no longer clogs at small sizes.
+- The mode pop-up no longer stutters on a switch. Dell's firmware freezes the whole machine for a moment while it changes mode, so the pop-up now holds still while a change applies, and only fills, pops and settles once it's confirmed.
 - Installing or updating turns off the old `dell-g15-ac-switch` service. It switched modes on plug and unplug alongside the plugin, so each plug event changed the mode twice, and every mode change briefly freezes the CPU. Its Quiet-on-battery moves to the plugin's "On battery" setting unless you already picked one.
 
 ### Changed

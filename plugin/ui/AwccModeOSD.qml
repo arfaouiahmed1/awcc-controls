@@ -97,7 +97,8 @@ DOSD {
             Row {
                 id: strip
                 x: (window.width - root.slot) / 2 - stage.position * root.slot
-                Behavior on x { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                // 180 ms so the slide ends before the firmware freeze.
+                Behavior on x { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Repeater {
                     model: 4 * stage.copies
                     Item {
@@ -121,7 +122,7 @@ DOSD {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: 26; height: 26
                                     scale: cell.current ? 1 : 0.77
-                                    Behavior on scale { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                                     Local.LiquidGlyph {
                                         mode: cell.name
                                         applying: cell.current && stage.applying && cell.name === root.shownMode
@@ -146,7 +147,7 @@ DOSD {
             }
         }
         // Custom and G-Mode are not on the strip: a compact card, the icon on an expressive M3 shape
-        // that spins while the change is applied and lands with a pop.
+        // that sits still while the change is applied (the CPU is frozen) and lands with a pop.
         Row {
             objectName: "specialMode"
             visible: stage.special
@@ -162,11 +163,6 @@ DOSD {
                     anchors.fill: parent
                     shape: root.shownMode === "G-Mode" ? "burst" : "cookie9"
                     color: Theme.withAlpha(root.tone, Theme.isLightMode ? 0.18 : 0.26)
-                    RotationAnimator on rotation {
-                        running: stage.applying && stage.animated && blob.visible
-                        from: 0; to: 360; duration: root.shownMode === "G-Mode" ? 900 : 1600
-                        loops: Animation.Infinite
-                    }
                 }
                 Local.LiquidGlyph {
                     anchors.centerIn: parent
@@ -197,8 +193,8 @@ DOSD {
                 color: Theme.surfaceText
             }
         }
-        // Under the current mode: a travelling wave while the change is applied, which flattens into a
-        // straight line once the hardware confirms it.
+        // Under the current mode: a still wave while the change is applied (no motion while the CPU is
+        // frozen), which flattens into a straight line once the hardware confirms it.
         Item {
             id: wave
             objectName: "applyingLine"
@@ -222,10 +218,6 @@ DOSD {
             y: window.y + window.height - 2
             width: full
             height: 10
-            NumberAnimation on phase {
-                running: stage.applying && stage.animated
-                from: 0; to: Math.PI * 2; duration: wave.style.period; loops: Animation.Infinite
-            }
             function form(t) {
                 var a = t * Math.PI * 2 * style.cycles - phase;
                 switch (style.form) {
