@@ -24,6 +24,7 @@ class InstallerTests(unittest.TestCase):
             directory.mkdir(parents=True)
         shutil.copy2(PROJECT / "system/install-backend.sh", self.source / "system/install-backend.sh")
         shutil.copy2(PROJECT / "system/awcc-controls.service", self.source / "system/awcc-controls.service")
+        shutil.copy2(PROJECT / "system/awcc-controls-fan-curve.service", self.source / "system/awcc-controls-fan-curve.service")
         self.trace = self.root / "trace.jsonl"
         mock = '''#!/usr/bin/python3
 import json, os, sys
@@ -70,6 +71,11 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
         start = calls.index(["systemctl", "--user", "start", "awcc-controls.service"])
         self.assertLess(stop, guard)
         self.assertLess(guard, start)
+        # The fan curve runs the old code too: stopped before the swap, started again after if it was running.
+        curve = "awcc-controls-fan-curve.service"
+        self.assertLess(calls.index(["systemctl", "--user", "stop", curve]), guard)
+        self.assertGreater(calls.index(["systemctl", "--user", "start", "--no-block", curve]), start)
+        self.assertTrue((self.home / ".config/systemd/user" / curve).is_file())
         self.assertTrue(all(c[0] in ("systemctl", "systemd-analyze", "backend") for c in calls))
 
     def test_failed_start_reports_backup_and_does_not_announce_success(self):
@@ -346,6 +352,9 @@ if [ "$1" = clone ]; then for last; do :; done; cp -r "{self.repo}" "$last"; mkd
         self.assertLess(stop, off, "the governor is stopped before the stock values go back")
         self.assertLess(off, removed, "stock values go back while the permissions still exist")
         self.assertFalse((self.home / ".local/bin/awcc-controls").exists())
+        self.assertLess(calls.index(["systemctl", "--user", "stop", "awcc-controls-fan-curve.service"]), off,
+                        "the fan curve hands the fans back while the backend is still there")
+        self.assertFalse((self.home / ".config/systemd/user/awcc-controls-fan-curve.service").exists())
         self.assertTrue(all(c[1] in ("rm", "udevadm", "gpasswd", "groupdel") for c in calls if c[0] == "sudo"))
 
 

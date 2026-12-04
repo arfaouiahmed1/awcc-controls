@@ -1,0 +1,10 @@
+[Unit]
+Description=AWCC Controls fan curve (runs while Custom mode is active)
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/awcc-controls fan-curve run
+Restart=on-failure
+RestartSec=5
+# On stop it sets the fan boost back to 0, so Dell's own fan curve takes over.
+TimeoutStopSec=15

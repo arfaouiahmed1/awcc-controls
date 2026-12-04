@@ -20,6 +20,10 @@ Off, the backend only switches firmware thermal modes and reads sensors. Turning
 
 With tuning on, every boot starts in Balanced, and the resume hook re-applies the CPU settings after sleep.
 
+## Custom mode fans
+
+The firmware has no fan-curve setting, only a boost per fan that it adds to Dell's own curve. Entering Custom starts a user service, `awcc-controls-fan-curve`, that sets each fan's boost every 2 seconds from its Auto, Offset or Curve setting. It writes only when the boost changes, holds the same lock as every other change (and skips a tick while a mode change has it), and exits once Custom isn't active. Leaving Custom resets the boost to 0, as before; stopping the service while Custom is on does the same.
+
 ## GPU asleep
 
 When the NVIDIA GPU's runtime power state is `suspended`, the backend doesn't call `nvidia-smi`, which would wake it. The plugin shows *Asleep*, and the remaining GPU temperature comes from the embedded controller's board sensor, labelled as such.

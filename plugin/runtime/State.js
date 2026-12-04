@@ -23,7 +23,19 @@ function tuningMatches(data, check) {
     var m = t.modes && t.modes[tuneModes[check.value.mode]];
     return !!m && ["pl1","pl2","tcc","turbo","epp"].every(function(k) { return m[k] === check.value[k]; });
 }
-function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTuning:null,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0}; }
+// Custom fan curve: 4 [temperature, boost] points per fan, temperatures rising, boost never dropping.
+function validCurve(c) {
+    return !!c && ["cpu","gpu"].every(function(fan) {
+        var points=c[fan];
+        return ["auto","offset","curve"].indexOf(c.modes?.[fan])>=0 && Number.isInteger(c.offsets?.[fan])
+            && c.offsets[fan]>=0 && c.offsets[fan]<=100 && Array.isArray(points) && points.length===4 && points.every(function(p,i) {
+            return Array.isArray(p) && p.length===2 && Number.isInteger(p[0]) && Number.isInteger(p[1])
+                && p[0]>=30 && p[0]<=100 && p[1]>=0 && p[1]<=100 && (i===0 || (p[0]>points[i-1][0] && p[1]>=points[i-1][1]));
+        });
+    });
+}
+function curveOnly(c) { return {cpu:c.cpu,gpu:c.gpu,modes:{cpu:c.modes?.cpu,gpu:c.modes?.gpu},offsets:{cpu:c.offsets?.cpu,gpu:c.offsets?.gpu}}; }
+function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTuning:null,activeTarget:null,activeCustom:null,activeCurve:null,customStartedAt:0,actionError:"",error:"",lastRead:0}; }
 function valid(data, now) {
     return data && modes.concat(["Custom","G-Mode"]).indexOf(data.mode)>=0 && typeof data.mode_sampled_at_ms === "number" && data.mode_sampled_at_ms>0 && data.mode_sampled_at_ms<=now && now-data.mode_sampled_at_ms<=15000;
 }
@@ -38,6 +50,8 @@ function args(kind,value) {
     if(kind==="gmode" && value===true)return ["toggle-g"];
     if((kind==="cpuFan" || kind==="gpuFan") && [0,15,30,50].indexOf(value)>=0)return ["fan-boost",kind==="cpuFan"?"cpu":"gpu",String(value)];
     if(kind==="tuning" && typeof value==="boolean")return ["tuning",value?"on":"off"];
+    if(kind==="fanCurve" && validCurve(value))return ["fan-curve","set",JSON.stringify(curveOnly(value))];
+    if(kind==="fanCurveReset" && value===true)return ["fan-curve","reset"];
     if(kind==="modeTune" && validTune(value))
         return ["tuning","set",value.mode,String(value.pl1),String(value.pl2),String(value.tcc),value.turbo,value.epp];
     return null;
@@ -74,7 +88,7 @@ function project(s) {
     }
     return out;
 }
-function fail(s,message) {s.queue=[];s.activeTarget=null;s.activeCustom=null;s.activeTuning=null;s.pending=false;s.busy=false;s.error=message;return null;}
+function fail(s,message) {s.queue=[];s.activeTarget=null;s.activeCustom=null;s.activeCurve=null;s.activeTuning=null;s.pending=false;s.busy=false;s.error=message;return null;}
 function finish(s,code,output,now) {
     if(!s.busy)return null;
     if(s.kind==="action") {
@@ -100,6 +114,12 @@ function finish(s,code,output,now) {
             return fail(s,"Custom read-back mismatch; check actual CPU policy.");
         s.activeCustom=null;
     }
+    if (s.activeCurve) {
+        var fc = data.custom_policy?.fan_curve, want = s.activeCurve === true ? fc?.defaults : s.activeCurve;
+        if (!fc || !want || JSON.stringify(curveOnly(fc.curve)) !== JSON.stringify(curveOnly(want)))
+            return fail(s,"Fan curve read-back mismatch; check the saved curve.");
+        s.activeCurve=null;
+    }
     if (s.activeTuning) {
         if (!tuningMatches(data, s.activeTuning)) return fail(s,"Tuning read-back mismatch; check the CPU tuning settings.");
         s.activeTuning=null;
@@ -121,7 +141,8 @@ function finish(s,code,output,now) {
         }
         var command=args(intent.kind,intent.value);
         if(command){s.customStartedAt=now;s.activeCustom=intent.kind==="custom"?intent.value:null;
-            s.activeTuning=intent.kind==="tuning"||intent.kind==="modeTune"?{kind:intent.kind,value:intent.value}:null;s.kind="action";s.activeTarget=intent.kind==="mode"?modes[keys.indexOf(intent.value)]:null;s.error="";return command;}
+            s.activeTuning=intent.kind==="tuning"||intent.kind==="modeTune"?{kind:intent.kind,value:intent.value}:null;
+            s.activeCurve=intent.kind==="fanCurve"||intent.kind==="fanCurveReset"?intent.value:null;s.kind="action";s.activeTarget=intent.kind==="mode"?modes[keys.indexOf(intent.value)]:null;s.error="";return command;}
     }
     s.busy=false;s.pending=false;s.error="";return null;
 }

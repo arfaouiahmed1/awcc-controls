@@ -25,7 +25,7 @@ ShellRoot {
         {name:"fans-large",fans:true,scale:2},
         {name:"gpu-asleep",gpu:true,asleep:true}, {name:"gpu-asleep-light",gpu:true,asleep:true,light:true},
         {name:"fans-asleep",fans:true,asleep:true},
-        {name:"custom",mode:"Custom"}, {name:"gmode",mode:"G-Mode",light:true},
+        {name:"custom",mode:"Custom",reduced:true}, {name:"gmode",mode:"G-Mode",light:true},
         {name:"device-name",deviceName:"Study laptop",light:true}
     ]
     function check(ok,message){if(!ok)throw new Error(message);}
@@ -48,9 +48,11 @@ ShellRoot {
     function refreshSample(next){
         var stamp=Date.now(),opt=next??{},asleep=!!opt.asleep,mode=opt.mode??"Balanced";
         var limits={power_min_w:15,power_max_w:50,target_min_c:65,target_max_c:90};
+        var fanCurve={cpu:[[55,0],[70,20],[82,50],[92,100]],gpu:[[50,0],[65,20],[77,50],[87,100]],modes:{cpu:"curve",gpu:"auto"},offsets:{cpu:0,gpu:0}};
         Dell.AwccService.snapshot={mode:mode,turbo_mode:mode==="G-Mode"?"full":"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,
             tuning:{enabled:true},tcc_target_c:mode==="Custom"?80:85,power_limit_w:mode==="Custom"?35:45,cpu_power_w:12.4,device_model:"Dell G15 5520",
-            custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null},
+            custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null,
+                fan_curve:{curve:fanCurve,defaults:fanCurve,running:mode==="Custom",temps:{cpu:64,gpu:52},boost:{cpu:5,gpu:0}}},
             gpu_suspended:asleep,gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:37,
             sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400}};
         Dell.AwccService.now=stamp;Dell.AwccService.healthy=true;
@@ -68,7 +70,7 @@ ShellRoot {
     }
     FloatingWindow {
         id:window
-        visible:true;implicitWidth:980;implicitHeight:760;color:Theme.surface
+        visible:true;implicitWidth:980;implicitHeight:1100;color:Theme.surface
         Rectangle {
             id:canvas;color:Theme.surface;width:760;height:690
             UI.AwccPanel{id:panel;x:16;y:16;width:728;visible:!root.fans;service:Dell.AwccService;pluginService:stub;settings:SettingsData.pluginSettings.awccControls??{}}

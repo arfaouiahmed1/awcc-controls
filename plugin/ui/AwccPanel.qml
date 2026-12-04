@@ -24,7 +24,9 @@ FocusScope {
     readonly property var options:Presentation.options(settings,DC.Style.densityLevel<0)
     readonly property var identity:service?.displayIdentity??null
     readonly property string statusText:service?.error ? service.error : (service?.stale&&!service?.busy&&!service?.pending ? "Dell controller isn't responding" : "")
-    implicitHeight:Math.min(body.implicitHeight,690-PopoutMetrics.contentPadding*2)
+    // Custom's fan curve needs more room; AwccControls.qml grows the popout to match.
+    readonly property int maxHeight:service?.displayIdentity?.mode==="Custom"?900:690
+    implicitHeight:Math.min(body.implicitHeight,maxHeight-PopoutMetrics.contentPadding*2)
     height:implicitHeight
     Accessible.role:Accessible.Pane
     Accessible.name:"AWCC Controls"

@@ -5,9 +5,10 @@ set -eu
 [ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root; it calls sudo itself." >&2; exit 1; }
 bin="$HOME/.local/bin/awcc-controls"
 systemctl --user disable --now awcc-controls.service 2>/dev/null || true
+systemctl --user stop awcc-controls-fan-curve.service 2>/dev/null || true
 # Stock CPU values back while the backend and its permissions are still here (the governor is stopped).
 if [ -x "$bin" ]; then "$bin" tuning off || echo "Couldn't turn CPU tuning off; a reboot returns the firmware defaults." >&2; fi
-rm -f "$HOME/.config/systemd/user/awcc-controls.service" "$bin"
+rm -f "$HOME/.config/systemd/user/awcc-controls.service" "$HOME/.config/systemd/user/awcc-controls-fan-curve.service" "$bin"
 systemctl --user daemon-reload
 sudo rm -f /etc/udev/rules.d/99-awcc-controls-rapl.rules /etc/udev/rules.d/99-awcc-controls-tcc.rules \
     /etc/tmpfiles.d/awcc-controls-epp.conf /etc/tmpfiles.d/awcc-controls-pstate.conf \

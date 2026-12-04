@@ -44,7 +44,8 @@ ShellRoot {
         Rectangle {
             id: strip
             x: 10; y: 10
-            width: pills.width + 32; height: 44
+            // One width for every look, so the README table shows them all at the same scale.
+            width: Math.max(pills.width + 32, 800); height: 44
             radius: 14
             color: Theme.surface   // the bar itself; widgets and "boxes" draw their own fill on it
             Row {

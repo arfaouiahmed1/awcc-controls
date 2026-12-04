@@ -180,5 +180,12 @@ Rectangle {
                 }
             }
         }
+        Local.AwccFanCurve {
+            objectName: "fanCurve"
+            width: parent.width
+            visible: !!root.customPolicy?.managed && !!root.customPolicy?.fan_curve?.curve
+            service: root.service
+            fanCurve: root.customPolicy?.fan_curve ?? null
+        }
     }
 }

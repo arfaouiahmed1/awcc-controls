@@ -71,6 +71,26 @@ The CPU's limit is the lowest of: the maximum power the CPU's own power-info reg
 
 Each change applies on release, and right away if that mode is active. *Reset* puts a mode back to its defaults.
 
+### Custom mode fans
+
+In Custom, each fan (CPU and GPU, switched with the tabs) has one of three settings:
+
+| Setting | What the fan does |
+|---|---|
+| Auto (default) | Follows Dell's own curve for the mode. No extra boost. |
+| Offset | Dell's curve plus a fixed boost, 0–100 % in 5 % steps. |
+| Curve | Dell's curve plus a boost that follows four points you drag (temperature 30–100 °C, boost 0–100 %). |
+
+The boost is added on top of Dell's curve, so the fans never run slower than stock.
+
+- Every change saves on its own: picking a setting right away, the offset and curve points when you let go.
+- A curve's temperatures must rise from point to point, and its boost can't drop as it gets hotter.
+- The CPU fan follows the CPU package temperature, and the GPU fan the GPU temperature from the embedded controller. An asleep GPU gets the curve's lowest point.
+- Between points the boost follows a straight line, in 5 % steps. It drops only once the temperature is 3 °C below where it rose, so the fans don't hunt.
+- *Reset* puts both fans back to Auto and the default curves.
+
+A small service, `awcc-controls-fan-curve`, applies this every 2 seconds while Custom is active. It stops on its own when you leave Custom; if it's stopped while Custom is still on, it sets the boost back to 0. The panel says when it isn't running.
+
 ## IPC
 
 ```sh
@@ -90,4 +110,7 @@ awcc-controls set balanced
 awcc-controls tuning status|on|off
 awcc-controls tuning set balanced 45 65 90 efficient balance_performance
 awcc-controls tuning reset balanced
+awcc-controls fan-curve get              # Custom mode fans: settings, and live temperatures and boost
+awcc-controls fan-curve set '{"cpu":[[55,0],[70,20],[82,50],[92,100]],"gpu":[[50,0],[65,20],[77,50],[87,100]],"modes":{"cpu":"curve","gpu":"offset"},"offsets":{"cpu":0,"gpu":30}}'
+awcc-controls fan-curve reset
 ```

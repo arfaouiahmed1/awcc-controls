@@ -33,6 +33,10 @@ elif args[:1] == ["toggle-g"]:
     state["mode"] = "Quiet" if state["mode"] == "G-Mode" else "G-Mode"
 elif args[:1] == ["fan-boost"]:
     state["mode"] = "Custom"
+elif args[:2] == ["fan-curve", "set"] and len(args) == 3:
+    state["fan_curve"] = json.loads(args[2])
+elif args == ["fan-curve", "reset"]:
+    state.pop("fan_curve", None)
 elif args not in (["json"], ["mode-json"]):
     sys.exit(2)
 if args not in (["json"], ["mode-json"]):
@@ -40,6 +44,8 @@ if args not in (["json"], ["mode-json"]):
     print("Verified fixture action")
     sys.exit(0)
 stamp = int(time.time() * 1000)
+fan_defaults = {"cpu": [[55, 0], [70, 20], [82, 50], [92, 100]], "gpu": [[50, 0], [65, 20], [77, 50], [87, 100]],
+                "modes": {"cpu": "curve", "gpu": "auto"}, "offsets": {"cpu": 0, "gpu": 0}}
 defaults_w = {"Battery Saver": 20, "Quiet": 30, "Balanced": 45, "Performance": 55, "G-Mode": 65}
 defaults_c = {"Battery Saver": 80, "Quiet": 85, "Balanced": 90, "Performance": 92, "G-Mode": 92}
 result = dict(state, mode_sampled_at_ms=stamp)
@@ -47,7 +53,9 @@ result = dict(state, mode_sampled_at_ms=stamp)
 result["tuning"] = {"enabled": not (directory / "tuning_off").exists(), "modes": {}, "customised": []}
 result.update(startup_policy={"state": "verified", "boot_id": "fixture"},
     custom_policy={"available": True, "managed": state.get("custom_active") is not None, "saved": state.get("custom_saved"), "active": state.get("custom_active"),
-    "limits": {"power_min_w": 15, "power_max_w": 115, "target_min_c": 65, "target_max_c": 95}},
+    "limits": {"power_min_w": 15, "power_max_w": 115, "target_min_c": 65, "target_max_c": 95},
+    "fan_curve": {"curve": state.get("fan_curve", fan_defaults), "defaults": fan_defaults, "running": state.get("custom_active") is not None,
+                  "temps": {"cpu": 74, "gpu": 58}, "boost": {"cpu": 35, "gpu": 0}}},
     power_limit_w=(state.get("custom_active") or {}).get("power_w", defaults_w.get(state["mode"], 45)),
     tcc_target_c=(state.get("custom_active") or {}).get("target_c", defaults_c.get(state["mode"], 90)))
 if args == ["json"]:

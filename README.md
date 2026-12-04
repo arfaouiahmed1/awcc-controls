@@ -27,7 +27,7 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 - **Switch from anywhere:** the bar chip, the panel, or Alt+Q / Alt+Shift+Q. Quick presses queue in order, and every change is read back from the firmware before it shows as done.
 - **Fan readings** for the CPU and GPU in the bar, the panel and as desktop widgets. A powered-down NVIDIA GPU shows as *Asleep* instead of zeros.
 - **A mode pop-up** that matches the DMS on-screen displays.
-- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode. Your stock values are saved and restored when you turn it off.
+- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode with its own fan settings per fan: Dell's curve, a fixed offset, or a curve you drag. Your stock values are saved and restored when you turn it off.
 
 ## Screenshots
 
@@ -41,7 +41,7 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
     <td><img src="docs/screenshots/gpu-asleep.png" alt="GPU tab while the GPU is asleep"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/custom.png" alt="Custom mode sliders"></td>
+    <td><img src="docs/screenshots/custom.png" alt="Custom mode: power cap, temperature wall and the CPU fan curve"></td>
     <td><img src="docs/screenshots/fans-dark.png" alt="CPU and GPU fans on the desktop"></td>
   </tr>
 </table>

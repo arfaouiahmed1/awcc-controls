@@ -7,6 +7,7 @@ set -eu
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 source_backend="$here/../backend/awcc-controls"
 unit=awcc-controls.service
+curve=awcc-controls-fan-curve.service
 bin="$HOME/.local/bin/awcc-controls"
 units="$HOME/.config/systemd/user"
 
@@ -28,6 +29,10 @@ printf 'Rollback backup: %s\n' "$backup"
 # service stopped/failed and keep the backup; never restart unsafe old code silently.
 # A first install has no unit to stop yet.
 systemctl --user stop "$unit" 2>/dev/null || true
+# The fan curve runs the old code too; it hands the fans back to Dell's curve when stopped.
+curve_was_running=0
+if systemctl --user is-active --quiet "$curve" 2>/dev/null; then curve_was_running=1; fi
+systemctl --user stop "$curve" 2>/dev/null || true
 trap 'printf "Installation failed; inspect the CPU policy and journal. Backup: %s\n" "$backup" >&2' 0
 staged=$(mktemp "$HOME/.local/bin/.awcc-controls.XXXXXX")
 install -m 0755 "$source_backend" "$staged"
@@ -35,8 +40,11 @@ mv -f "$staged" "$bin"
 staged=$(mktemp "$units/.awcc-controls.XXXXXX")
 install -m 0644 "$here/$unit" "$staged"
 mv -f "$staged" "$units/$unit"
+staged=$(mktemp "$units/.awcc-controls.XXXXXX")
+install -m 0644 "$here/$curve" "$staged"
+mv -f "$staged" "$units/$curve"
 # Checked here, once the command the unit runs exists.
-systemd-analyze --user verify "$units/$unit"
+systemd-analyze --user verify "$units/$unit" "$units/$curve"
 systemctl --user daemon-reload
 
 # On installation, keep the current normal preset rather than adopting a
@@ -45,5 +53,6 @@ systemctl --user daemon-reload
 systemctl --user enable "$unit"
 systemctl --user start "$unit"
 systemctl --user is-active --quiet "$unit"
+if [ "$curve_was_running" = 1 ]; then systemctl --user start --no-block "$curve"; fi
 trap - 0
 printf 'CPU startup guard and governor installed. Backup: %s\n' "$backup"

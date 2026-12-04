@@ -19,6 +19,7 @@ import socket
 import math
 import pwd
 import struct
+import signal
 from pathlib import Path
 
 try:
@@ -630,7 +631,7 @@ def custom_policy_status(current=None):
                 managed = managed and values == (active['power_w'], active['power_w'])
     return {'available': limits is not None, 'managed': managed,
             'saved': load_custom_policy(), 'active': active if managed else None, 'limits': limits,
-            'fan_offsets': offsets}
+            'fan_offsets': offsets, 'fan_curve': fan_curve_status()}
 
 
 def _apply_custom_controls(policy, turbo='full'):
@@ -692,6 +693,7 @@ def apply_custom_policy(power_w, target_c):
             # Activation is the commit record. A crash before this leaves Custom unmanaged.
             _write_custom_file('custom-active.json', dict(policy, boot_id=BOOT_ID_PATH.read_text().strip()))
             remember_manual_policy('Custom')
+            _start_fan_curve_service()
             return policy
         except (OSError, ValueError, RuntimeError) as error:
             if saving:
@@ -794,6 +796,7 @@ def resume_reapply():
             if not _apply_custom_controls(active, turbo=turbo):
                 safe_cpu_fallback("resume Custom reapply failed")
                 raise RuntimeError("resume Custom reapply failed")
+            _start_fan_curve_service()
             return "reapplied Custom"
         if current in MODE_POWER_W:
             if not apply_turbo_policy(turbo, mode=current):
@@ -2101,6 +2104,28 @@ def read_boost(which, prefer_sysfs=True):
     return _parse_boost_get(r["stdout"])
 
 
+def _write_boost(which, target):
+    """Set one fan's boost (0-100 %) through AWCC and read it back. Caller holds CliLock."""
+    setter = "scb" if which == "cpu" else "sgb"
+    getter = "cb" if which == "cpu" else "gb"
+    actual = read_boost(which)
+    if actual is None:
+        print(f"Error: could not read {which} fan boost", file=sys.stderr)
+        return False
+    if actual == target:
+        return True
+    result = run_awcc([setter, str(target)])
+    if result["exit"] != 0 or result["timed_out"]:
+        print(f"Error: AWCC {setter} {target} failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
+        return False
+    check = run_awcc([getter])
+    actual = _parse_boost_get(check["stdout"] + check["stderr"]) if check["exit"] == 0 and not check["timed_out"] else None
+    if actual != target:
+        print(f"Error: fan-boost read-back mismatch: wanted {target}, got {actual}", file=sys.stderr)
+        return False
+    return True
+
+
 def set_boost(which, value):
     if which not in ("cpu", "gpu"):
         print(f"Error: fan-boost expects [cpu|gpu], got '{which}'", file=sys.stderr)
@@ -2113,23 +2138,9 @@ def set_boost(which, value):
     if target not in ALLOWED_BOOSTS:
         print(f"Error: fan-boost value {target} rejected: allowed 0,15,30,50 (absolute %)", file=sys.stderr)
         return None
-    setter = "scb" if which == "cpu" else "sgb"
-    getter = "cb" if which == "cpu" else "gb"
     with CliLock():
-        actual = read_boost(which)
-        if actual is None:
-            print(f"Error: could not read {which} fan boost", file=sys.stderr)
+        if not _write_boost(which, target):
             return None
-        if actual != target:
-            result = run_awcc([setter, str(target)])
-            if result["exit"] != 0 or result["timed_out"]:
-                print(f"Error: AWCC {setter} {target} failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
-                return None
-            check = run_awcc([getter])
-            actual = _parse_boost_get(check["stdout"] + check["stderr"]) if check["exit"] == 0 and not check["timed_out"] else None
-            if actual != target:
-                print(f"Error: fan-boost read-back mismatch: wanted {target}, got {actual}", file=sys.stderr)
-                return None
         other = "gpu" if which == "cpu" else "cpu"
         other_value = read_boost(other)
         if other_value is None:
@@ -2153,6 +2164,167 @@ def set_boost(which, value):
             if not apply_mode_policy(previous):
                 return None
         return target
+
+
+# --- Custom fan curve ------------------------------------------------------------------------------
+# The firmware takes no curve, only a boost added on top of Dell's own fan curve. While Custom is
+# active, a user service (fan-curve run) sets each fan's boost from its temperature. Boost only adds
+# speed, so a bad curve can make the fans louder but never slower than stock.
+FAN_CURVE_FILE_NAME = "fan-curve.json"
+# Per fan: "auto" leaves Dell's curve alone (boost 0), "offset" adds a fixed boost, "curve" follows the points.
+FAN_MODES = ("auto", "offset", "curve")
+FAN_CURVE_DEFAULTS = {"cpu": [[55, 0], [70, 20], [82, 50], [92, 100]],
+                      "gpu": [[50, 0], [65, 20], [77, 50], [87, 100]],
+                      "modes": {"cpu": "auto", "gpu": "auto"}, "offsets": {"cpu": 0, "gpu": 0}}
+FAN_CURVE_HEARTBEAT = RUNTIME_CACHE_DIR / "fan_curve.json"
+FAN_CURVE_SERVICE = "awcc-controls-fan-curve.service"
+FAN_CURVE_INTERVAL_S = 2
+FAN_CURVE_HYSTERESIS_C = 3
+
+
+def validate_fan_curve(curve):
+    if not isinstance(curve, dict):
+        raise ValueError("fan curve must be an object with cpu and gpu curves")
+    for fan in ("cpu", "gpu"):
+        points = curve.get(fan)
+        if not (isinstance(points, list) and len(points) == 4
+                and all(isinstance(p, list) and len(p) == 2 and all(type(v) is int for v in p) for p in points)):
+            raise ValueError(f"the {fan} curve must be 4 [temperature, boost] pairs of whole numbers")
+        temps, boosts = [p[0] for p in points], [p[1] for p in points]
+        if not all(30 <= t <= 100 for t in temps) or any(b <= a for a, b in zip(temps, temps[1:])):
+            raise ValueError(f"the {fan} curve's temperatures must rise, from 30 to 100 C")
+        if not all(0 <= b <= 100 for b in boosts) or any(b < a for a, b in zip(boosts, boosts[1:])):
+            raise ValueError(f"the {fan} curve's boost must be 0-100 % and never drop as it gets hotter")
+    modes = curve.get("modes", FAN_CURVE_DEFAULTS["modes"])
+    offsets = curve.get("offsets", FAN_CURVE_DEFAULTS["offsets"])
+    if not (isinstance(modes, dict) and all(modes.get(fan) in FAN_MODES for fan in ("cpu", "gpu"))):
+        raise ValueError("each fan's mode must be auto, offset or curve")
+    if not (isinstance(offsets, dict) and all(type(offsets.get(fan)) is int and 0 <= offsets[fan] <= 100 for fan in ("cpu", "gpu"))):
+        raise ValueError("each fan's offset must be a whole 0-100 %")
+    return dict({fan: [list(p) for p in curve[fan]] for fan in ("cpu", "gpu")},
+                modes={fan: modes[fan] for fan in ("cpu", "gpu")}, offsets={fan: offsets[fan] for fan in ("cpu", "gpu")})
+
+
+def load_fan_curve():
+    data = _read_state_json(FAN_CURVE_FILE_NAME) or {}
+    try:
+        return validate_fan_curve(data)
+    except ValueError:
+        return validate_fan_curve(FAN_CURVE_DEFAULTS)
+
+
+def save_fan_curve(curve):
+    curve = validate_fan_curve(curve)
+    _write_custom_file(FAN_CURVE_FILE_NAME, curve)
+    return curve
+
+
+def reset_fan_curve():
+    (STATE_DIR / FAN_CURVE_FILE_NAME).unlink(missing_ok=True)
+    return load_fan_curve()
+
+
+def curve_boost(points, temp):
+    """Boost for a temperature: straight lines between the points, flat outside them, in 5 % steps."""
+    if temp <= points[0][0]:
+        value = points[0][1]
+    elif temp >= points[-1][0]:
+        value = points[-1][1]
+    else:
+        (t0, b0), (t1, b1) = next((a, b) for a, b in zip(points, points[1:]) if a[0] <= temp <= b[0])
+        value = b0 + (b1 - b0) * (temp - t0) / (t1 - t0)
+    return min(100, 5 * int(value / 5 + 0.5))
+
+
+def next_boost(points, temp, current):
+    """The curve's boost, lowered only once it's FAN_CURVE_HYSTERESIS_C cooler, so the fans don't hunt."""
+    wanted = curve_boost(points, temp)
+    if type(current) is int and wanted < current <= curve_boost(points, temp + FAN_CURVE_HYSTERESIS_C):
+        return current
+    return wanted
+
+
+def fan_curve_tick(state):
+    """One step of the curve. Returns False once Custom isn't active, which ends the loop."""
+    try:
+        lock = CliLock(timeout=0)
+        lock.__enter__()
+    except TimeoutError:
+        return True  # A mode change holds the lock; try again next tick.
+    try:
+        if _active_custom() is None or get_current_mode() != "Custom":
+            return False
+        try:
+            mtime = (STATE_DIR / FAN_CURVE_FILE_NAME).stat().st_mtime_ns
+        except OSError:
+            mtime = None
+        if "curve" not in state or state.get("mtime") != mtime:
+            state["curve"], state["mtime"] = load_fan_curve(), mtime
+        sensors = get_sensors()
+        temps = {"cpu": sensors["cpu_temp"], "gpu": None if is_nvidia_gpu_suspended() else sensors["gpu_temp"]}
+        boosts = {}
+        for fan in ("cpu", "gpu"):
+            settings, current = state["curve"], read_boost(fan)
+            mode, points = settings["modes"][fan], settings[fan]
+            if mode == "auto":
+                target = 0
+            elif mode == "offset":
+                target = settings["offsets"][fan]
+            # No reading (or an asleep GPU): the curve's lowest boost, so Dell's curve stays in charge.
+            else:
+                target = points[0][1] if temps[fan] is None else next_boost(points, temps[fan], current)
+            boosts[fan] = target if _write_boost(fan, target) else read_boost(fan)
+        _write_cache(FAN_CURVE_HEARTBEAT, {"t": time.time(), "temps": temps, "boost": boosts})
+        return True
+    finally:
+        lock.__exit__(None, None, None)
+
+
+def _hand_fans_back():
+    """Boost back to 0 if Custom is still active, so Dell's own curve takes over."""
+    try:
+        with CliLock():
+            if get_current_mode() == "Custom":
+                for fan in ("cpu", "gpu"):
+                    _write_boost(fan, 0)
+    except (OSError, RuntimeError, TimeoutError) as error:
+        print(f"Error: could not hand the fans back: {error}", file=sys.stderr)
+
+
+def fan_curve_run(sleep=time.sleep):
+    stopping = []
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stopping.append(True))
+    state = {}
+    try:
+        while not stopping and fan_curve_tick(state):
+            sleep(FAN_CURVE_INTERVAL_S)
+    finally:
+        try:
+            FAN_CURVE_HEARTBEAT.unlink()
+        except OSError:
+            pass
+        if stopping:
+            _hand_fans_back()
+    return "stopped" if stopping else "Custom isn't active"
+
+
+def fan_curve_status():
+    beat = _read_cache(FAN_CURVE_HEARTBEAT) or {}
+    fresh = type(beat.get("t")) in (int, float) and 0 <= time.time() - beat["t"] < 3 * FAN_CURVE_INTERVAL_S
+    return {"curve": load_fan_curve(), "defaults": validate_fan_curve(FAN_CURVE_DEFAULTS), "running": fresh,
+            "temps": beat.get("temps") if fresh else None, "boost": beat.get("boost") if fresh else None}
+
+
+def _start_fan_curve_service():
+    """Start the curve loop; Custom still works without it (the fans then follow Dell's curve)."""
+    try:
+        result = subprocess.run(["systemctl", "--user", "start", "--no-block", FAN_CURVE_SERVICE],
+                                capture_output=True, text=True, timeout=5)
+        if result.returncode != 0:
+            print(f"Note: fan curve not started: {result.stderr.strip()[:200]}", file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Note: fan curve not started: {error}", file=sys.stderr)
 
 
 def main():
@@ -2195,6 +2367,23 @@ def main():
             print(f'Error: {error}', file=sys.stderr); sys.exit(2)
         if result is None: sys.exit(1)
         print(json.dumps(result))
+    elif a == "fan-curve":
+        args = sys.argv[2:]
+        try:
+            if args == ["get"]:
+                print(json.dumps(fan_curve_status()))
+            elif len(args) == 2 and args[0] == "set":
+                with CliLock():
+                    print(json.dumps(save_fan_curve(json.loads(args[1]))))
+            elif args == ["reset"]:
+                with CliLock():
+                    print(json.dumps(reset_fan_curve()))
+            elif args == ["run"]:
+                print(fan_curve_run())
+            else:
+                raise ValueError("usage: fan-curve get | set <json> | reset | run")
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr); sys.exit(2)
     elif a == "tuning":
         args = sys.argv[2:]
         try:
@@ -2323,7 +2512,7 @@ def main():
             print("Error: usage: fan-boost get | fan-boost [cpu|gpu] get | fan-boost [cpu|gpu] [0|15|30|50]", file=sys.stderr)
             sys.exit(2)
     else:
-        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|tuning status|on|off|set ...|reset <mode>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]]", file=sys.stderr)
+        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|tuning status|on|off|set ...|reset <mode>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]|fan-curve get|set <json>|reset|run]", file=sys.stderr)
         sys.exit(2)
 
 

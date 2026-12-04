@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 – 2026-12-04
+
+- Custom mode has fan settings for the CPU and GPU fans: **Auto** (Dell's curve), **Offset** (a fixed boost, 0–100 %) or **Curve** (four points you drag on a graph). The boost adds to Dell's curve, so the fans never run slower than stock. Changes save on their own, with no Apply.
+- A user service, `awcc-controls-fan-curve`, applies them every 2 seconds while Custom is active, and hands the fans back to Dell's curve when it stops. `install-backend.sh` installs it; `uninstall.sh` removes it.
+- The panel grows to fit Custom's fan section instead of scrolling.
+- New command: `awcc-controls fan-curve get | set <json> | reset`.
+- Screenshots updated; the bar examples now share one width so they show at the same size.
+
 ## 1.0.13 – 2026-12-04
 
 - `system/install.sh` reads the power ratings the CPU itself reports (its power-info register, read-only) and saves them in `/etc/awcc-controls/cpu-power.json`. CPU tuning's power limit is now the lowest of that, Intel's published limit for the model, the peak power the CPU reports and 115 W, so a wrong or missing value can only lower it. Run `sh system/install.sh` again to pick it up. `uninstall.sh` removes the file.

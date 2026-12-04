@@ -32,5 +32,6 @@ function presentation(policy, fresh) {
   var managed = !!fresh && policy.managed === true && valid(policy.active, limits);
   return {available:!!fresh && policy.available === true && !!limits,
     managed:managed, saved:saved, active:managed ? draft(policy.active, limits) : null,
-    limits:limits, stale:!fresh, fan_offsets:policy.fan_offsets ?? null};
+    limits:limits, stale:!fresh, fan_offsets:policy.fan_offsets ?? null,
+    fan_curve:policy.fan_curve && typeof policy.fan_curve === "object" ? policy.fan_curve : null};
 }

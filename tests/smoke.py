@@ -22,6 +22,7 @@ FIXTURES = {
     "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
     "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
     "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs", "--settings-shots": "settings-shots", "--banner": "banner", "--bar-gallery": "bar-gallery", "--osd-motion": "osd-motion",
+    "--fan-curve": "fan-curve",
 }
 chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
 assert len(chosen) <= 1, "pick one fixture flag per run"

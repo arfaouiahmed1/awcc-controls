@@ -57,7 +57,7 @@ class CpuPolicyTests(unittest.TestCase):
             "DESKTOP_POWER_PROFILES_MARKER": "etc/awcc-controls/desktop-power-profiles",
             "PLATFORM_PROFILE_BASE": "platform-profile",
             "PCI_DEVICES_BASE": "pci-devices",
-            "AWCC_DATABASE": "etc/awcc/database.json", "DMI_PRODUCT_PATH": "dmi/product_name", "CPUINFO_PATH": "cpuinfo", "CPU_POWER_INFO_PATH": "etc/cpu-power.json",
+            "AWCC_DATABASE": "etc/awcc/database.json", "DMI_PRODUCT_PATH": "dmi/product_name", "CPUINFO_PATH": "cpuinfo", "FAN_CURVE_HEARTBEAT": "run/fan_curve.json", "CPU_POWER_INFO_PATH": "etc/cpu-power.json",
         }.items():
             setattr(self.m, attr, self.root / relative)
         self.m.RAPL_PATHS = (self.root / "powercap/intel-rapl:0", self.root / "powercap/intel-rapl-mmio:0")
@@ -90,6 +90,10 @@ class CpuPolicyTests(unittest.TestCase):
         self.awcc_patch = patch.object(self.m, "run_awcc", side_effect=self.awcc)
         self.awcc_patch.start()
         self.addCleanup(self.awcc_patch.stop)
+        self.curve_starts = []
+        starter = patch.object(self.m, "_start_fan_curve_service", side_effect=lambda: self.curve_starts.append(True))
+        starter.start()
+        self.addCleanup(starter.stop)
         # Accidentally unmocked subprocess calls must fail immediately.
         no_processes = patch.object(self.m.subprocess, "run", side_effect=AssertionError("real subprocess forbidden"))
         no_processes.start()
