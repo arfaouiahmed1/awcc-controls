@@ -158,35 +158,35 @@ Column {
         }
         Local.AwccSettingRow {
             width: parent.width
-            settingKey: "pl1"; label: "Sustained power"; kind: "slider"; unit: " W"; first: true
+            settingKey: "pl1"; icon: "bolt"; shape: "cookie6"; label: "Sustained power"; kind: "slider"; unit: " W"; first: true
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl1 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl1", v)
         }
         Local.AwccSettingRow {
             width: parent.width
-            settingKey: "pl2"; label: "Boost power"; kind: "slider"; unit: " W"
+            settingKey: "pl2"; icon: "rocket_launch"; shape: "clover4"; label: "Boost power"; kind: "slider"; unit: " W"
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl2 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl2", v)
         }
         Local.AwccSettingRow {
             width: parent.width
-            settingKey: "tcc"; label: "Temperature ceiling"; kind: "slider"; unit: " °C"
+            settingKey: "tcc"; icon: "thermostat"; shape: "softBurst"; label: "Temperature ceiling"; kind: "slider"; unit: " °C"
             minimum: root.limits.tcc_min_c ?? 65; maximum: root.limits.tcc_max_c ?? 95
             value: root.values?.tcc ?? 0; enabled: root.canAct && root.limits.tcc_min_c !== null
             onUserEdited: v => root.apply("tcc", v)
         }
         Local.AwccSettingRow {
             width: parent.width
-            settingKey: "turbo"; label: "Turbo"; kind: "select"
+            settingKey: "turbo"; icon: "speed"; shape: "puffy"; label: "Turbo"; kind: "select"
             choices: [{label: "Off", value: "off"}, {label: "Efficient", value: "efficient"}, {label: "Full", value: "full"}]
             value: root.values?.turbo ?? "efficient"; enabled: root.canAct
             onUserEdited: v => root.apply("turbo", v)
         }
         Local.AwccSettingRow {
             width: parent.width
-            settingKey: "epp"; label: "Energy preference"; kind: "select"; last: true
+            settingKey: "epp"; icon: "eco"; shape: "flower"; label: "Energy preference"; kind: "select"; last: true
             choices: [{label: "Power saving", value: "power"}, {label: "Balanced power", value: "balance_power"},
                       {label: "Balanced performance", value: "balance_performance"}, {label: "Performance", value: "performance"}]
             value: root.values?.epp ?? "balance_performance"; enabled: root.canAct

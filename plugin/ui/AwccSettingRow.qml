@@ -17,6 +17,9 @@ Rectangle {
     property string placeholder: ""
     property int maximumLength: 32
     property bool first: false
+    // Optional Material Symbol on an M3 shape before the label (select, slider and text rows).
+    property string icon: ""
+    property string shape: ""
     property bool last: false
     readonly property var control: field.item?.control ?? field.item
     signal userEdited(var value)
@@ -29,6 +32,20 @@ Rectangle {
     implicitHeight: field.height + pad * 2
     height: implicitHeight
 
+    component Title: Row {
+        spacing: Theme.spacingS
+        ShapeIcon {
+            visible: root.icon !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            icon: root.icon; shape: root.shape || "cookie6"; size: 26; glyphScale: 0.6
+            color: Theme.primary
+        }
+        StyledText {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - (root.icon !== "" ? 26 + parent.spacing : 0)
+            text: root.label; font.weight: Font.DemiBold; font.pixelSize: Theme.fontSizeMedium; wrapMode: Text.WordWrap
+        }
+    }
     Loader {
         id: field
         x: root.pad; y: root.pad
@@ -59,8 +76,8 @@ Rectangle {
             width: field.width
             spacing: Theme.spacingXS
             property alias control: dropdown
-            StyledText { width: parent.width; text: root.label; font.weight: Font.DemiBold; font.pixelSize: Theme.fontSizeMedium; wrapMode: Text.WordWrap }
-            StyledText { width: parent.width; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+            Title { width: parent.width }
+            StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
             DDropdown {
                 id: dropdown
                 width: parent.width
@@ -88,8 +105,8 @@ Rectangle {
             width: field.width
             spacing: Theme.spacingXS
             property alias control: input
-            StyledText { width: parent.width; text: root.label; font.weight: Font.DemiBold; font.pixelSize: Theme.fontSizeMedium; wrapMode: Text.WordWrap }
-            StyledText { width: parent.width; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+            Title { width: parent.width }
+            StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
             DTextField {
                 id: input
                 width: parent.width
@@ -115,10 +132,10 @@ Rectangle {
             Row {
                 width: parent.width
                 spacing: Theme.spacingS
-                StyledText { width: Math.max(0,parent.width-output.implicitWidth-parent.spacing); text: root.label; font.weight: Font.DemiBold; font.pixelSize: Theme.fontSizeMedium; wrapMode: Text.WordWrap }
-                StyledText { id: output; text: root.value + root.unit; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; color: Theme.surfaceText }
+                Title { width: Math.max(0,parent.width-output.implicitWidth-parent.spacing) }
+                StyledText { id: output; anchors.verticalCenter: parent.verticalCenter; text: root.value + root.unit; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; color: Theme.surfaceText }
             }
-            StyledText { width: parent.width; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+            StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
             DSlider {
                 id: slider
                 width: parent.width
