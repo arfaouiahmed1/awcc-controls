@@ -169,25 +169,60 @@ Item {
             visible: root.instanceId === "" && !root.fixedCategory
             width: parent.width
             spacing: Theme.spacingXS
-            readonly property var choices: [{text:"Panel",value:"panel",icon:"dashboard"},{text:"Bar",value:"bar",icon:"toolbar"},{text:"Fans",value:"fan",icon:"mode_fan"},{text:"Desktop",value:"desktop",icon:"desktop_windows"},{text:"Tuning",value:"tuning",icon:"tune"}]
-            readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text)))+Theme.iconSizeSmall*1.5+Theme.spacingM*3+Theme.spacingS
+            // Each page's icon sits on its own M3 shape, like every other icon in the plugin.
+            readonly property var choices: [{text:"Panel",value:"panel",glyph:"gauge",shape:"cookie4"},{text:"Bar",value:"bar",icon:"toolbar",shape:"square"},
+                {text:"Fans",value:"fan",glyph:"fan",shape:"cookie12"},{text:"Desktop",value:"desktop",icon:"desktop_windows",shape:"slanted"},{text:"Tuning",value:"tuning",glyph:"chip",shape:"gem"}]
+            readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text))) + 30 + Theme.spacingS + Theme.spacingM * 2
             readonly property int columns: width>=minimum*5+spacing*4?5:width>=minimum*3+spacing*2?3:width>=minimum*2+spacing?2:1
-            readonly property int selected: ["panel","bar","fan","desktop","tuning"].indexOf(root.category)
             FontMetrics {id:categoryFont;font.family:DC.Style.fontFor("ui");font.pixelSize:Theme.fontSizeSmall;font.weight:Font.Medium}
-            Repeater {
-                model: Math.ceil(categories.choices.length/categories.columns)
-                DButtonGroup {
-                    required property int index
-                    readonly property int offset:index*categories.columns
-                    width:categories.width;maximumWidth:width;fillWidth:true
-                    buttonHeight:Math.max(48,Theme.buttonHeightXS)
-                    buttonPadding:Theme.spacingS
-                    textSize:Theme.fontSizeSmall
-                    currentIndex:categories.selected>=offset&&categories.selected<offset+model.length?categories.selected-offset:-1
-                    selectedColor:Theme.secondaryContainer;selectedContentColor:Theme.onSecondaryContainer
-                    unselectedColor:Theme.surfaceContainer;unselectedContentColor:Theme.surfaceVariantText
-                    model:categories.choices.slice(offset,offset+categories.columns)
-                    onSelectionChanged:(index,selected)=>{if(selected)root.category=model[index].value;}
+            Flow {
+                objectName: "categoryTabs"
+                width: parent.width
+                spacing: Theme.spacingXS
+                Repeater {
+                    model: categories.choices
+                    Rectangle {
+                        id: tab
+                        required property var modelData
+                        required property int index
+                        readonly property bool selected: root.category === modelData.value
+                        readonly property int rowCells: Math.min(categories.columns, categories.choices.length - Math.floor(index / categories.columns) * categories.columns)
+                        objectName: "category-" + modelData.value
+                        width: (categories.width - parent.spacing * (rowCells - 1)) / rowCells
+                        height: Math.max(48, Theme.buttonHeightXS)
+                        radius: selected ? height / 2 : DC.Style.cornerRadiusL
+                        Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        color: selected ? Theme.secondaryContainer : Theme.surfaceContainer
+                        border.width: activeFocus ? 2 : 0
+                        border.color: Theme.primary
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.text
+                        Accessible.checked: selected
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.category = modelData.value; event.accepted = true; }
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: Theme.spacingS
+                            Local.ShapeIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                glyph: tab.modelData.glyph ?? ""
+                                icon: tab.modelData.icon ?? ""
+                                shape: tab.modelData.shape
+                                size: 30
+                                color: tab.selected ? Theme.onSecondaryContainer : Theme.primary
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tab.modelData.text
+                                font.pixelSize: Theme.fontSizeSmall
+                                font.weight: tab.selected ? Font.Bold : Font.Medium
+                                color: tab.selected ? Theme.onSecondaryContainer : Theme.surfaceVariantText
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { tab.forceActiveFocus(Qt.MouseFocusReason); root.category = tab.modelData.value; } }
+                    }
                 }
             }
         }
