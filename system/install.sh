@@ -33,6 +33,14 @@ sudo install -o root -g root -m 0644 "$staged/99-awcc-controls-tcc.rules" /etc/u
 sudo install -o root -g root -m 0644 "$staged/awcc-controls-epp.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-epp.conf
 sudo install -o root -g root -m 0644 "$staged/awcc-controls-pstate.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-pstate.conf
 sudo install -o root -g root -m 0755 "$staged/hook" /usr/lib/systemd/system-sleep/awcc-controls
+# The power ratings the CPU reports (read-only MSR read); tuning never sets a limit above them.
+# shellcheck disable=SC2024 # the output goes to our own staging folder on purpose
+if sudo modprobe msr 2>/dev/null && sudo python3 "$here/cpu-power-info.py" > "$staged/cpu-power.json" && [ -s "$staged/cpu-power.json" ]; then
+    sudo install -D -o root -g root -m 0644 "$staged/cpu-power.json" /etc/awcc-controls/cpu-power.json
+    echo "CPU power ratings: $(cat "$staged/cpu-power.json")"
+else
+    echo "Couldn't read the CPU's power ratings; CPU tuning uses Intel's published limits instead."
+fi
 # The same files under their Dell G15 Controls names (before 1.0.1); the new ones above replace them.
 sudo rm -f /etc/udev/rules.d/99-dell-g15-rapl.rules /etc/udev/rules.d/99-dell-g15-tcc.rules \
     /etc/tmpfiles.d/dell-g15-epp.conf /etc/tmpfiles.d/dell-g15-pstate.conf /usr/lib/systemd/system-sleep/dell-g15-thermal

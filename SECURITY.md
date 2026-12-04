@@ -15,6 +15,8 @@ Members of your admin group (`wheel`, `sudo` or `admin`, whichever you're in; th
 - the CPU energy-performance preference
 - `intel_pstate/max_perf_pct`
 
+It also runs `system/cpu-power-info.py` once as root to read the CPU's power ratings (a read-only MSR read, after loading the `msr` module) and saves them in `/etc/awcc-controls/cpu-power.json`. The backend never sets a power limit above them.
+
 Any program running as a member of that group can change these values too. A bad value can slow the CPU down or let it run hotter, up to the CPU's own critical temperature, which the hardware still enforces. It cannot run code as root. Without `install.sh`, CPU tuning is unavailable and the plugin only switches firmware thermal modes.
 
 ## Hardening

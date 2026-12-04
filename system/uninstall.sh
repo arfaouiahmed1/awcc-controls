@@ -11,7 +11,7 @@ rm -f "$HOME/.config/systemd/user/awcc-controls.service" "$bin"
 systemctl --user daemon-reload
 sudo rm -f /etc/udev/rules.d/99-awcc-controls-rapl.rules /etc/udev/rules.d/99-awcc-controls-tcc.rules \
     /etc/tmpfiles.d/awcc-controls-epp.conf /etc/tmpfiles.d/awcc-controls-pstate.conf \
-    /usr/lib/systemd/system-sleep/awcc-controls
+    /usr/lib/systemd/system-sleep/awcc-controls /etc/awcc-controls/cpu-power.json
 sudo udevadm control --reload
 sudo gpasswd -d "$(id -un)" awcc-controls 2>/dev/null || true
 sudo groupdel awcc-controls 2>/dev/null || true

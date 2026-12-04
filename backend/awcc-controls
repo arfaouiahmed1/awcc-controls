@@ -857,6 +857,7 @@ TUNED_BOOT_NAME = "tuned-boot.json"
 EPP_CHOICES = ("power", "balance_power", "balance_performance", "performance")
 TUNING_POWER_RANGE = (5, 115)
 CPUINFO_PATH = Path("/proc/cpuinfo")
+CPU_POWER_INFO_PATH = Path("/etc/awcc-controls/cpu-power.json")
 # Intel's "maximum turbo power" (PL2) per model family; the kernel doesn't expose it.
 # shortcut: covers the 12th-14th gen H/HX and Core Ultra H chips in G-series and Alienware laptops; add rows for others.
 CPU_MAX_TURBO_W = (
@@ -869,8 +870,8 @@ _cpu_power_max = None
 
 
 def cpu_power_max_w():
-    """Highest package power limit this CPU supports: Intel's max turbo power for a known model,
-    else the peak power the CPU reports through RAPL, never above TUNING_POWER_RANGE."""
+    """Highest package power limit this CPU supports: the lowest of Intel's max turbo power for a known model,
+    the peak power RAPL reports, the max power the CPU's power-info register reports, and TUNING_POWER_RANGE."""
     global _cpu_power_max
     if _cpu_power_max is None:
         supported = None
@@ -880,13 +881,23 @@ def cpu_power_max_w():
             supported = next((watts for pattern, watts in CPU_MAX_TURBO_W if pattern.search(model)), None)
         except OSError:
             pass
-        if supported is None:
-            try:
-                peak = int(_rapl_constraint(RAPL_PATHS[0], "peak_power").read_text()) // 1_000_000
-                supported = peak if 15 <= peak <= 400 else None
-            except (OSError, ValueError, AttributeError):
-                pass
-        _cpu_power_max = min(TUNING_POWER_RANGE[1], supported or TUNING_POWER_RANGE[1])
+        known = [TUNING_POWER_RANGE[1]] + ([supported] if supported else [])
+        try:
+            peak = int(_rapl_constraint(RAPL_PATHS[0], "peak_power").read_text()) // 1_000_000
+            if 15 <= peak <= 400:
+                known.append(peak)
+        except (OSError, ValueError, AttributeError):
+            pass
+        try:
+            # Saved by system/install.sh from the CPU's own power-info register; 0 means "not reported".
+            info = json.loads(CPU_POWER_INFO_PATH.read_text())
+            if all(type(info.get(k)) in (int, float) for k in ("base_w", "max_w")) and 15 <= info["max_w"] <= 400 \
+                    and info["max_w"] >= info["base_w"]:
+                known.append(int(info["max_w"]))
+        except (OSError, ValueError, AttributeError):
+            pass
+        # The smallest of every limit we know about: a wrong source can only make the cap lower.
+        _cpu_power_max = min(known)
     return _cpu_power_max
 
 

@@ -183,6 +183,18 @@ class ModeTuningTests(fixtures.CpuPolicyTests):
         self.m.set_mode("performance")
         self.assertEqual(self.m.read_power_limits(), (55, 60), "boost lowered, sustained kept below it")
 
+    def test_the_cpus_own_power_rating_lowers_the_cap_but_never_raises_it(self):
+        self.cpu("12th Gen Intel(R) Core(TM) i5-12500H")
+        for saved, cap in (({"base_w": 45.0, "min_w": 0.0, "max_w": 80.0}, 80),
+                           ({"base_w": 45.0, "min_w": 0.0, "max_w": 125.0}, 95),
+                           ({"base_w": 45.0, "min_w": 0.0, "max_w": 0.0}, 95),
+                           ({"base_w": 45.0, "max_w": 30.0}, 95),
+                           ({"max_w": "80"}, 95), ("not json", 95)):
+            with self.subTest(saved=saved):
+                self.m._cpu_power_max = None
+                self.put("etc/cpu-power.json", saved if isinstance(saved, str) else json.dumps(saved))
+                self.assertEqual(self.m.cpu_power_max_w(), cap)
+
     def test_tcc_ceiling_follows_what_the_cpu_can_enforce(self):
         self.put("thermal/cooling_device0/max_state", 10)
         self.assertEqual(self.m.tcc_range(), (90, 95))

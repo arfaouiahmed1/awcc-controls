@@ -67,7 +67,7 @@ Off by default. When on, each of Battery Saver, Quiet, Balanced, Performance and
 | Turbo | off, efficient (78 % max clock), full | efficient |
 | Energy preference | power saving, balanced power, balanced performance, performance | balanced performance |
 
-The CPU's limit is Intel's maximum turbo power for that model, or the peak power the CPU reports when the model isn't known, and never more than 115 W. An i5-12500H stops at 95 W; i7 and i9 H chips and every HX chip get the full 115 W. Values saved before you changed CPUs, or before 1.0.12, are lowered to it when they're applied.
+The CPU's limit is the lowest of: the maximum power the CPU's own power-info register reports (read once by `system/install.sh`), Intel's maximum turbo power for that model, the peak power the CPU reports, and 115 W. Using the lowest means a wrong or missing value can only make the cap lower. An i5-12500H stops at 95 W; i7 and i9 H chips and every HX chip get the full 115 W. Values saved before you changed CPUs, or before 1.0.12, are lowered to it when they're applied.
 
 Each change applies on release, and right away if that mode is active. *Reset* puts a mode back to its defaults.
 
