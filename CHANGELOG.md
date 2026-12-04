@@ -2,7 +2,7 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
-## 2.1.3 – 2026-12-05
+## 2.1.3 – unreleased
 
 ### Fixed
 - Switching modes with CPU tuning on no longer stutters. Each switch used to turn turbo off and back on, which stalled every core for a moment; now turbo only changes when the new mode turns it on or off.
