@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -144,6 +145,102 @@ case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} awcc-control
     def test_no_machine_specific_user_in_system_files(self):
         for path in (p for p in (PROJECT / "system").iterdir() if p.is_file()):
             self.assertNotIn("ahmedarfaoui", path.read_text(errors="ignore"), path.name)
+
+
+class LifecycleTests(unittest.TestCase):
+    """First install, update and uninstall in an empty home, with every outside command recorded, never run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.repo = self.root / "repo"
+        for part in ("system", "backend", "plugin"):
+            shutil.copytree(PROJECT / part, self.repo / part)
+        self.bin = self.root / "mock-bin"
+        self.bin.mkdir()
+        self.trace = self.root / "trace.jsonl"
+        recorder = '#!/usr/bin/python3\nimport json, os, sys\nwith open(os.environ["TEST_TRACE"], "a") as f:\n    f.write(json.dumps([os.path.basename(sys.argv[0])] + sys.argv[1:]) + "\\n")\n'
+        for name in ("systemctl", "systemd-analyze", "sudo", "git", "dms", "udevadm"):
+            (self.bin / name).write_text(recorder)
+            (self.bin / name).chmod(0o755)
+        # The real backend would talk to the hardware; the installed copy is swapped for the recorder.
+        (self.repo / "backend/awcc-controls").write_text(recorder.replace("os.path.basename(sys.argv[0])", '"backend"'))
+
+    def run_script(self, name, *args):
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace))
+        env.pop("XDG_CONFIG_HOME", None)
+        return subprocess.run(["sh", str(self.repo / "system" / name), *args], env=env, capture_output=True, text=True, timeout=30)
+
+    def calls(self):
+        return [json.loads(line) for line in self.trace.read_text().splitlines()] if self.trace.exists() else []
+
+    def plugin(self):
+        return self.home / ".config/dms/plugins/awccControls"
+
+    def test_update_on_an_empty_home_installs_everything_without_sudo(self):
+        result = self.run_script("update.sh", "--no-pull")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(os.access(self.home / ".local/bin/awcc-controls", os.X_OK))
+        self.assertTrue((self.home / ".config/systemd/user/awcc-controls.service").is_file())
+        self.assertEqual((self.plugin() / "plugin.json").read_bytes(), (self.repo / "plugin/plugin.json").read_bytes())
+        names = [c[0] for c in self.calls()]
+        self.assertNotIn("sudo", names)
+        self.assertNotIn("git", names, "--no-pull never pulls")
+        # The restart is detached (setsid -f), so it may land a moment after the script exits.
+        for _ in range(40):
+            if ["dms", "restart"] in self.calls():
+                break
+            time.sleep(0.05)
+        self.assertIn(["dms", "restart"], self.calls())
+        self.assertFalse((self.home / ".local/state/awcc-controls/backups").exists()
+                         and any(p.name.startswith("migrate-") for p in (self.home / ".local/state/awcc-controls/backups").iterdir()),
+                         "nothing to migrate on a new install")
+        self.assertEqual(list(self.plugin().parent.glob(".awccControls*")), [], "no staging folders left behind")
+
+    def test_update_replaces_the_plugin_folder_and_pulls_in_a_clone(self):
+        (self.repo / ".git").mkdir()
+        self.plugin().mkdir(parents=True)
+        (self.plugin() / "stale.qml").write_text("old")
+        result = self.run_script("update.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.plugin() / "stale.qml").exists(), "files removed upstream don't linger")
+        self.assertIn(["git", "-C", str(self.repo), "pull", "--ff-only"], self.calls())
+
+    def test_update_leaves_a_linked_plugin_folder_alone(self):
+        self.plugin().parent.mkdir(parents=True)
+        self.plugin().symlink_to(self.repo / "plugin")
+        result = self.run_script("update.sh", "--no-pull")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.plugin().is_symlink())
+
+    def test_update_moves_old_dell_g15_settings(self):
+        config = self.home / ".config/dms"
+        config.mkdir(parents=True)
+        (config / "settings.json").write_text(json.dumps({"barConfigs": [{"rightWidgets": ["dellCpuFan"]}]}))
+        (config / "plugin_settings.json").write_text(json.dumps({"dellG15": {"barDisplay": "icon_only"}}))
+        result = self.run_script("update.sh", "--no-pull")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((config / "settings.json").read_text())["barConfigs"][0]["rightWidgets"], ["awccControls:cpu"])
+        plugins = json.loads((config / "plugin_settings.json").read_text())
+        self.assertNotIn("dellG15", plugins)
+        self.assertEqual(plugins["awccControls"]["barDisplay"], "icon_only")
+
+    def test_uninstall_restores_stock_cpu_values_before_removing_anything(self):
+        self.assertEqual(self.run_script("update.sh", "--no-pull").returncode, 0)
+        self.trace.unlink()
+        result = self.run_script("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        stop = calls.index(["systemctl", "--user", "disable", "--now", "awcc-controls.service"])
+        off = calls.index(["backend", "tuning", "off"])
+        removed = next(i for i, c in enumerate(calls) if c[:2] == ["sudo", "rm"])
+        self.assertLess(stop, off, "the governor is stopped before the stock values go back")
+        self.assertLess(off, removed, "stock values go back while the permissions still exist")
+        self.assertFalse((self.home / ".local/bin/awcc-controls").exists())
+        self.assertTrue(all(c[1] in ("rm", "udevadm", "gpasswd", "groupdel") for c in calls if c[0] == "sudo"))
 
 
 if __name__ == "__main__":

@@ -43,9 +43,12 @@ awcc-controls json
 ## 2. The plugin
 
 ```sh
-cp -r plugin ~/.config/dms/plugins/awccControls
+mkdir -p ~/.config/dms/plugins
+cp -rT plugin ~/.config/dms/plugins/awccControls
 dms ipc call plugin-scan scan
 ```
+
+`sh system/update.sh` does steps 1 and 2 in one go and restarts DMS.
 
 Turn on **AWCC Controls** in Settings → Plugins. Then:
 
@@ -111,7 +114,7 @@ dms keybinds remove hyprland ALT+Q                       # if you added shortcut
 dms keybinds remove hyprland ALT+SHIFT+Q
 ```
 
-CPU settings return to firmware defaults after a reboot.
+If CPU tuning was on, the script turns it off first, which puts the stock CPU values back right away. Your backups in `~/.local/state/awcc-controls` stay.
 
 ## Troubleshooting
 

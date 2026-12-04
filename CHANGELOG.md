@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5 – 2026-12-04
+
+- Quick start is one command: `sh system/update.sh` installs the backend and the plugin on a new machine too. The old `cp -r` step failed when `~/.config/dms/plugins` didn't exist yet and nested a second copy when the plugin was already there.
+- `system/uninstall.sh` turns CPU tuning off before removing anything, so the stock CPU values come back right away instead of after a reboot.
+- The install, update and uninstall scripts refuse to run as root, and the installer warns when AWCC isn't installed.
+- New tests run install, update and uninstall in an empty home folder.
+
 ## 1.0.4 – 2026-12-04
 
 - The tuning tab's settings have icons like the other tabs: power, boost, temperature ceiling, turbo and energy preference. The empty line under each slider is gone.

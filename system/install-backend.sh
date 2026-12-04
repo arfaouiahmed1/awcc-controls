@@ -3,12 +3,15 @@
 # Needs the permissions from install.sh. No sudo, reboot, stress load or GPU changes.
 # The previous backend and unit are kept in a backup folder under ~/.local/state/awcc-controls/backups.
 set -eu
+[ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root." >&2; exit 1; }
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 source_backend="$here/../backend/awcc-controls"
 unit=awcc-controls.service
 bin="$HOME/.local/bin/awcc-controls"
 units="$HOME/.config/systemd/user"
 
+# The plugin does nothing without AWCC; install it anyway, but say so.
+command -v awcc >/dev/null || echo "Note: the awcc command isn't installed. Thermal modes need AWCC for Linux (see docs/INSTALL.md)." >&2
 # Validate before touching the running service.
 python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$source_backend"
 backups="$HOME/.local/state/awcc-controls/backups"

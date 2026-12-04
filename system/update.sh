@@ -4,6 +4,7 @@
 # No sudo. If the CPU-tuning permissions changed, it tells you to rerun system/install.sh.
 # Usage: sh system/update.sh [--no-pull]
 set -eu
+[ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root." >&2; exit 1; }
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(dirname -- "$here")
 plugin="$HOME/.config/dms/plugins/awccControls"

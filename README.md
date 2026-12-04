@@ -90,9 +90,7 @@ You need DankMaterialShell 2.1 or newer, Python 3, and [AWCC for Linux](https://
 ```sh
 git clone https://github.com/arfaouiahmed1/awcc-controls
 cd awcc-controls
-sh system/install-backend.sh                       # installs the awcc-controls command; no sudo
-cp -r plugin ~/.config/dms/plugins/awccControls    # installs the plugin
-dms ipc call plugin-scan scan
+sh system/update.sh    # installs the awcc-controls command and the plugin, then restarts DMS; no sudo
 ```
 
 Then:
