@@ -145,7 +145,8 @@ ShellRoot {
                     desktopCpu.width=180;desktopCpu.height=100;
                 } else if (step === 8) {
                     settle(desktopCpu);
-                    root.check(named(desktopGpu,"instrumentDial").motionEnabled, "desktop fans spin while the Spinning fans setting is on and nothing covers them");
+                    // In a screenshot run this fixture's own window covers the desktop, which pauses the fans by design.
+                    root.check(named(desktopGpu,"instrumentDial").motionEnabled === !desktopGpu.desktopOccluded, "desktop fans spin while the Spinning fans setting is on and nothing covers them");
                     var value=named(desktopCpu,"instrumentValue");var bounds=value.mapToItem(desktopCpu,0,0,value.width,value.height);
                     root.check(bounds.x>=0 && bounds.x+bounds.width<=desktopCpu.width, "minimum desktop size keeps readings inside bounds");
                     // Older motion keys mean nothing now; only Spinning fans decides.
@@ -156,7 +157,7 @@ ShellRoot {
                     SettingsData.setPluginSetting("awccControls","fanAnimation",true);
                     runtime.snapshot=fresh(9999,50);runtime.now=Date.now();
                 } else if (step === 10) {
-                    root.check(named(desktopGpu,"instrumentDial").motionEnabled,"turning it back on lets them spin again");
+                    root.check(named(desktopGpu,"instrumentDial").motionEnabled === !desktopGpu.desktopOccluded,"turning it back on lets them spin again");
                     root.check(named(desktopGpu,"instrumentValue").width===desktopNumberWidth,"fan updates keep desktop number width");
                     for(var light of [false,true]) {Theme.isLightMode=light;for(var opacity of [0,40,80,100]){
                         desktopGpu.instanceData={config:{sensor:"gpu",desktopBackgroundOpacity:opacity}};
