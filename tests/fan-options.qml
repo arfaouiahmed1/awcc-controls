@@ -36,11 +36,11 @@ ShellRoot {
     }
     Component { id: cpuComponent; CpuFan.DellCpuFan {} }
     Component { id: gpuComponent; GpuFan.DellGpuFan {} }
-    Component { id: runtimeComponent; Runtime.DellRuntime {} }
+    Component { id: runtimeComponent; Runtime.AwccRuntime {} }
     QtObject {
         id: stub
         property var pluginDaemonInstances: ({})
-        property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml"}}})
+        property var availablePlugins: ({awccControls: {componentPaths: {widget: "./AwccControls.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return [] }
         function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
@@ -48,8 +48,8 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme;
         runtime = runtimeComponent.createObject(root, {executable: Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
-        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
+        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"awccControls",controller:runtime});
+        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"awccControls",controller:runtime});
         cpuPill = cpu.horizontalBarPill.createObject(content);
         gpuPill = gpu.horizontalBarPill.createObject(content);
         console.info("DELL_FANCHIPS_START");
@@ -57,7 +57,7 @@ ShellRoot {
     property real since: 0
     function sensors(json) { Quickshell.execDetached(["sh", "-c", "printf '%s' '" + json + "' > " + Quickshell.env("DELL_TEST_DIR") + "/sensors.json"]); since = Date.now(); }
     function waited(ms) { return Date.now() - since >= ms; }
-    function setOpt(key, value) { SettingsData.setPluginSetting("dellG15", key, value); }
+    function setOpt(key, value) { SettingsData.setPluginSetting("awccControls", key, value); }
     function settle(item) { for (var c of item?.children ?? []) settle(c); if (typeof item?.forceLayout === "function") item.forceLayout(); }
     function x(item, name) { var n = named(item, name); return n ? n.mapToItem(item, 0, 0).x : -1; }
     Timer {

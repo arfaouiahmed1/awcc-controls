@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-BACKEND = Path(__file__).resolve().parents[1] / "backend" / "dell-g15-mode"
+BACKEND = Path(__file__).resolve().parents[1] / "backend" / "awcc-controls"
 
 
 def load(tmp):

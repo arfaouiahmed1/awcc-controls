@@ -38,7 +38,7 @@ ShellRoot {
         SettingsData.interfaceStyle=next.classic?"classic":"expressive";SettingsData.reduceMotion=!!next.reduced;
         panel.width=next.width??728;
         named(panel,"panelViewport").contentY=0;
-        SettingsData.setPluginSetting("dellG15","deviceName",next.deviceName??"");
+        SettingsData.setPluginSetting("awccControls","deviceName",next.deviceName??"");
         var deck=named(panel,"thermalDeck");if(deck)deck.selectedSensor=next.gpu?"gpu":"cpu";
         canvas.width=fans?(next.scale===2?940:728):panel.width+32;
         canvas.height=fans?(next.scale===2?340:220):panel.height+32;
@@ -48,19 +48,19 @@ ShellRoot {
     function refreshSample(next){
         var stamp=Date.now(),opt=next??{},asleep=!!opt.asleep,mode=opt.mode??"Balanced";
         var limits={power_min_w:15,power_max_w:50,target_min_c:65,target_max_c:90};
-        Dell.DellService.snapshot={mode:mode,turbo_mode:mode==="G-Mode"?"full":"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,
+        Dell.AwccService.snapshot={mode:mode,turbo_mode:mode==="G-Mode"?"full":"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,
             tuning:{enabled:true},tcc_target_c:mode==="Custom"?80:85,power_limit_w:mode==="Custom"?35:45,cpu_power_w:12.4,device_model:"Dell G15 5520",
             custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null},
             gpu_suspended:asleep,gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:37,
             sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400}};
-        Dell.DellService.now=stamp;Dell.DellService.healthy=true;
+        Dell.AwccService.now=stamp;Dell.AwccService.healthy=true;
     }
     // Declared before its first use: a PluginComponent completes while a later
     // stub is still under construction, so getPluginVariants is missing then.
     QtObject {
         id:stub
-        property var pluginDaemonInstances:({dellG15:Dell.DellService})
-        property var availablePlugins:({dellG15:{permissions:["settings_read","settings_write"],componentPaths:{widget:"./DellG15.qml",daemon:"./runtime/DellRuntime.qml"}}})
+        property var pluginDaemonInstances:({awccControls:Dell.AwccService})
+        property var availablePlugins:({awccControls:{permissions:["settings_read","settings_write"],componentPaths:{widget:"./AwccControls.qml",daemon:"./runtime/AwccRuntime.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id){return [];}
         function loadPluginData(id,key,fallback){return SettingsData.getPluginSetting(id,key,fallback);}
@@ -71,7 +71,7 @@ ShellRoot {
         visible:true;implicitWidth:980;implicitHeight:760;color:Theme.surface
         Rectangle {
             id:canvas;color:Theme.surface;width:760;height:690
-            UI.DellPanel{id:panel;x:16;y:16;width:728;visible:!root.fans;service:Dell.DellService;pluginService:stub;settings:SettingsData.pluginSettings.dellG15??{}}
+            UI.AwccPanel{id:panel;x:16;y:16;width:728;visible:!root.fans;service:Dell.AwccService;pluginService:stub;settings:SettingsData.pluginSettings.awccControls??{}}
             Item {
                 id:fanScene;anchors.fill:parent;visible:root.fans
                 Item{id:barRow;x:16;y:16}
@@ -80,21 +80,21 @@ ShellRoot {
             }
         }
     }
-    Dell.DellG15{id:mode;pluginId:"dellG15";pluginService:stub;visible:false}
+    Dell.AwccControls{id:mode;pluginId:"awccControls";pluginService:stub;visible:false}
     CpuFan.DellCpuFan{id:cpu;controller:fanReadings;visible:false}
     GpuFan.DellGpuFan{id:gpu;controller:fanReadings;visible:false}
     QtObject {
         id:fanReadings
         // Visual fixture adapter: retain real Model validation without acquiring a backend lease.
         property int telemetrySubscribers:0
-        readonly property bool gpuAsleep: Dell.DellService.gpuAsleep
+        readonly property bool gpuAsleep: Dell.AwccService.gpuAsleep
         property var snapshot:null
-        function sensorNumber(key){return Dell.DellService.sensorNumber(key);}
+        function sensorNumber(key){return Dell.AwccService.sensorNumber(key);}
     }
     Component.onCompleted:{
         DC.Style.theme=Theme;DC.Style.settings=SettingsData;
-        Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");Dell.DellService.active=false;
-        SettingsData.setPluginSetting("dellG15","panelWidth",740);SettingsData.setPluginSetting("dellG15","densityMode","compact");
+        Dell.AwccService.executable=Quickshell.env("DELL_TEST_BACKEND");Dell.AwccService.active=false;
+        SettingsData.setPluginSetting("awccControls","panelWidth",740);SettingsData.setPluginSetting("awccControls","densityMode","compact");
         cpuBar=cpu.horizontalBarPill.createObject(barRow);
         modeBar=mode.horizontalBarPill.createObject(barRow,{x:300});
         gpuBar=gpu.horizontalBarPill.createObject(barRow,{x:450});

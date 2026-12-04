@@ -40,12 +40,12 @@ ShellRoot {
             sensors: {sampled_at_ms: stamp, valid: {cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true}, cpu_temp:60,gpu_temp:50,cpu_rpm:0,gpu_rpm:1200}};
     }
     function setState(data, healthy, busy, pending, error) {
-        Dell.DellService.snapshot = data ? Object.assign({tuning: {enabled: true}}, data) : data;
-        Dell.DellService.healthy = healthy;
-        Dell.DellService.busy = busy;
-        Dell.DellService.pending = pending;
-        Dell.DellService.error = error;
-        Dell.DellService.now = Date.now();
+        Dell.AwccService.snapshot = data ? Object.assign({tuning: {enabled: true}}, data) : data;
+        Dell.AwccService.healthy = healthy;
+        Dell.AwccService.busy = busy;
+        Dell.AwccService.pending = pending;
+        Dell.AwccService.error = error;
+        Dell.AwccService.now = Date.now();
         settle(view);
     }
     function contrast(a, b) {
@@ -78,7 +78,7 @@ ShellRoot {
     }
     FloatingWindow {
         id: window
-        title: "Dell panel preview (inert fixture)"
+        title: "AWCC Controls panel preview (inert fixture)"
         implicitWidth: 760
         implicitHeight: 710
         visible: root.visual
@@ -94,12 +94,12 @@ ShellRoot {
             }
         }
     }
-    Component { id: panel; Panel.DellPanel {} }
+    Component { id: panel; Panel.AwccPanel {} }
     Component.onCompleted: {
         // Mirror shell.qml's theme injection instead of using DCommon fallbacks.
         DC.Style.theme = Theme;
-        Dell.DellService.executable = Quickshell.env("DELL_TEST_BACKEND");
-        view = panel.createObject(content, {width:728,service:Dell.DellService});
+        Dell.AwccService.executable = Quickshell.env("DELL_TEST_BACKEND");
+        view = panel.createObject(content, {width:728,service:Dell.AwccService});
     }
     Timer {
         interval: 160
@@ -127,10 +127,10 @@ ShellRoot {
                     named(view,"gpuSensor").click();check(named(view,"instrumentValue").text==="50","GPU selector uses measured GPU temperature");
                     named(view,"cpuSensor").click();
                     check(named(view,"gmodeAction").live&&named(view,"gmodeConfirmation")===null,"G-Mode is selectable directly, with no confirmation step");
-                    Dell.DellService.busy = true;
+                    Dell.AwccService.busy = true;
                     check(button(view,"Efficient").enabled, "background reads must not disable permitted controls");
                     check(button(view,"Full").enabled, "background reads keep unlocked Full enabled");
-                    Dell.DellService.busy = false;
+                    Dell.AwccService.busy = false;
                     for (var mode of ["Battery Saver", "Quiet", "Balanced", "Performance", "Custom", "G-Mode"]) {
                         setState(snapshot(mode,"off"),true,false,false,"");
                         check(button(view,"Full").enabled, "Full unlocked and enabled in " + mode);
@@ -147,25 +147,25 @@ ShellRoot {
                     stale.mode_sampled_at_ms -= 20000;
                     stale.sensors.sampled_at_ms -= 20000;
                     // Mutating the plain JS state object never notifies bindings, so force a healthy flip to flush `stale`.
-                    Dell.DellService.state.lastRead = Date.now() - 60000;
+                    Dell.AwccService.state.lastRead = Date.now() - 60000;
                     setState(stale,true,false,false,"");
-                    Dell.DellService.healthy = false;
-                    Dell.DellService.healthy = true;
+                    Dell.AwccService.healthy = false;
+                    Dell.AwccService.healthy = true;
                     step = 20; // after the loop's step++ the fixture lands in step 21
                 } else if (step === 21) {
                     check(named(view,"presetGroup").currentIndex === -1, "stale identity selects nothing");
-                    check(Dell.DellService.telemetryStale, "stale reading retained across the refresh window");
+                    check(Dell.AwccService.telemetryStale, "stale reading retained across the refresh window");
                     check(named(view,"panelFooter").visible, "stale status visible");
                     check(!button(view,"Full").enabled, "stale status disables actions");
                     var telemetryOnly = snapshot("Quiet","off");
                     telemetryOnly.sampled_at_ms -= 10000;
                     telemetryOnly.sensors.sampled_at_ms -= 10000;
-                    Dell.DellService.state.lastRead = Date.now();
+                    Dell.AwccService.state.lastRead = Date.now();
                     setState(telemetryOnly,true,false,false,"");
-                    Dell.DellService.healthy = false; // force stale re-evaluation with the fresh lastRead
-                    Dell.DellService.healthy = true;
+                    Dell.AwccService.healthy = false; // force stale re-evaluation with the fresh lastRead
+                    Dell.AwccService.healthy = true;
                 } else if (step === 22) {
-                    check(Dell.DellService.telemetryStale && !Dell.DellService.stale, "telemetry-only staleness detected");
+                    check(Dell.AwccService.telemetryStale && !Dell.AwccService.stale, "telemetry-only staleness detected");
                     check(!named(view,"panelFooter").visible, "telemetry-only staleness shows no status footer");
                     console.info("DELL_STATE_PASS: stale");
                     step = 2; // after the loop's step++ the fixture lands in step 3
@@ -246,7 +246,7 @@ ShellRoot {
                     check(!group.arrowKeysSelect, "focus navigation must not mutate hardware");
                     group.requestFocus(false, Qt.TabFocusReason);
                     group.focusSegment(2);
-                    check(!Dell.DellService.busy && group.currentIndex === 1, "focus-only navigation preserves confirmed selection");
+                    check(!Dell.AwccService.busy && group.currentIndex === 1, "focus-only navigation preserves confirmed selection");
                     console.info("DELL_STATE_PASS: focus only, no mutation");
                 } else if (step === 10 && root.visual) {
                     Theme.fontScale = Number(Quickshell.env("DELL_VISUAL_FONT_SCALE"));

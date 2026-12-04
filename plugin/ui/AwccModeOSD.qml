@@ -10,7 +10,7 @@ import "." as Local
 // change, so Alt+Q shows where you are in the cycle. Applying = hollow icon and a filling line; confirmed = solid.
 DOSD {
     id: root
-    osdKind: "dellThermal"
+    osdKind: "awccThermal"
     property var controller: null
     property string mode: ""
     property bool primed: false
@@ -38,7 +38,7 @@ DOSD {
         if (!primed) { primed = true; return; }
         if (changed && osdOn()) root.show();
     }
-    function osdOn() { return SettingsData.pluginSettings.dellG15?.osdEnabled ?? true; }
+    function osdOn() { return SettingsData.pluginSettings.awccControls?.osdEnabled ?? true; }
     Connections {
         target: root.controller
         function onDisplayIdentityChanged() { root.observe(); }

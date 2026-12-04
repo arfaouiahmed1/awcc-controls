@@ -30,7 +30,7 @@ ShellRoot {
     }
     Variants {
         model: Quickshell.screens.slice(0, 1)
-        delegate: UI.DellModeOSD { controller: fake; Component.onCompleted: root.osd = this }
+        delegate: UI.AwccModeOSD { controller: fake; Component.onCompleted: root.osd = this }
     }
     Component.onCompleted: { DC.Style.theme = Theme; DC.Style.settings = SettingsData; }
     Timer {

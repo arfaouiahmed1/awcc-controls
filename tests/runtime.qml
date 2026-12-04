@@ -69,28 +69,28 @@ ShellRoot {
         color: Theme.surface
         Item { id: content; anchors.fill: parent; anchors.margins: 16 }
     }
-    Component { id: runtimeComponent; Runtime.DellRuntime {} }
+    Component { id: runtimeComponent; Runtime.AwccRuntime {} }
     Component {
         id: serviceStub
         QtObject {
             property var pluginDaemonInstances: ({})
-            property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml", daemon: "./runtime/DellRuntime.qml"}}})
+            property var availablePlugins: ({awccControls: {componentPaths: {widget: "./AwccControls.qml", daemon: "./runtime/AwccRuntime.qml"}}})
             signal pluginDataChanged(string pluginId)
             function getPluginVariants(id) { return [] }
             function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
         }
     }
-    Component { id: plugin; Dell.DellG15 {} }
+    Component { id: plugin; Dell.AwccControls {} }
 
     Component.onCompleted: {
         DC.Style.theme = Theme;
         runtime = runtimeComponent.createObject(root, {executable: Quickshell.env("DELL_TEST_BACKEND")});
         stub = serviceStub.createObject(root);
-        widget = plugin.createObject(content, {pluginService: stub, pluginId: "dellG15", barThickness: 48});
+        widget = plugin.createObject(content, {pluginService: stub, pluginId: "awccControls", barThickness: 48});
         pill = widget.horizontalBarPill.createObject(content);
         check(textItem(pill, "Reading…") !== null, "unread bar must say Reading…, not impersonate a mode");
         checkNoPlaceholder();
-        stub.pluginDaemonInstances = ({dellG15: runtime});
+        stub.pluginDaemonInstances = ({awccControls: runtime});
         check(widget.controller === runtime, "widget must resolve the Dux-managed daemon");
         view = widget.popoutContent.createObject(content, {width: 728});
         runtime.subscribers = 1;

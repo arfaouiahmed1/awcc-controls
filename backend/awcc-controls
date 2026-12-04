@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Dell G15 thermal mode and CPU power controller (tested on the G15 5520).
+AWCC Controls backend: thermal modes and CPU power for Dell G-series / Alienware laptops (tested on the G15 5520).
 
 Thermal modes go through AWCC for Linux; CPU limits through intel_pstate, RAPL and the
 TCC cooling device. Every change is serialized, verified by reading it back, and never retried.
@@ -59,7 +59,7 @@ TURBO_TARGET_C = {"off": 85, "efficient": 90, "full": 92}
 EPP_BY_MODE = {"Battery Saver": "power", "Quiet": "balance_power", "Balanced": "balance_performance",
                "Performance": "balance_performance", "G-Mode": "performance"}
 CPUFREQ_BASE = Path("/sys/devices/system/cpu")
-DESKTOP_POWER_PROFILES_MARKER = Path("/etc/dell-g15/desktop-power-profiles")
+DESKTOP_POWER_PROFILES_MARKER = Path("/etc/awcc-controls/desktop-power-profiles")
 PLATFORM_PROFILE_BASE = Path("/sys/class/platform-profile")
 PCI_DEVICES_BASE = Path("/sys/bus/pci/devices")
 PLATFORM_PROFILE_TO_DISPLAY = {
@@ -74,10 +74,10 @@ THERMAL_TARGET_C = 90
 HWMON_BASE = Path("/sys/class/hwmon")
 THERMAL_BASE = Path("/sys/class/thermal")
 BATTERY_LIMIT_PATH = Path("/sys/class/power_supply/BAT0/charge_control_end_threshold")
-STATE_DIR = Path.home() / ".local" / "state" / "dell-g15"
+STATE_DIR = Path.home() / ".local" / "state" / "awcc-controls"
 # Telemetry caches live in the per-user runtime dir, or the user's own ~/.cache; never a shared /tmp path.
 RUNTIME_CACHE_DIR = (Path(os.environ["XDG_RUNTIME_DIR"]) if os.environ.get("XDG_RUNTIME_DIR")
-                     else Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache") / "dell-g15"
+                     else Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache") / "awcc-controls"
 NVIDIA_SMI = "/usr/bin/nvidia-smi"
 DMI_PRODUCT_PATH = Path("/sys/class/dmi/id/product_name")
 PREV_MODE_FILE = STATE_DIR / "prev_normal_mode"
@@ -1847,11 +1847,11 @@ def get_status_dict(include_telemetry=True):
     prev = load_prev_mode()
     if is_gmode:
         destination = f"Click to return to {prev} mode" if prev else "Previous preset unavailable; select a preset explicitly"
-        tooltip = f"Dell G15: G-Mode ACTIVE\n- {destination}\n- Fans at maximum boost"
+        tooltip = f"G-Mode ACTIVE\n- {destination}\n- Fans at maximum boost"
     elif is_custom:
-        tooltip = "Dell G15: Custom Mode (User CPU limits active)\n- Select a preset to exit"
+        tooltip = "Custom Mode (User CPU limits active)\n- Select a preset to exit"
     else:
-        tooltip = f"Dell G15: {info['desc']}\n- Left-Click: Cycle mode\n- Right-Click: Toggle G-Mode (Max Fan)"
+        tooltip = f"{info['desc']}\n- Left-Click: Cycle mode\n- Right-Click: Toggle G-Mode (Max Fan)"
     limits = read_power_limits()
     data = {
         "mode": current,

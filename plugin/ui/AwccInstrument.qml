@@ -134,7 +134,7 @@ Item {
         Behavior on color { enabled: root.animOk; DC.DColorAnim {} }
         radius: DC.Style.cornerRadiusL
     }
-    Local.DellFanDial {
+    Local.AwccFanDial {
         id: fan
         objectName: "instrumentDial"
         width: Math.max(0, root.fanSide)

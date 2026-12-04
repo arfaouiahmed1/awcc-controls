@@ -1,6 +1,6 @@
 """Fresh install, fully isolated: the repo plugin in a brand-new home folder, the real DMS shell
 started inside a headless labwc compositor (nothing appears on your screen), and the inert fake
-backend standing in for dell-g15-mode with CPU tuning off. Checks what a first-time user gets."""
+backend standing in for awcc-controls with CPU tuning off. Checks what a first-time user gets."""
 import json
 import os
 from pathlib import Path
@@ -23,10 +23,10 @@ with tempfile.TemporaryDirectory(prefix="dell-fresh-") as tmp:
     home, runtime = root / "home", root / "run"
     runtime.mkdir(mode=0o700, parents=True)
     plugins = home / ".config/dms/plugins"
-    shutil.copytree(project / "plugin", plugins / "dellG15", symlinks=False)
-    (home / ".config/dms/plugin_settings.json").write_text(json.dumps({"dellG15": {"enabled": True}}))
+    shutil.copytree(project / "plugin", plugins / "awccControls", symlinks=False)
+    (home / ".config/dms/plugin_settings.json").write_text(json.dumps({"awccControls": {"enabled": True}}))
     (home / ".config/dms/settings.json").write_text(json.dumps({"generateThemeAtStartup": False, "runDmsMatugenTemplates": False}))
-    backend = home / ".local/bin/dell-g15-mode"
+    backend = home / ".local/bin/awcc-controls"
     backend.parent.mkdir(parents=True)
     shutil.copyfile(project / "tests/fake_backend.py", backend)
     backend.chmod(0o755)
@@ -52,14 +52,17 @@ with tempfile.TemporaryDirectory(prefix="dell-fresh-") as tmp:
         shell = subprocess.Popen(["qs", "-p", str(source), "--no-color"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
         def ipc(*args):
-            result = subprocess.run(["qs", "ipc", "-p", str(source), "call", *args], env=env, capture_output=True, text=True, timeout=5)
+            try:
+                result = subprocess.run(["qs", "ipc", "-p", str(source), "call", *args], env=env, capture_output=True, text=True, timeout=5)
+            except subprocess.TimeoutExpired:
+                return ""  # the shell is still starting; the caller retries
             if result.returncode != 0 and "--verbose" in sys.argv:
                 print("ipc:", args, result.returncode, result.stderr.strip()[:300])
             return result.stdout.strip() if result.returncode == 0 else ""
 
         status = {}
         for _ in range(60):
-            reply = ipc("dell-g15", "status")
+            reply = ipc("awcc-controls", "status")
             if reply.startswith("{"):
                 status = json.loads(reply)
                 if status.get("mode"):
@@ -69,20 +72,20 @@ with tempfile.TemporaryDirectory(prefix="dell-fresh-") as tmp:
         print("PASS: the shell discovers the plugin and its daemon reads the backend")
 
         settings = json.loads((home / ".config/dms/plugin_settings.json").read_text())
-        variants = [v.get("id") for v in settings.get("dellG15", {}).get("variants", [])]
+        variants = [v.get("id") for v in settings.get("awccControls", {}).get("variants", [])]
         assert variants == ["mode", "cpu", "gpu"], f"bar widgets not offered: {variants}"
         print("PASS: Thermal mode, CPU fan and GPU fan bar widgets are offered")
 
-        assert ipc("dell-g15", "set", "balanced").startswith("ACCEPTED")
+        assert ipc("awcc-controls", "set", "balanced").startswith("ACCEPTED")
         for _ in range(30):
-            status = json.loads(ipc("dell-g15", "status") or "{}")
+            status = json.loads(ipc("awcc-controls", "status") or "{}")
             if not status.get("pending") and status.get("mode") == "Balanced":
                 break
             time.sleep(0.3)
         assert status.get("mode") == "Balanced" and not status.get("error"), status
-        assert ipc("dell-g15", "cycle", "next").startswith("ACCEPTED")
+        assert ipc("awcc-controls", "cycle", "next").startswith("ACCEPTED")
         for _ in range(30):
-            status = json.loads(ipc("dell-g15", "status") or "{}")
+            status = json.loads(ipc("awcc-controls", "status") or "{}")
             if not status.get("pending") and status.get("mode") == "Performance":
                 break
             time.sleep(0.3)

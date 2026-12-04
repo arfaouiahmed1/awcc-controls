@@ -2,8 +2,8 @@
 
 ## Pieces
 
-- **`backend/dell-g15-mode`** is a Python command that does every hardware read and write. Thermal modes go through AWCC for Linux. CPU tuning writes Intel RAPL power limits, the TCC temperature offset, `max_perf_pct` and the energy preference.
-- **`plugin/runtime/DellRuntime.qml`** is the plugin's daemon. It is the only part that runs the backend, one command at a time.
+- **`backend/awcc-controls`** is a Python command that does every hardware read and write. Thermal modes go through AWCC for Linux. CPU tuning writes Intel RAPL power limits, the TCC temperature offset, `max_perf_pct` and the energy preference.
+- **`plugin/runtime/AwccRuntime.qml`** is the plugin's daemon. It is the only part that runs the backend, one command at a time.
 - **The bar widgets, panel, desktop fans, settings and pop-up** read from the daemon and never touch hardware.
 
 ## Reading

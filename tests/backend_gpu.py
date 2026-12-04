@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
-BACKEND = Path(__file__).resolve().parents[1] / "backend" / "dell-g15-mode"
+BACKEND = Path(__file__).resolve().parents[1] / "backend" / "awcc-controls"
 
 
 class GpuTelemetryTests(unittest.TestCase):

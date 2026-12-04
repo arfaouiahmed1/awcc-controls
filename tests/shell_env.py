@@ -18,7 +18,7 @@ def shell_source():
 
 def shot_dir():
     """Screenshots go to $DELL_SHOT_DIR, else a per-user temp folder."""
-    path = Path(os.environ.get("DELL_SHOT_DIR") or Path(tempfile.gettempdir()) / "dell-g15-shots")
+    path = Path(os.environ.get("DELL_SHOT_DIR") or Path(tempfile.gettempdir()) / "awcc-controls-shots")
     path.mkdir(parents=True, exist_ok=True)
     return path
 

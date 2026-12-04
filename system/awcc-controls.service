@@ -1,0 +1,11 @@
+[Unit]
+Description=AWCC Controls boot CPU policy (hardware TCC wall and static power limits)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.local/bin/awcc-controls boot-start
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target

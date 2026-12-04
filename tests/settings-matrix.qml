@@ -23,12 +23,12 @@ ShellRoot {
     }
     FloatingWindow {
         visible:false;implicitWidth:760;implicitHeight:690
-        UI.DellSettingsView {
-            id:view;width:728;settings:root.data;service:Dell.DellService
+        UI.AwccSettingsView {
+            id:view;width:728;settings:root.data;service:Dell.AwccService
             onSettingEdited:(key,value)=>{var update={};update[key]=value;root.data=Object.assign({},root.data,update);root.saves++;}
         }
     }
-    Component.onCompleted:{DC.Style.theme=Theme;DC.Style.settings=SettingsData;Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");}
+    Component.onCompleted:{DC.Style.theme=Theme;DC.Style.settings=SettingsData;Dell.AwccService.executable=Quickshell.env("DELL_TEST_BACKEND");}
     Timer{interval:160;repeat:true;running:true
         onTriggered:{try{
             check(saves===settledSaves,"category construction has zero unsolicited writes");

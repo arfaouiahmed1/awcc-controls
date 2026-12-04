@@ -8,7 +8,7 @@ import qs.Modules.DBar
 import "../Presentation.js" as Presentation
 import "." as UI
 
-// CPU or GPU fan reading for the bar. The host is the Dell G15 bar widget (a PluginComponent); this item
+// CPU or GPU fan reading for the bar. The host is the AWCC Controls bar widget (a PluginComponent); this item
 // owns only fan state and supplies the pill components. Nothing here animates: the glyph is static.
 Item {
     id: root
@@ -18,7 +18,7 @@ Item {
     property var controller: host?.controller ?? null
     property var settingsOverride: null
     // Live settings store, so edits reach the pill immediately (as they did when it was its own plugin).
-    readonly property var shared: settingsOverride ?? SettingsData.pluginSettings.dellG15 ?? host?.pluginData ?? ({})
+    readonly property var shared: settingsOverride ?? SettingsData.pluginSettings.awccControls ?? host?.pluginData ?? ({})
     property var leasedController: null
     readonly property bool cpu: device === "cpu"
     readonly property string deviceLabel: cpu ? "CPU" : "GPU"
@@ -293,10 +293,10 @@ Item {
         }
     }
     readonly property string tooltip: asleep
-        ? "Dell G15 GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\nBoard sensor near the GPU: "
+        ? "GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\nBoard sensor near the GPU: "
             + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "unavailable") + " · fan " + (rpm === 0 ? "stopped" : rpmOk ? rpm + " RPM" : "unavailable")
-        : "Dell G15 " + deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
-        + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the Dell panel"
+        : deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
+        + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the panel"
 
     property Component horizontalPill: Component {
       Item {

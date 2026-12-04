@@ -153,7 +153,7 @@ Rectangle {
                 }
             }
         }
-        Local.DellInstrument {
+        Local.AwccInstrument {
             id: instrument
             objectName: "thermalInstrument"
             width: parent.width
@@ -184,7 +184,7 @@ Rectangle {
             ).filter(function(v) { return v; }).length
             readonly property int columns: width < Theme.fontSizeMedium * 24 ? Math.min(2, Math.max(1, shown)) : Math.max(1, shown)
             readonly property real cell: (width - spacing * (columns - 1)) / columns
-            Local.DellStatCard {
+            Local.AwccStatCard {
                 objectName: "powerValue"
                 width: meta.cell
                 visible: root.options.showPowerLine
@@ -193,7 +193,7 @@ Rectangle {
                 label: root.gpu ? "GPU power" : "Package"
                 value: root.gpu ? root.gpuPowerText : root.cpuPowerText
             }
-            Local.DellStatCard {
+            Local.AwccStatCard {
                 objectName: "tccChip"
                 width: meta.cell
                 visible: !root.gpu && root.options.showTccChip
@@ -202,7 +202,7 @@ Rectangle {
                 label: "Temp wall"
                 value: root.service?.metricNumber("tcc_target_c") === null ? "Unavailable" : Presentation.tempText(root.service?.metricNumber("tcc_target_c") ?? null, root.settings, true)
             }
-            Local.DellStatCard {
+            Local.AwccStatCard {
                 objectName: "vramValue"
                 width: meta.cell
                 visible: root.gpu && root.options.showPowerLine
@@ -211,7 +211,7 @@ Rectangle {
                 label: "VRAM"
                 value: root.vramText
             }
-            Local.DellStatCard {
+            Local.AwccStatCard {
                 objectName: "usageValue"
                 width: meta.cell
                 visible: root.options.showGpuUtilization

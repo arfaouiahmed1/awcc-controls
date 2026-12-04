@@ -53,21 +53,21 @@ ShellRoot {
         color: Theme.surface
         Item { id: content; anchors.fill: parent }
     }
-    Component { id: runtimeComponent; Runtime.DellRuntime {} }
+    Component { id: runtimeComponent; Runtime.AwccRuntime {} }
     Component { id: cpuComponent; CpuFan.DellCpuFan {} }
     Component { id: gpuComponent; GpuFan.DellGpuFan {} }
     QtObject { id: popup; property bool shouldBeVisible: false }
     QtObject {
         id: actionStub
-        function ensureWidget(id) { return id === "dellG15"; }
+        function ensureWidget(id) { return id === "awccControls"; }
         function getWidgetOnFocusedScreen(id) { return {popoutTarget:popup}; }
         function triggerWidgetPopout(id) { root.openRequests++;popup.shouldBeVisible=true;return true; }
     }
     Component.onCompleted: {
         DC.Style.theme = Theme; DC.Style.settings = SettingsData;
         runtime = runtimeComponent.createObject(root, {executable:Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginId:"dellG15",controller:runtime,opacity:0});
-        gpu = gpuComponent.createObject(content, {pluginId:"dellG15",controller:runtime,opacity:0});
+        cpu = cpuComponent.createObject(content, {pluginId:"awccControls",controller:runtime,opacity:0});
+        gpu = gpuComponent.createObject(content, {pluginId:"awccControls",controller:runtime,opacity:0});
         cpuPill = cpu.horizontalBarPill.createObject(content,{x:20,y:20});
         gpuPill = gpu.horizontalBarPill.createObject(content,{x:360,y:20});
         var component = Qt.createComponent("./Dell/DesktopFan.qml");
@@ -150,10 +150,10 @@ ShellRoot {
                     root.check(bounds.x>=0 && bounds.x+bounds.width<=desktopCpu.width, "minimum desktop size keeps readings inside bounds");
                     // Older motion keys mean nothing now; only Spinning fans decides.
                     desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"reduced",desktopMotionMode:"reduced",desktopAmbient:"both",desktopThermalTint:true}};
-                    SettingsData.setPluginSetting("dellG15","fanAnimation",false);
+                    SettingsData.setPluginSetting("awccControls","fanAnimation",false);
                 } else if (step === 9) {
                     root.check(!named(desktopGpu,"instrumentDial").motionEnabled && !named(desktopGpu,"instrumentDial").animating,"turning Spinning fans off pauses the desktop fans");
-                    SettingsData.setPluginSetting("dellG15","fanAnimation",true);
+                    SettingsData.setPluginSetting("awccControls","fanAnimation",true);
                     runtime.snapshot=fresh(9999,50);runtime.now=Date.now();
                 } else if (step === 10) {
                     root.check(named(desktopGpu,"instrumentDial").motionEnabled,"turning it back on lets them spin again");
@@ -172,9 +172,9 @@ ShellRoot {
                 } else if (step === 12) {
                     root.check(runtime.telemetrySubscribers===3&&!named(desktopGpu,"instrumentDial").animating,"locked desktop releases its lease and stops motion");
                     settle(gpuPill);root.check(gpuPill.implicitWidth===barLayout.width&&x(gpuPill,"rpmValue")===barLayout.rpmX&&x(gpuPill,"chipLabel")===barLayout.label,"zero readings keep the whole mirrored pill stable without interior gaps");
-                    SettingsData.setPluginSetting("dellG15","fanPillMirrorCpu",true);SettingsData.setPluginSetting("dellG15","fanPillMirrorGpu",false);
+                    SettingsData.setPluginSetting("awccControls","fanPillMirrorCpu",true);SettingsData.setPluginSetting("awccControls","fanPillMirrorGpu",false);
                     root.check(x(desktopCpu,"instrumentDial") > x(desktopCpu,"instrumentValue") && x(desktopGpu,"instrumentDial") < x(desktopGpu,"instrumentValue"), "desktop widgets follow Mirror CPU/GPU settings");
-                    SettingsData.setPluginSetting("dellG15","fanPillMirrorCpu",false);SettingsData.setPluginSetting("dellG15","fanPillMirrorGpu",true);
+                    SettingsData.setPluginSetting("awccControls","fanPillMirrorCpu",false);SettingsData.setPluginSetting("awccControls","fanPillMirrorGpu",true);
                     desktopCpu.destroy();desktopGpu.destroy();cpu.destroy();gpu.destroy();
                     var dualComp = Qt.createComponent("./Dell/DesktopFan.qml");
                     desktopCombined = dualComp.createObject(content, {controller:runtime,x:20,y:80,width:540,height:156,instanceId:"both",instanceData:{config:{sensor:"both"}}});

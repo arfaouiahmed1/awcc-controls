@@ -51,11 +51,11 @@ ShellRoot {
         color: "#202020"
         Item { id: content; anchors.fill: parent; anchors.margins: 16 }
     }
-    Component { id: plugin; Dell.DellG15 {} }
+    Component { id: plugin; Dell.AwccControls {} }
     QtObject {
         id: stub
-        property var pluginDaemonInstances: ({dellG15: Dell.DellService})
-        property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml", daemon: "./runtime/DellRuntime.qml"}}})
+        property var pluginDaemonInstances: ({awccControls: Dell.AwccService})
+        property var availablePlugins: ({awccControls: {componentPaths: {widget: "./AwccControls.qml", daemon: "./runtime/AwccRuntime.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return [] }
         function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
@@ -63,12 +63,12 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme;
         console.info("DELL_SMOKE_START");
-        Dell.DellService.executable = Quickshell.env("DELL_TEST_BACKEND");
-        Dell.DellService.expandedPanels++;
-        Dell.DellService.subscribers = 2;
-        widget = plugin.createObject(content, {pluginService: stub, pluginId: "dellG15"});
-        secondWidget = plugin.createObject(content, {pluginService: stub, pluginId: "dellG15"});
-        if (widget.controller !== Dell.DellService) {
+        Dell.AwccService.executable = Quickshell.env("DELL_TEST_BACKEND");
+        Dell.AwccService.expandedPanels++;
+        Dell.AwccService.subscribers = 2;
+        widget = plugin.createObject(content, {pluginService: stub, pluginId: "awccControls"});
+        secondWidget = plugin.createObject(content, {pluginService: stub, pluginId: "awccControls"});
+        if (widget.controller !== Dell.AwccService) {
             console.error("DELL_SMOKE_FAIL: widget did not resolve the managed daemon");
             Qt.quit();
             return;
@@ -80,7 +80,7 @@ ShellRoot {
         repeat: true
         running: true
         onTriggered: {
-            if (!Dell.DellService.canAct) return;
+            if (!Dell.AwccService.canAct) return;
             root.settleLayouts(root.view);
             if (!root.checkedPresentation) {
                 var deck = root.named(root.view, "thermalDeck");
@@ -101,7 +101,7 @@ ShellRoot {
                 console.info("DELL_LAYOUT: implicit=" + root.view.implicitHeight + " width=" + root.view.width + " viewportWidth=" + viewport.width + " scrollContent=" + viewport.contentHeight + " deck=" + root.named(root.view, "thermalDeck").height);
                 if (!root.require(root.view.height > 300, "panel must have a usable viewport")) return;
                 if (root.view.height + 32 > root.widget.popoutHeight) { console.error("DELL_SMOKE_FAIL: panel content exceeds popout height"); Qt.quit(); return; }
-                if (Dell.DellService.subscribers !== 2) { console.error("DELL_SMOKE_FAIL: shared service ownership"); Qt.quit(); return; }
+                if (Dell.AwccService.subscribers !== 2) { console.error("DELL_SMOKE_FAIL: shared service ownership"); Qt.quit(); return; }
                 console.info("DELL_SMOKE_PASS: all listed controls dispatched against the inert backend");
                 Qt.quit();
                 return;
@@ -115,5 +115,5 @@ ShellRoot {
             root.step++;
         }
     }
-    Timer { interval: 18000; running: true; onTriggered: { console.error("DELL_SMOKE_FAIL: timeout " + Dell.DellService.error); Qt.quit(); } }
+    Timer { interval: 18000; running: true; onTriggered: { console.error("DELL_SMOKE_FAIL: timeout " + Dell.AwccService.error); Qt.quit(); } }
 }

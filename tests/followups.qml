@@ -45,8 +45,8 @@ ShellRoot {
     }
     QtObject {
         id: stub
-        property var pluginDaemonInstances: ({dellG15:Dell.DellService})
-        property var availablePlugins: ({dellG15: {permissions:["settings_read","settings_write"], componentPaths:{daemon:"./runtime/DellRuntime.qml"}}})
+        property var pluginDaemonInstances: ({awccControls:Dell.AwccService})
+        property var availablePlugins: ({awccControls: {permissions:["settings_read","settings_write"], componentPaths:{daemon:"./runtime/AwccRuntime.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return []; }
         function loadPluginData(id, key, fallback) { return SettingsData.getPluginSetting(id, key, fallback); }
@@ -56,18 +56,18 @@ ShellRoot {
             return true;
         }
     }
-    Component { id: widgetComponent; Dell.DellG15 {} }
-    Component { id: settingsComponent; Dell.DellSettings {} }
+    Component { id: widgetComponent; Dell.AwccControls {} }
+    Component { id: settingsComponent; Dell.AwccSettings {} }
     Component.onCompleted: {
         DC.Style.theme = Theme;
-        Dell.DellService.executable = Quickshell.env("DELL_TEST_BACKEND");
+        Dell.AwccService.executable = Quickshell.env("DELL_TEST_BACKEND");
         var stamp = Date.now();
-        Dell.DellService.snapshot = {mode:"Balanced",turbo_mode:"efficient",mode_sampled_at_ms:stamp,sampled_at_ms:stamp,
+        Dell.AwccService.snapshot = {mode:"Balanced",turbo_mode:"efficient",mode_sampled_at_ms:stamp,sampled_at_ms:stamp,
             tcc_target_c:85,gpu_utilization_pct:37,cpu_power_w:8,gpu_power_w:10,gpu_vram_used_mb:512,
             sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:60,gpu_temp:50,cpu_rpm:0,gpu_rpm:1200}};
-        Dell.DellService.healthy = true;
-        Dell.DellService.now = stamp;
-        widget = widgetComponent.createObject(content, {pluginId:"dellG15",pluginService:stub});
+        Dell.AwccService.healthy = true;
+        Dell.AwccService.now = stamp;
+        widget = widgetComponent.createObject(content, {pluginId:"awccControls",pluginService:stub});
         pill = widget.horizontalBarPill.createObject(content);
         page = settingsComponent.createObject(content, {pluginService:stub,width:720,visible:false});
         host = widget.popoutContent.createObject(content, {width:880,height:640});
@@ -124,7 +124,7 @@ ShellRoot {
                     root.check(addPair !== null, "desktop pair has an actionable add button");
                     addPair.click();addPair.click();
                 } else {
-                    var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="dellG15");
+                    var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="awccControls");
                     root.check(fans.length===2 && fans.some(item=>item.config.sensor==="cpu") && fans.some(item=>item.config.sensor==="gpu"), "add pair is idempotent and creates independent sensors");
                     console.info("DELL_SMOKE_PASS: live settings, bounded geometry, wallpaper and motion");
                     stop(); Qt.quit();

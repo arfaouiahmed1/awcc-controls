@@ -16,7 +16,7 @@ Item {
     property string category: instanceId ? "desktop" : "panel"
     // Fan-pill plugins show only their own page, not the whole Dell settings tree.
     property bool fixedCategory: false
-    property string heading: "Dell G15 Controls"
+    property string heading: "AWCC Controls"
     signal settingEdited(string key, var value)
     signal addFanPairRequested()
     signal addCombinedWidgetRequested()
@@ -118,7 +118,7 @@ Item {
                 {section:"Readouts",key:"desktopShowChip",label:"Usage & power chip",description:"Show live utilization and wattage in the open corner when space allows."},
                 {section:"Style",key:"desktopFanAccent",label:"Fan accent",description:"Use a separate theme role for desktop instruments.",kind:"select",choices:accentChoices},
                 {section:"Style",key:"desktopBackgroundOpacity",label:"Background opacity",description:"Fade the background; labels and dials keep a readable backing.",kind:"slider",minimum:0,maximum:100,unit:"%"},
-                {section:"Interaction",key:"desktopClickAction",label:"Click action",description:"Open the Dell panel when you click a desktop widget, or do nothing.",kind:"select",choices:[{label:"Open Dell panel",value:"panel"},{label:"Nothing",value:"none"}]});
+                {section:"Interaction",key:"desktopClickAction",label:"Click action",description:"Open the panel when you click a desktop widget, or do nothing.",kind:"select",choices:[{label:"Open the panel",value:"panel"},{label:"Nothing",value:"none"}]});
             return result;
         }
         if (category === "bar") return [
@@ -159,7 +159,7 @@ Item {
         StyledText {
             width: parent.width
             visible: !root.editingEnabled
-            text: "Read-only here. Open Dell G15 Controls in Settings → Plugins to edit."
+            text: "Read-only here. Open AWCC Controls in Settings → Plugins to edit."
             color: Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.WordWrap
@@ -241,7 +241,7 @@ Item {
                     }
                     Component {
                         id: chipsField
-                        Local.DellChipRow {
+                        Local.AwccChipRow {
                             label: fieldLoader.modelData.label
                             description: fieldLoader.modelData.description ?? ""
                             chips: fieldLoader.modelData.chips.filter(c => root.relevant(c.key))
@@ -254,7 +254,7 @@ Item {
                     }
                     Component {
                         id: rowField
-                        Local.DellSettingRow {
+                        Local.AwccSettingRow {
                             settingKey: fieldLoader.modelData.key
                             label: fieldLoader.modelData.label
                             description: fieldLoader.modelData.description
@@ -273,7 +273,7 @@ Item {
                     }
                     }
                 }
-                Local.DellTuningView {
+                Local.AwccTuningView {
                     objectName: "tuningView"
                     visible: root.category === "tuning"
                     width: parent.width
@@ -358,7 +358,7 @@ Item {
         Column {
             width: preview.width
             spacing: Theme.spacingS
-            Local.DellInstrument {
+            Local.AwccInstrument {
                 objectName: "settingsInstrument"
                 width: parent.width
                 miniature: true
@@ -384,7 +384,7 @@ Item {
                 : ["cpu", "gpu"]
             Repeater {
                 model: deskPreviewCol.sensorsList
-                Local.DellInstrument {
+                Local.AwccInstrument {
                     required property string modelData
                     readonly property var rpmVal: root.service?.sensorNumber(modelData + "_rpm") ?? null
                     readonly property var tempVal: root.service?.sensorNumber(modelData + "_temp") ?? null

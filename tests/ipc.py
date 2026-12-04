@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="dell-ipc-") as directory:
 import Quickshell
 import "./Dell/runtime" as Runtime
 ShellRoot {
- Runtime.DellRuntime { id: service; active:true; executable:Quickshell.env("DELL_TEST_BACKEND") }
+ Runtime.AwccRuntime { id: service; active:true; executable:Quickshell.env("DELL_TEST_BACKEND") }
  Timer { interval:100; repeat:true; running:true; onTriggered: { if(service.healthy) { console.info("DELL_IPC_READY"); stop(); } } }
 }''')
     env = dict(os.environ, DELL_TEST_BACKEND=str(fake), DELL_TEST_DIR=str(root), QT_QPA_PLATFORM="wayland",
@@ -47,7 +47,7 @@ ShellRoot {
         env.pop(key, None)
     process = subprocess.Popen(["qs", "-p", str(root), "--no-color"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     def call(*args):
-        result = subprocess.run(["qs", "ipc", "-p", str(root), "call", "dell-g15", *args], env=env,
+        result = subprocess.run(["qs", "ipc", "-p", str(root), "call", "awcc-controls", *args], env=env,
                                 capture_output=True, text=True, timeout=5)
         assert result.returncode == 0, result.stderr
         return result.stdout.strip()

@@ -12,5 +12,5 @@ about: Tell us how the plugin behaves on your laptop
 **Backend output** (remove the serial number if you see one):
 
 ```
-dell-g15-mode json
+awcc-controls json
 ```

@@ -21,10 +21,10 @@ ShellRoot {
     }
     function sample(cpuTemp, gpuRpm, asleep) {
         var now=Date.now();
-        Dell.DellService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,
+        Dell.AwccService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,
             gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:0,gpu_suspended:!!asleep,
             sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm}};
-        Dell.DellService.now=now;Dell.DellService.healthy=true;
+        Dell.AwccService.now=now;Dell.AwccService.healthy=true;
     }
     function settle(item) { for(var child of item?.children ?? [])settle(child);if(typeof item?.forceLayout === "function")item.forceLayout(); }
     FloatingWindow { id: window; visible: root.visual; implicitWidth: 760; implicitHeight: 850; color: Theme.surface
@@ -32,10 +32,10 @@ ShellRoot {
     }
     Component.onCompleted: {
         DC.Style.theme=Theme;DC.Style.settings=SettingsData;originalFamily=Theme.fontFamily;originalStyle=SettingsData.interfaceStyle;
-        Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");sample(60,1200);
-        var component=Qt.createComponent("./Dell/ui/DellThermalDeck.qml");
+        Dell.AwccService.executable=Quickshell.env("DELL_TEST_BACKEND");sample(60,1200);
+        var component=Qt.createComponent("./Dell/ui/AwccThermalDeck.qml");
         if(component.status!==Component.Ready){console.error("DELL_SMOKE_FAIL: thermal deck is not implemented: "+component.errorString());Qt.quit();return;}
-        deck=component.createObject(content,{width:728,service:Dell.DellService});
+        deck=component.createObject(content,{width:728,service:Dell.AwccService});
     }
     Timer { interval:150;repeat:true;running:root.deck!==null
         onTriggered: {
@@ -86,7 +86,7 @@ ShellRoot {
                         a.font.variableAxes={wght:900,wdth:80};b.font.variableAxes={wght:900,wdth:120};
                         check(b.advanceWidth("CPU")>a.advanceWidth("CPU")+1,"Google Sans Flex width axis reaches actual QML font");a.destroy();b.destroy();
                     }
-                    Dell.DellService.healthy=false;Theme.fontFamily="Noto Sans";SettingsData.interfaceStyle="classic";
+                    Dell.AwccService.healthy=false;Theme.fontFamily="Noto Sans";SettingsData.interfaceStyle="classic";
                 }else if(step===6){
                     check(value.text==="–","failed reads hide untrusted telemetry");
                     check(heading.font.family==="Noto Sans"&&value.implicitWidth>0,"fallback font remains readable");
@@ -102,7 +102,7 @@ ShellRoot {
                 }else if(step===9){
                     check(!dial.animating,"a hidden panel stops the rotor animation");window.visible=root.visual;
                     sample(64,0,true);settle(deck);
-                    check(Dell.DellService.gpuAsleep,"runtime reports the sleeping dGPU");
+                    check(Dell.AwccService.gpuAsleep,"runtime reports the sleeping dGPU");
                     check(named(deck,"instrumentAsleep").visible&&!named(deck,"instrumentValue").visible,"the GPU headline says Asleep instead of a number");
                     check(named(deck,"instrumentSecondary").text==="Board 52 °C · fan stopped","remaining readings are labelled as board and fan: "+named(deck,"instrumentSecondary").text);
                     check(named(deck,"instrumentAsleepBadge").visible&&!dial.animating,"a moon badge marks the still fan");

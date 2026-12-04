@@ -2,13 +2,13 @@
 
 ## What runs where
 
-- **The plugin** runs inside your DMS session as you. It starts one program, `~/.local/bin/dell-g15-mode`, with a fixed argument list. It never uses a shell, and values from settings or IPC are checked against fixed lists and ranges before they reach that list.
+- **The plugin** runs inside your DMS session as you. It starts one program, `~/.local/bin/awcc-controls`, with a fixed argument list. It never uses a shell, and values from settings or IPC are checked against fixed lists and ranges before they reach that list.
 - **The backend** runs as you. It has no network access and no `eval`, and it runs no shell commands. It calls `/usr/bin/awcc` and `/usr/bin/nvidia-smi` by full path.
 - **Nothing runs as root**, except the udev and tmpfiles rules from `system/install.sh` and the resume hook. The hook only starts the backend as you, through `runuser`.
 
 ## What `system/install.sh` grants
 
-Members of the `dellg15` group can write:
+Members of the `awcc-controls` group can write:
 
 - the CPU package power limits (RAPL)
 - the Intel TCC offset (temperature ceiling)

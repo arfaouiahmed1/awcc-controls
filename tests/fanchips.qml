@@ -38,11 +38,11 @@ ShellRoot {
     }
     Component { id: cpuComponent; CpuFan.DellCpuFan {} }
     Component { id: gpuComponent; GpuFan.DellGpuFan {} }
-    Component { id: runtimeComponent; Runtime.DellRuntime {} }
+    Component { id: runtimeComponent; Runtime.AwccRuntime {} }
     QtObject {
         id: stub
         property var pluginDaemonInstances: ({})
-        property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml"}}})
+        property var availablePlugins: ({awccControls: {componentPaths: {widget: "./AwccControls.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return [] }
         function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
@@ -50,8 +50,8 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme;
         runtime = runtimeComponent.createObject(root, {executable: Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
-        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
+        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"awccControls",controller:runtime});
+        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"awccControls",controller:runtime});
         cpuPill = cpu.horizontalBarPill.createObject(content);
         gpuPill = gpu.horizontalBarPill.createObject(content);
         console.info("DELL_FANCHIPS_START");
@@ -98,7 +98,7 @@ ShellRoot {
                 } else if (step === 4) {
                     if (cpu.fan.rpm !== 0 || gpu.fan.rpm !== 1200) return;
                     // DMS assigns variantId after creating the widget; a bare entry starts as the mode chip.
-                    late = Qt.createComponent("./Dell/DellG15.qml").createObject(content, {pluginService: stub, pluginId: "dellG15", controller: runtime});
+                    late = Qt.createComponent("./Dell/AwccControls.qml").createObject(content, {pluginService: stub, pluginId: "awccControls", controller: runtime});
                     latePill = late.horizontalBarPill.createObject(content);
                     check(late.device === "mode" && named(latePill, "modeLabel") !== null && named(latePill, "rpmValue") === null, "a widget without a variant is the mode chip");
                     check(!late.fan.active && late.fan.leasedController === null, "the mode chip holds no fan telemetry lease");

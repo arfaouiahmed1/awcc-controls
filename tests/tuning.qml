@@ -35,7 +35,7 @@ ShellRoot {
     }
     FloatingWindow {
         visible: true; implicitWidth: 700; implicitHeight: 700; color: Theme.surface
-        UI.DellTuningView { id: view; width: 660; x: 20; y: 20; service: fake }
+        UI.AwccTuningView { id: view; width: 660; x: 20; y: 20; service: fake }
     }
     Component.onCompleted: { DC.Style.theme = Theme; DC.Style.settings = SettingsData; }
     Timer {

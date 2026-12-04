@@ -38,7 +38,7 @@ ShellRoot {
         function sensorNumber(key){return null;}
         function act(kind,value){throw new Error("lifecycle must not dispatch");}
     }
-    Component {id:mainType;Dell.DellG15 {}}
+    Component {id:mainType;Dell.AwccControls {}}
     Component {id:cpuType;Cpu.DellCpuFan {}}
     Component {id:gpuType;Gpu.DellGpuFan {}}
     Component.onCompleted: {

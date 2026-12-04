@@ -9,7 +9,7 @@ import "../CustomPolicy.js" as CustomPolicy
 
 Item {
     id: root
-    property string pluginId: "dellG15"
+    property string pluginId: "awccControls"
     property var pluginService: null
     // The bar widget variants this plugin offers. Missing ones are added; existing ones (and renames) are kept.
     readonly property var barVariants: [
@@ -28,7 +28,7 @@ Item {
     onPluginServiceChanged: seedVariants()
     Component.onCompleted: seedVariants()
 
-    property string executable: Quickshell.env("HOME") + "/.local/bin/dell-g15-mode"
+    property string executable: Quickshell.env("HOME") + "/.local/bin/awcc-controls"
     property int subscribers: 0
     property int expandedPanels: 0
     property int telemetrySubscribers: 0
@@ -98,10 +98,10 @@ Item {
     }
     Variants {
         model: SettingsData.getFilteredScreens("osd")
-        delegate: DellUI.DellModeOSD { controller: root }
+        delegate: DellUI.AwccModeOSD { controller: root }
     }
     IpcHandler {
-        target: "dell-g15"
+        target: "awcc-controls"
         function set(mode:string):string {
             if(["battery","quiet","balanced","performance"].indexOf(mode)<0)return "ERROR: invalid preset";
             return root.act("mode",mode)?"ACCEPTED: "+mode:"REJECTED: queue full";

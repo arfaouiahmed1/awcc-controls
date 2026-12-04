@@ -14,10 +14,10 @@ ShellRoot {
     function named(item,name){if(item?.objectName===name)return item;for(var child of item?.children??[]){var found=named(child,name);if(found)return found;}return null;}
     QtObject{id:readings;property int telemetrySubscribers:0;function sensorNumber(key){return key.indexOf("rpm")>=0?1200:52;}}
     FloatingWindow{visible:Quickshell.env("DELL_TEST_VISUAL")==="1";implicitWidth:760;implicitHeight:690
-        UI.DellSettingRow{id:first;width:300;settingKey:"opacity";label:"Opacity A";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
-        UI.DellSettingRow{id:second;width:300;settingKey:"opacity";label:"Opacity B";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
+        UI.AwccSettingRow{id:first;width:300;settingKey:"opacity";label:"Opacity A";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
+        UI.AwccSettingRow{id:second;width:300;settingKey:"opacity";label:"Opacity B";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
         Dell.DesktopFan{id:fan;widgetWidth:180;widgetHeight:100;controller:readings;instanceId:"fan";instanceData:({config:{sensor:"cpu"}})}
-        UI.DellSettingsView{id:view;width:500;instanceId:"fan";settings:({motionMode:"normal",desktopMotionMode:"normal",desktopAmbient:"both"})}
+        UI.AwccSettingsView{id:view;width:500;instanceId:"fan";settings:({motionMode:"normal",desktopMotionMode:"normal",desktopAmbient:"both"})}
     }
     Component.onCompleted:{DC.Style.theme=Theme;DC.Style.settings=SettingsData;if(testCase==="miniature"){Theme.fontFamily="Noto Sans";Theme.fontScale=2;}}
     Timer{interval:200;running:true;onTriggered:{try{

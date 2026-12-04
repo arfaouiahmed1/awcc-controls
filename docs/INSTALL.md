@@ -16,25 +16,25 @@ cd dux-dell-controls
 sh system/install-backend.sh
 ```
 
-This installs `~/.local/bin/dell-g15-mode` and a user service, `dell-g15-governor`, that runs once per boot. It needs no sudo. The previous backend, if any, is kept under `~/.local/state/dell-g15/backups/`.
+This installs `~/.local/bin/awcc-controls` and a user service, `awcc-controls`, that runs once per boot. It needs no sudo. The previous backend, if any, is kept under `~/.local/state/awcc-controls/backups/`.
 
 Check it:
 
 ```sh
-dell-g15-mode json
+awcc-controls json
 ```
 
 ## 2. The plugin
 
 ```sh
-cp -r plugin ~/.config/dms/plugins/dellG15
-dms ipc call plugin-scan rescan dellG15
+cp -r plugin ~/.config/dms/plugins/awccControls
+dms ipc call plugin-scan rescan awccControls
 ```
 
-Turn on **Dell G15 Controls** in Settings → Plugins. Then:
+Turn on **AWCC Controls** in Settings → Plugins. Then:
 
-- **Bar:** Settings → Bar → add *Dell G15 Controls – Thermal mode*, *– CPU fan* and *– GPU fan*.
-- **Desktop:** Settings → Plugins → Dell G15 Controls → Desktop → *Add CPU and GPU fans*.
+- **Bar:** Settings → Bar → add *AWCC Controls – Thermal mode*, *– CPU fan* and *– GPU fan*.
+- **Desktop:** Settings → Plugins → AWCC Controls → Desktop → *Add CPU and GPU fans*.
 
 ## 3. Keyboard shortcuts (optional)
 
@@ -45,8 +45,8 @@ sh system/setup-shortcuts.sh
 The script shows the two `dms keybinds set` commands it will run (Alt+Q for the next mode, Alt+Shift+Q for the previous one) and asks before changing anything. It works with every compositor DMS manages keybinds for. On another setup, bind these commands yourself:
 
 ```sh
-dms ipc call dell-g15 cycle next
-dms ipc call dell-g15 cycle previous
+dms ipc call awcc-controls cycle next
+dms ipc call awcc-controls cycle previous
 ```
 
 ## 4. CPU tuning permissions (optional, experimental)
@@ -59,11 +59,11 @@ sh system/install.sh
 
 It asks for sudo once and:
 
-- creates a `dellg15` group and adds you to it
+- creates a `awcc-controls` group and adds you to it
 - installs udev and tmpfiles rules that let that group write the CPU power limits, the TCC temperature offset, the energy preference and `max_perf_pct`
 - installs a resume hook that re-applies your CPU settings after sleep, run as you, not as root
 
-Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → Dell G15 Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
+Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → AWCC Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
 
 ## Upgrading from the three-plugin layout
 
@@ -80,7 +80,7 @@ It backs up your DMS settings first and prints the command to undo it. Then dele
 
 ```sh
 sh system/uninstall.sh                                   # backend, service, rules, group
-rm -r ~/.config/dms/plugins/dellG15
+rm -r ~/.config/dms/plugins/awccControls
 dms keybinds remove hyprland ALT+Q                       # if you added shortcuts (use your compositor)
 dms keybinds remove hyprland ALT+SHIFT+Q
 ```
@@ -89,7 +89,7 @@ CPU settings return to firmware defaults after a reboot.
 
 ## Troubleshooting
 
-- **The panel says the status is unavailable.** Run `dell-g15-mode json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
-- **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `dellg15`. If it's missing, log out and back in after `system/install.sh`.
+- **The panel says the status is unavailable.** Run `awcc-controls json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
+- **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `awcc-controls`. If it's missing, log out and back in after `system/install.sh`.
 - **The GPU always shows Asleep, or never does.** "Asleep" comes from the NVIDIA device's runtime power state in `/sys/bus/pci/devices/*/power/runtime_status`. A GPU that never suspends is normal on some setups.
-- **The plugin doesn't appear.** Run `dms ipc call plugin-scan rescan dellG15` and check that `~/.config/dms/plugins/dellG15/plugin.json` exists.
+- **The plugin doesn't appear.** Run `dms ipc call plugin-scan rescan awccControls` and check that `~/.config/dms/plugins/awccControls/plugin.json` exists.

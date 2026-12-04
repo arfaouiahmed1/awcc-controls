@@ -16,14 +16,14 @@ ShellRoot {
     FloatingWindow {
         id: window
         visible:true;implicitWidth:760;implicitHeight:690;color:Theme.surface
-        UI.DellPanel{id:panel;x:16;y:16;width:728;service:Dell.DellService}
+        UI.AwccPanel{id:panel;x:16;y:16;width:728;service:Dell.AwccService}
         TestEvent{id:keys}
     }
     Component.onCompleted:{
         DC.Style.theme=Theme;DC.Style.settings=SettingsData;
-        Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");
-        var stamp=Date.now();Dell.DellService.snapshot={mode:"Balanced",turbo_mode:"efficient",mode_sampled_at_ms:stamp,sampled_at_ms:stamp};
-        Dell.DellService.now=stamp;Dell.DellService.healthy=true;
+        Dell.AwccService.executable=Quickshell.env("DELL_TEST_BACKEND");
+        var stamp=Date.now();Dell.AwccService.snapshot={mode:"Balanced",turbo_mode:"efficient",mode_sampled_at_ms:stamp,sampled_at_ms:stamp};
+        Dell.AwccService.now=stamp;Dell.AwccService.healthy=true;
     }
     Timer{interval:200;repeat:true;running:true
         onTriggered:{try{
@@ -35,10 +35,10 @@ ShellRoot {
                 var group=named(panel,"turboGroup");group.requestFocus(false,Qt.TabFocusReason);
                 keys.keyClick(Qt.Key_Right,Qt.NoModifier,0);keys.keyClick(Qt.Key_Left,Qt.NoModifier,0);
             }else if(step===3){
-                check(!Dell.DellService.busy&&named(panel,"turboGroup").currentIndex===1,"focus-only arrows never dispatch");
+                check(!Dell.AwccService.busy&&named(panel,"turboGroup").currentIndex===1,"focus-only arrows never dispatch");
                 // Selecting Custom now applies it, so the editor is reached by a confirmed Custom reading instead.
-                var seen=Date.now();Dell.DellService.now=seen;
-                Dell.DellService.snapshot={mode:"Custom",turbo_mode:"full",mode_sampled_at_ms:seen,sampled_at_ms:seen,
+                var seen=Date.now();Dell.AwccService.now=seen;
+                Dell.AwccService.snapshot={mode:"Custom",turbo_mode:"full",mode_sampled_at_ms:seen,sampled_at_ms:seen,
                     custom_policy:{available:true,managed:false,saved:{power_w:45,target_c:90},active:null,limits:{power_min_w:15,power_max_w:115,target_min_c:65,target_max_c:95}}};
             }else if(step===4){
                 check(named(panel,"customEditorLoader").active,"confirmed Custom shows the editor");
@@ -48,7 +48,7 @@ ShellRoot {
                 keys.keyClick(Qt.Key_Right,Qt.NoModifier,0);
             }else{
                 check(named(panel,"customEditorLoader").item.draft.power_w===46,"native slider Right updates draft only");
-                check(!Dell.DellService.busy,"slider keyboard edit never dispatches");
+                check(!Dell.AwccService.busy,"slider keyboard edit never dispatches");
                 console.info("DELL_SMOKE_PASS: keyboard Space/Tab/Escape/Enter and modal focus are non-mutating");stop();Qt.quit();
             }
             step++;

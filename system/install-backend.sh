@@ -1,23 +1,23 @@
 #!/bin/sh
-# Installs or updates the user backend (~/.local/bin/dell-g15-mode) and its boot service.
+# Installs or updates the user backend (~/.local/bin/awcc-controls) and its boot service.
 # Needs the permissions from install.sh. No sudo, reboot, stress load or GPU changes.
-# The previous backend and unit are kept in a backup folder under ~/.local/state/dell-g15/backups.
+# The previous backend and unit are kept in a backup folder under ~/.local/state/awcc-controls/backups.
 set -eu
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-source_backend="$here/../backend/dell-g15-mode"
-unit=dell-g15-governor.service
-bin="$HOME/.local/bin/dell-g15-mode"
+source_backend="$here/../backend/awcc-controls"
+unit=awcc-controls.service
+bin="$HOME/.local/bin/awcc-controls"
 units="$HOME/.config/systemd/user"
 
 # Validate before touching the running service.
 python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$source_backend"
 systemd-analyze --user verify "$here/$unit"
-backups="${XDG_STATE_HOME:-$HOME/.local/state}/dell-g15/backups"
+backups="${XDG_STATE_HOME:-$HOME/.local/state}/awcc-controls/backups"
 mkdir -p "$backups" "$HOME/.local/bin" "$units"
 backup=$(mktemp -d "$backups/install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
-if [ -f "$bin" ]; then cp -p "$bin" "$backup/dell-g15-mode"; fi
+if [ -f "$bin" ]; then cp -p "$bin" "$backup/awcc-controls"; fi
 if [ -f "$units/$unit" ]; then cp -p "$units/$unit" "$backup/$unit"; fi
-marker="$HOME/.local/state/dell-g15/boot-policy.json"
+marker="$HOME/.local/state/awcc-controls/boot-policy.json"
 if [ -f "$marker" ]; then cp -p "$marker" "$backup/boot-policy.json"; fi
 systemctl --user is-enabled "$unit" > "$backup/previous-enabled-state" 2>/dev/null || true
 printf 'Rollback backup: %s\n' "$backup"
@@ -26,10 +26,10 @@ printf 'Rollback backup: %s\n' "$backup"
 # service stopped/failed and keep the backup; never restart unsafe old code silently.
 systemctl --user stop "$unit"
 trap 'printf "Installation failed; inspect the CPU policy and journal. Backup: %s\n" "$backup" >&2' 0
-staged=$(mktemp "$HOME/.local/bin/.dell-g15-mode.XXXXXX")
+staged=$(mktemp "$HOME/.local/bin/.awcc-controls.XXXXXX")
 install -m 0755 "$source_backend" "$staged"
 mv -f "$staged" "$bin"
-staged=$(mktemp "$units/.dell-g15-governor.XXXXXX")
+staged=$(mktemp "$units/.awcc-controls.XXXXXX")
 install -m 0644 "$here/$unit" "$staged"
 mv -f "$staged" "$units/$unit"
 systemctl --user daemon-reload

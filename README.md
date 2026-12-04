@@ -1,4 +1,4 @@
-# Dell G15 Controls
+# AWCC Controls
 
 Thermal modes, fan readings and optional CPU tuning for Dell G15 laptops, built as one plugin for [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) (DMS).
 
@@ -27,12 +27,12 @@ You need DMS 2.1 or newer, Python 3, and AWCC for Linux with its daemon running.
 ```sh
 git clone https://github.com/arfaouiahmed1/dux-dell-controls
 cd dux-dell-controls
-sh system/install-backend.sh                 # the dell-g15-mode command, no sudo
-cp -r plugin ~/.config/dms/plugins/dellG15   # the plugin
-dms ipc call plugin-scan rescan dellG15
+sh system/install-backend.sh                 # the awcc-controls command, no sudo
+cp -r plugin ~/.config/dms/plugins/awccControls   # the plugin
+dms ipc call plugin-scan rescan awccControls
 ```
 
-Then turn on **Dell G15 Controls** in Settings → Plugins and add its widgets to the bar. The full guide covers keyboard shortcuts, CPU tuning permissions, upgrading and uninstalling: [docs/INSTALL.md](docs/INSTALL.md).
+Then turn on **AWCC Controls** in Settings → Plugins and add its widgets to the bar. The full guide covers keyboard shortcuts, CPU tuning permissions, upgrading and uninstalling: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Docs
 

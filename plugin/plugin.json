@@ -1,17 +1,17 @@
 {
-  "id": "dellG15",
-  "name": "Dell G15 Controls",
-  "description": "Thermal modes, CPU power and temperature limits, and fan readings for Dell G15 laptops. CPU fan and GPU fan are extra bar widgets.",
+  "id": "awccControls",
+  "name": "AWCC Controls",
+  "description": "Thermal modes, CPU power and temperature limits, and fan readings for Dell G-series and Alienware laptops (tested on the G15 5520). CPU fan and GPU fan are extra bar widgets.",
   "version": "1.0.0",
   "author": "Ahmed Arfaoui",
   "icon": "mode_fan",
   "components": {
-    "widget": "./DellG15.qml",
-    "daemon": "./runtime/DellRuntime.qml",
+    "widget": "./AwccControls.qml",
+    "daemon": "./runtime/AwccRuntime.qml",
     "desktop": "./DesktopFan.qml"
   },
   "requires_dms": ">=2.1.0",
-  "settings": "./DellSettings.qml",
+  "settings": "./AwccSettings.qml",
   "permissions": [
     "settings_read",
     "settings_write"

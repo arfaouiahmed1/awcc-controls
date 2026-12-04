@@ -35,7 +35,7 @@ ShellRoot {
         visible: true; implicitWidth: 980; implicitHeight: 1100; color: Theme.surface
         Rectangle {
             id: canvas; width: 960; height: view.implicitHeight + 40; color: Theme.surface
-            UI.DellSettingsView { id: view; x: 20; y: 20; width: 920; service: fake; settings: ({}) }
+            UI.AwccSettingsView { id: view; x: 20; y: 20; width: 920; service: fake; settings: ({}) }
         }
     }
     Component.onCompleted: { DC.Style.theme = Theme; DC.Style.settings = SettingsData; view.category = pages[0]; shot.start(); }

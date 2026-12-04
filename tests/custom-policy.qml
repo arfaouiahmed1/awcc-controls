@@ -53,7 +53,7 @@ ShellRoot {
         implicitHeight: 710
         color: Theme.surface
         Item { id: host; anchors.fill: parent; anchors.margins:16
-            UI.DellPanel { id: panel; width:parent.width;service:service }
+            UI.AwccPanel { id: panel; width:parent.width;service:service }
         }
     }
     Component.onCompleted: { DC.Style.theme=Theme; }

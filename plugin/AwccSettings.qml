@@ -9,14 +9,14 @@ import "." as Local
 
 PluginSettings {
     id: root
-    pluginId: "dellG15"
+    pluginId: "awccControls"
     property string instanceId: ""
     property var instanceData: null
-    property var controller: pluginService?.pluginDaemonInstances?.dellG15 ?? PluginService.pluginDaemonInstances.dellG15 ?? null
+    property var controller: pluginService?.pluginDaemonInstances?.awccControls ?? PluginService.pluginDaemonInstances.awccControls ?? null
     property var viewSettings: ({})
 
     function reloadSettings() {
-        var data = root.instanceId ? Object.assign({}, SettingsData.pluginSettings.dellG15 ?? {}) : {};
+        var data = root.instanceId ? Object.assign({}, SettingsData.pluginSettings.awccControls ?? {}) : {};
         for (var key of Presentation.keys.concat(["sensor"])) {
             var value = root.loadValue(key,null);
             if (value !== null && value !== undefined) data[key] = value;
@@ -33,9 +33,9 @@ PluginSettings {
     function addFanPair() {
         if (!root.pluginService || !root.hasPermission) return;
         for (var sensor of ["cpu", "gpu"]) {
-            var exists = (SettingsData.desktopWidgetInstances || []).some(item => item.widgetType === "dellG15" && (item.config?.sensor ?? "cpu") === sensor);
+            var exists = (SettingsData.desktopWidgetInstances || []).some(item => item.widgetType === "awccControls" && (item.config?.sensor ?? "cpu") === sensor);
             if (exists) continue;
-            var instance = SettingsData.createDesktopWidgetInstance("dellG15", sensor === "cpu" ? "CPU fan" : "GPU fan", {
+            var instance = SettingsData.createDesktopWidgetInstance("awccControls", sensor === "cpu" ? "CPU fan" : "GPU fan", {
                 sensor: sensor, syncPositionAcrossScreens: true, displayPreferences: ["all"]
             });
             SessionData.updateDesktopWidgetInstancePosition(instance.id, "_synced", {
@@ -46,9 +46,9 @@ PluginSettings {
 
     function addCombinedWidget() {
         if (!root.pluginService || !root.hasPermission) return;
-        var exists = (SettingsData.desktopWidgetInstances || []).some(item => item.widgetType === "dellG15" && (item.config?.sensor ?? "cpu") === "both");
+        var exists = (SettingsData.desktopWidgetInstances || []).some(item => item.widgetType === "awccControls" && (item.config?.sensor ?? "cpu") === "both");
         if (exists) return;
-        var instance = SettingsData.createDesktopWidgetInstance("dellG15", "CPU & GPU fans", {
+        var instance = SettingsData.createDesktopWidgetInstance("awccControls", "CPU & GPU fans", {
             sensor: "both", syncPositionAcrossScreens: true, displayPreferences: ["all"]
         });
         SessionData.updateDesktopWidgetInstancePosition(instance.id, "_synced", {
@@ -62,7 +62,7 @@ PluginSettings {
         height: implicitHeight
         // PluginSettings calls this on service/value refresh. It never writes defaults.
         function loadValue() { root.reloadSettings(); }
-        DellUI.DellSettingsView {
+        DellUI.AwccSettingsView {
             id: view
             objectName: "settingsView"
             width: parent.width

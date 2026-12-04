@@ -1,6 +1,6 @@
 # Settings and commands
 
-All settings live in Settings → Plugins → Dell G15 Controls and take effect immediately. Any value outside its range falls back to the default.
+All settings live in Settings → Plugins → AWCC Controls and take effect immediately. Any value outside its range falls back to the default.
 
 ## Panel
 
@@ -72,10 +72,10 @@ Each change applies on release, and right away if that mode is active. *Reset* p
 ## IPC
 
 ```sh
-dms ipc call dell-g15 set battery|quiet|balanced|performance
-dms ipc call dell-g15 cycle next|previous
-dms ipc call dell-g15 custom <watts> <celsius>     # needs CPU tuning
-dms ipc call dell-g15 status
+dms ipc call awcc-controls set battery|quiet|balanced|performance
+dms ipc call awcc-controls cycle next|previous
+dms ipc call awcc-controls custom <watts> <celsius>     # needs CPU tuning
+dms ipc call awcc-controls status
 ```
 
 Replies are `ACCEPTED: …`, `ERROR: …` for invalid input, or `REJECTED: queue full`. Up to three changes queue and apply in order.
@@ -83,9 +83,9 @@ Replies are `ACCEPTED: …`, `ERROR: …` for invalid input, or `REJECTED: queue
 ## Backend command
 
 ```sh
-dell-g15-mode json                       # everything the plugin reads
-dell-g15-mode set balanced
-dell-g15-mode tuning status|on|off
-dell-g15-mode tuning set balanced 45 65 90 efficient balance_performance
-dell-g15-mode tuning reset balanced
+awcc-controls json                       # everything the plugin reads
+awcc-controls set balanced
+awcc-controls tuning status|on|off
+awcc-controls tuning set balanced 45 65 90 efficient balance_performance
+awcc-controls tuning reset balanced
 ```

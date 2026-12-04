@@ -4,7 +4,7 @@
 
 First public release.
 
-- One plugin. The CPU and GPU bar fans are now widgets of Dell G15 Controls; `system/migrate-from-split-plugins.py` moves existing bar entries over.
+- One plugin. The CPU and GPU bar fans are now widgets of AWCC Controls; `system/migrate-from-split-plugins.py` moves existing bar entries over.
 - Mode pop-up: a strip that slides between modes. While a change applies, the icon fills and a wave in the mode's style runs under it; Custom and G-Mode get their own card.
 - Alt+Q presses queue in order, up to three, and every one is read back from the hardware.
 - A powered-down NVIDIA GPU shows as *Asleep* everywhere instead of 0 %.
@@ -14,4 +14,4 @@ First public release.
 - Panel title from a device-name setting or the laptop's model, with an optional monochrome Alienware logo.
 - `system/setup-shortcuts.sh` adds Alt+Q / Alt+Shift+Q through DMS's keybind manager.
 - Removed: the lava, fire and wind effects, heat-coloured text, and thermal alerts.
-- Hardening: the AWCC socket owner is checked, caches no longer use a shared `/tmp`, permissions use a dedicated `dellg15` group, and personal paths are gone from scripts.
+- Hardening: the AWCC socket owner is checked, caches no longer use a shared `/tmp`, permissions use a dedicated `awcc-controls` group, and personal paths are gone from scripts.

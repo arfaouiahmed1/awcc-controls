@@ -19,21 +19,21 @@ case "$provider" in hyprland|niri|sway|scroll|mangowc|miracle) ;; *) echo "Unkno
 
 existing=$(dms keybinds show "$provider" 2>/dev/null || true)
 for key in "ALT+Q" "ALT+SHIFT+Q"; do
-    if printf '%s' "$existing" | grep -q "\"key\": \"$key\"" && ! printf '%s' "$existing" | grep -A2 "\"key\": \"$key\"" | grep -q "dell-g15"; then
+    if printf '%s' "$existing" | grep -q "\"key\": \"$key\"" && ! printf '%s' "$existing" | grep -A2 "\"key\": \"$key\"" | grep -q "awcc-controls"; then
         echo "Note: $key is already bound to something else in $provider. Continuing replaces it."
     fi
 done
 
 cat <<EOF
 This will run:
-  dms keybinds set $provider ALT+Q "spawn dms ipc call dell-g15 cycle next" --desc "Next Dell thermal mode"
-  dms keybinds set $provider ALT+SHIFT+Q "spawn dms ipc call dell-g15 cycle previous" --desc "Previous Dell thermal mode"
+  dms keybinds set $provider ALT+Q "spawn dms ipc call awcc-controls cycle next" --desc "Next thermal mode"
+  dms keybinds set $provider ALT+SHIFT+Q "spawn dms ipc call awcc-controls cycle previous" --desc "Previous thermal mode"
 You can remove them later with: dms keybinds remove $provider ALT+Q   (and ALT+SHIFT+Q)
 EOF
 printf 'Add these shortcuts? [y/N] '
 read -r answer
 case "$answer" in y|Y|yes|YES) ;; *) echo "Nothing changed."; exit 0 ;; esac
 
-dms keybinds set "$provider" ALT+Q "spawn dms ipc call dell-g15 cycle next" --desc "Next Dell thermal mode"
-dms keybinds set "$provider" ALT+SHIFT+Q "spawn dms ipc call dell-g15 cycle previous" --desc "Previous Dell thermal mode"
+dms keybinds set "$provider" ALT+Q "spawn dms ipc call awcc-controls cycle next" --desc "Next thermal mode"
+dms keybinds set "$provider" ALT+SHIFT+Q "spawn dms ipc call awcc-controls cycle previous" --desc "Previous thermal mode"
 echo "Done. Press Alt+Q to try it."

@@ -37,10 +37,10 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
         if directory.is_dir():
             (root / directory.name).symlink_to(directory, target_is_directory=True)
     (root / "Dell").symlink_to(plugin_source, target_is_directory=True)
-    # The CPU and GPU bar fans are variants of the one Dell G15 widget; fixtures import them by these names.
+    # The CPU and GPU bar fans are variants of the one AWCC Controls widget; fixtures import them by these names.
     for folder, name, variant in (("CpuFan", "DellCpuFan", "cpu"), ("GpuFan", "DellGpuFan", "gpu")):
         (root / folder).mkdir()
-        (root / folder / f"{name}.qml").write_text(f'import QtQuick\nimport "../Dell" as Dell\nDell.DellG15 {{ variantId: "{variant}" }}\n')
+        (root / folder / f"{name}.qml").write_text(f'import QtQuick\nimport "../Dell" as Dell\nDell.AwccControls {{ variantId: "{variant}" }}\n')
     qml = f"tests/{fixture}.qml"
     shutil.copyfile(project / qml, root / "shell.qml")
     backend = root / "fake-backend"

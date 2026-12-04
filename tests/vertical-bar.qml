@@ -10,7 +10,7 @@ ShellRoot {
     property var pill: null
     property int step: 0
 
-    // No DellService import/use: these controllers cannot poll or dispatch commands.
+    // No AwccService import/use: these controllers cannot poll or dispatch commands.
     component FakeController: QtObject {
         property var identity: null
         property var displayIdentity: null
@@ -25,8 +25,8 @@ ShellRoot {
     FakeController { id: second }
     QtObject {
         id: stub
-        property var pluginDaemonInstances: ({dellG15:first})
-        property var availablePlugins: ({dellG15:{componentPaths:{daemon:"inert-fixture"}}})
+        property var pluginDaemonInstances: ({awccControls:first})
+        property var availablePlugins: ({awccControls:{componentPaths:{daemon:"inert-fixture"}}})
         property int writes: 0
         property int rescans: 0
         signal pluginDataChanged(string pluginId)
@@ -46,7 +46,7 @@ ShellRoot {
         implicitHeight: 600
         Item { id: content; anchors.fill: parent }
     }
-    Component { id: widgetComponent; Dell.DellG15 {} }
+    Component { id: widgetComponent; Dell.AwccControls {} }
     function check(ok, reason) { if (!ok) throw new Error(reason); }
     function named(item, name) {
         if (item?.objectName === name) return item;
@@ -70,7 +70,7 @@ ShellRoot {
     }
     Component.onCompleted: {
         DC.Style.theme = Theme;
-        widget = widgetComponent.createObject(content, {pluginId:"dellG15",pluginService:stub,surfaceContext:context,axis:{isVertical:true}});
+        widget = widgetComponent.createObject(content, {pluginId:"awccControls",pluginService:stub,surfaceContext:context,axis:{isVertical:true}});
         pill = widget.verticalBarPill.createObject(content);
     }
     Timer {

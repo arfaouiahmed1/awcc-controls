@@ -8,11 +8,11 @@ import "ui" as UI
 
 PluginComponent {
     id: root
-    layerNamespacePlugin: "dellG15"
+    layerNamespacePlugin: "awccControls"
     popoutWidth: Presentation.options(settingsData,false).panelWidth
     popoutHeight: 690
-    // One plugin, three bar widgets. DMS sets variantId after creation for "dellG15:cpu" / "dellG15:gpu";
-    // a bare "dellG15" entry (no variant) is the thermal-mode chip.
+    // One plugin, three bar widgets. DMS sets variantId after creation for "awccControls:cpu" / "awccControls:gpu";
+    // a bare "awccControls" entry (no variant) is the thermal-mode chip.
     property string variantId: ""
     property var variantData: null
     readonly property string device: variantId === "cpu" || variantId === "gpu" ? variantId : "mode"
@@ -212,7 +212,7 @@ PluginComponent {
             Loader {
                 id: panelLoader
                 anchors.fill: parent
-                Component.onCompleted: setSource("ui/DellPanel.qml", {
+                Component.onCompleted: setSource("ui/AwccPanel.qml", {
                     service: Qt.binding(() => root.controller),
                     panelOpen: Qt.binding(() => root.interactionActive),
                     settings: Qt.binding(() => root.settingsData),
@@ -221,7 +221,7 @@ PluginComponent {
                 })
                 onStatusChanged: {
                     if (status === Loader.Error)
-                        console.error("dellG15 panel load failed: " + source);
+                        console.error("awccControls panel load failed: " + source);
                 }
             }
         }

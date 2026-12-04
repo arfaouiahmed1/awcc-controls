@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-BACKEND = Path(__file__).resolve().parents[1] / "backend" / "dell-g15-mode"
+BACKEND = Path(__file__).resolve().parents[1] / "backend" / "awcc-controls"
 
 
 def load_backend():
@@ -54,7 +54,7 @@ class CpuPolicyTests(unittest.TestCase):
             "BOOT_ID_PATH": "boot_id", "NO_TURBO_PATH": "pstate/no_turbo",
             "MAX_PERF_PATH": "pstate/max_perf_pct", "HWMON_BASE": "hwmon",
             "THERMAL_BASE": "thermal", "CPUFREQ_BASE": "cpu", "RAPL_BASE": "powercap",
-            "DESKTOP_POWER_PROFILES_MARKER": "etc/dell-g15/desktop-power-profiles",
+            "DESKTOP_POWER_PROFILES_MARKER": "etc/awcc-controls/desktop-power-profiles",
             "PLATFORM_PROFILE_BASE": "platform-profile",
             "PCI_DEVICES_BASE": "pci-devices",
         }.items():
@@ -456,12 +456,12 @@ class CpuPolicyTests(unittest.TestCase):
         self.assertEqual(self.m.read_turbo_mode(), "efficient")
 
     def test_governor_service_is_oneshot_and_sleep_hook_exists(self):
-        unit = (BACKEND.parents[1] / "system/dell-g15-governor.service").read_text()
+        unit = (BACKEND.parents[1] / "system/awcc-controls.service").read_text()
         self.assertIn("Type=oneshot", unit)
         self.assertIn("RemainAfterExit=yes", unit)
-        self.assertIn("ExecStart=%h/.local/bin/dell-g15-mode boot-start", unit)
+        self.assertIn("ExecStart=%h/.local/bin/awcc-controls boot-start", unit)
         self.assertIn("TimeoutStartSec=90", unit)
-        sleep_hook = (BACKEND.parents[1] / "system/dell-g15-resume-sleep").read_text()
+        sleep_hook = (BACKEND.parents[1] / "system/awcc-controls-resume-sleep").read_text()
         self.assertIn("resume-reapply", sleep_hook)
 
 

@@ -27,7 +27,7 @@ FocusScope {
     implicitHeight:Math.min(body.implicitHeight,690-PopoutMetrics.contentPadding*2)
     height:implicitHeight
     Accessible.role:Accessible.Pane
-    Accessible.name:"Dell G15 controls"
+    Accessible.name:"AWCC Controls"
 
     function revealFocus(){
         var item=root.Window.window?.activeFocusItem;if(!item)return;
@@ -131,12 +131,12 @@ FocusScope {
             Column {
                 width:parent.width
                 spacing:root.options.compact?Theme.spacingXS:Theme.spacingS
-                Local.DellThermalDeck {id:deck;objectName:"thermalDeck";width:parent.width;service:root.service;settings:root.settings;paused:root.paused}
+                Local.AwccThermalDeck {id:deck;objectName:"thermalDeck";width:parent.width;service:root.service;settings:root.settings;paused:root.paused}
                 Column {
                     width:parent.width
                     spacing:Theme.spacingXS
                     StyledText {id:thermalHeading;objectName:"thermalHeading";width:parent.width;text:"Thermal profile";font.pixelSize:Theme.fontSizeMedium;font.weight:Font.Bold}
-                    Local.DellProfileGroup {
+                    Local.AwccProfileGroup {
                         id:presets
                         objectName:"presetGroup"
                         width:parent.width
@@ -171,7 +171,7 @@ FocusScope {
                     }
                     onLoaded:Qt.callLater(root.revealEditor)
                     sourceComponent:Component {
-                        Local.DellCustomControl {
+                        Local.AwccCustomControl {
                             service:root.service
                             onApplyRequested:policy=>root.service.act("custom",policy)
                         }
@@ -203,7 +203,7 @@ FocusScope {
                             Accessible.name: "CPU turbo: " + text
                         }
                     }
-                    Local.DellTurboControl {
+                    Local.AwccTurboControl {
                         id:turbo
                         objectName:"turboGroup"
                         width:parent.width

@@ -18,9 +18,9 @@ DesktopPluginComponent {
     minHeight: combined ? Math.max(120, combinedBody.implicitHeight) : Math.max(100, instrument.implicitHeight)
     width: widgetWidth
     height: Math.max(widgetHeight, minHeight)
-    property var controller: PluginService.pluginDaemonInstances.dellG15 ?? null
+    property var controller: PluginService.pluginDaemonInstances.awccControls ?? null
     property var leasedController: null
-    readonly property var globalSettings: SettingsData.pluginSettings.dellG15 ?? ({})
+    readonly property var globalSettings: SettingsData.pluginSettings.awccControls ?? ({})
     readonly property var mergedSettings: Object.assign({}, globalSettings, pluginData)
     readonly property var appearance: Presentation.options(mergedSettings, DC.Style.densityLevel < 0)
     readonly property var cpuRpm: controller?.sensorNumber("cpu_rpm") ?? null
@@ -101,7 +101,7 @@ DesktopPluginComponent {
     Component.onDestruction: { if (leasedController) leasedController.telemetrySubscribers--; }
 
     // ---- Single-sensor desktop card (CPU or GPU) ----
-    DellUI.DellInstrument {
+    DellUI.AwccInstrument {
         id: instrument
         objectName: "desktopInstrument"
         anchors.fill: parent
@@ -154,7 +154,7 @@ DesktopPluginComponent {
             border.color: Theme.withAlpha(root.contentColor, 0.14)
             Behavior on border.color { enabled: root.colorAnimOk; DC.DColorAnim {} }
         }
-        DellUI.DellInstrument {
+        DellUI.AwccInstrument {
             id: cpuHalf
             objectName: "cpuDesktopInstrument"
             x: 0
@@ -194,7 +194,7 @@ DesktopPluginComponent {
             color: Theme.withAlpha(root.contentColor, 0.16)
             Behavior on color { enabled: root.colorAnimOk; DC.DColorAnim {} }
         }
-        DellUI.DellInstrument {
+        DellUI.AwccInstrument {
             id: gpuHalf
             objectName: "gpuDesktopInstrument"
             x: combinedBody.vertical ? 0 : cpuHalf.width + 1
@@ -265,7 +265,7 @@ DesktopPluginComponent {
             lines.push(label + ": " + (rpm === null ? "–" : Math.round(rpm) + " RPM") + " · " + Presentation.tempText(temperature, mergedSettings, true) + (usageChipFor(sensor) ? " · " + usageChipFor(sensor) : ""));
         }
         lines.push("Temp wall: " + Presentation.tempText(wallC, mergedSettings, true));
-        if (appearance.desktopClickAction === "panel") lines.push("Click to open Dell controls");
+        if (appearance.desktopClickAction === "panel") lines.push("Click to open AWCC Controls");
         return lines.join("\n");
     }
 
@@ -284,7 +284,7 @@ DesktopPluginComponent {
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: {
             if (typeof BarWidgetService !== "undefined" && BarWidgetService && typeof BarWidgetService.triggerWidgetPopout === "function")
-                BarWidgetService.triggerWidgetPopout("dellG15");
+                BarWidgetService.triggerWidgetPopout("awccControls");
         }
     }
 }

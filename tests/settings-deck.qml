@@ -22,8 +22,8 @@ ShellRoot {
     FloatingWindow {visible:false;implicitWidth:1000;implicitHeight:800;Item{id:content;anchors.fill:parent}}
     QtObject {
         id: stub
-        property var pluginDaemonInstances: ({dellG15:Dell.DellService})
-        property var availablePlugins: ({dellG15:{permissions:["settings_read","settings_write"],componentPaths:{widget:"./DellG15.qml",daemon:"./runtime/DellRuntime.qml"}}})
+        property var pluginDaemonInstances: ({awccControls:Dell.AwccService})
+        property var availablePlugins: ({awccControls:{permissions:["settings_read","settings_write"],componentPaths:{widget:"./AwccControls.qml",daemon:"./runtime/AwccRuntime.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id){return [];}
         function loadPluginData(id,key,fallback){return SettingsData.getPluginSetting(id,key,fallback);}
@@ -37,16 +37,16 @@ ShellRoot {
         function loadPluginData(id,key,fallback){var cfg=SettingsData.getDesktopWidgetInstance(root.fanId)?.config??{};return key in cfg?cfg[key]:SettingsData.getPluginSetting(id,key,fallback);}
         function savePluginData(id,key,value){root.saves++;var cfg={};cfg[key]=value;SettingsData.updateDesktopWidgetInstanceConfig(root.fanId,cfg);pluginDataChanged(id);return true;}
     }
-    Component{id:settingsComponent;Dell.DellSettings{}}
-    Component{id:widgetComponent;Dell.DellG15{}}
+    Component{id:settingsComponent;Dell.AwccSettings{}}
+    Component{id:widgetComponent;Dell.AwccControls{}}
     Component.onCompleted:{
-        DC.Style.theme=Theme;DC.Style.settings=SettingsData;Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");
-        Dell.DellService.active=false;
-        var stamp=Date.now();Dell.DellService.snapshot={sampled_at_ms:stamp,mode_sampled_at_ms:stamp,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,gpu_utilization_pct:37,cpu_power_w:0,gpu_power_w:18,gpu_vram_used_mb:512,
+        DC.Style.theme=Theme;DC.Style.settings=SettingsData;Dell.AwccService.executable=Quickshell.env("DELL_TEST_BACKEND");
+        Dell.AwccService.active=false;
+        var stamp=Date.now();Dell.AwccService.snapshot={sampled_at_ms:stamp,mode_sampled_at_ms:stamp,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,gpu_utilization_pct:37,cpu_power_w:0,gpu_power_w:18,gpu_vram_used_mb:512,
             sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:52,cpu_rpm:0,gpu_rpm:2400}};
-        Dell.DellService.now=stamp;Dell.DellService.healthy=true;
+        Dell.AwccService.now=stamp;Dell.AwccService.healthy=true;
         page=settingsComponent.createObject(content,{width:720,pluginService:stub});
-        widget=widgetComponent.createObject(content,{pluginId:"dellG15",pluginService:stub});
+        widget=widgetComponent.createObject(content,{pluginId:"awccControls",pluginService:stub});
         host=widget.popoutContent.createObject(content,{width:728,height:640});
     }
     Timer{interval:160;repeat:true;running:true
@@ -81,7 +81,7 @@ ShellRoot {
             }else if(step===4){
                 check(named(host,"thermalInstrument").typeEmphasis==="restrained","type emphasis reaches real panel");
                 view.category="desktop";named(view,"addFanPair").click();named(view,"addFanPair").click();
-                var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="dellG15");check(fans.length===2,"settings add-pair remains explicit and idempotent");
+                var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="awccControls");check(fans.length===2,"settings add-pair remains explicit and idempotent");
                 var opacity=setting(page,"desktopBackgroundOpacity").control;opacity.commit(0);
             }else if(step===5){
                 check(setting(page,"desktopBackgroundOpacity").value===0,"zero background opacity is preserved");
@@ -89,17 +89,17 @@ ShellRoot {
                 var bar=setting(page,"barDisplay").control;bar.selectedIndex=1;bar.selectCurrent();
             }else if(step===6){
                 check(!named(view,"previewBarText").visible,"icon-only bar preview hides text");
-                var before=saves;stub.pluginDataChanged("dellG15");check(saves===before,"external value refresh does not persist defaults");
+                var before=saves;stub.pluginDataChanged("awccControls");check(saves===before,"external value refresh does not persist defaults");
                 view.category="panel";view.width=320;Theme.fontScale=2;
             }else if(step===7){
                 check(setting(page,"mainReading").width<=view.width,"large-text settings rows remain bounded");
                 categoryLabels(view);
                 view.width=720;Theme.fontScale=1;
-                var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="dellG15");fanId=fans[1].id;
+                var fans=SettingsData.desktopWidgetInstances.filter(item=>item.widgetType==="awccControls");fanId=fans[1].id;
                 instancePage=settingsComponent.createObject(content,{width:500,instanceId:fanId,instanceData:fans[1],pluginService:instanceStub});
                 instancePage.instanceData=Qt.binding(()=>SettingsData.getDesktopWidgetInstance(root.fanId));
                 fan=Qt.createComponent("./Dell/DesktopFan.qml").createObject(content,{width:300,height:140,controller:null,instanceId:fanId,lockScreen:true});
-                fan.controller=Dell.DellService;
+                fan.controller=Dell.AwccService;
                 fan.instanceData=Qt.binding(()=>SettingsData.getDesktopWidgetInstance(root.fanId));
             }else if(step===8){
                 check(named(instancePage,"settingsView").settings.sensor==="gpu","instance settings keep the real scoped sensor");
@@ -109,11 +109,11 @@ ShellRoot {
             }else if(step===9){
                 check(!named(fan,"instrumentSecondary").visible,"instance edit changes only the selected desktop fan");
                 check(named(instancePage,"settingsView").settings.sensor==="cpu","externally supplied instance data refreshes its preview");
-                stub.savePluginData("dellG15","desktopFanAccent","secondary");
+                stub.savePluginData("awccControls","desktopFanAccent","secondary");
             }else if(step===10){
                 check(named(fan,"desktopInstrument").containerColor===Theme.secondaryContainer,"global defaults reach existing instance fans");
                 check(named(instancePage,"settingsView").options.desktopFanAccent==="secondary","global defaults reach already-open instance settings");
-                view.category="desktop";stub.savePluginData("dellG15","motionMode","normal");stub.savePluginData("dellG15","desktopMotionMode","normal");
+                view.category="desktop";stub.savePluginData("awccControls","motionMode","normal");stub.savePluginData("awccControls","desktopMotionMode","normal");
             }else if(step===11){
                 view.category="fan";
                 check(visibleText(view,"Layout")&&visibleText(view,"What to show")&&visibleText(view,"Visibility"),"the fan page is grouped into three sections");
@@ -129,7 +129,7 @@ ShellRoot {
                 viewNow.edited("fanPillShowIcon",true,"");viewNow.edited("fanPillShowRpm",true,"");viewNow.edited("fanPillAutoHide","off","");viewNow.category="desktop";
             }else if(step===13){
                 var miniature=named(view,"instrumentDial");check(!miniature.motionEnabled,"the desktop preview never spins, whatever older motion keys say");
-                var before=saves;stub.availablePlugins={dellG15:{permissions:["settings_read"],componentPaths:{widget:"./DellG15.qml",daemon:"./runtime/DellRuntime.qml"}}};
+                var before=saves;stub.availablePlugins={awccControls:{permissions:["settings_read"],componentPaths:{widget:"./AwccControls.qml",daemon:"./runtime/AwccRuntime.qml"}}};
                 page.saveValue("mainReading","temperature");check(saves===before,"read-only settings service refuses edits");
                 SettingsData.desktopWidgetInstances=[];page.addFanPair();check(SettingsData.desktopWidgetInstances.length===0,"read-only settings cannot add desktop instances");
             }else{

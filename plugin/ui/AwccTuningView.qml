@@ -141,35 +141,35 @@ Column {
                 }
             }
         }
-        Local.DellSettingRow {
+        Local.AwccSettingRow {
             width: parent.width
             settingKey: "pl1"; label: "Sustained power"; kind: "slider"; unit: " W"; first: true
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl1 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl1", v)
         }
-        Local.DellSettingRow {
+        Local.AwccSettingRow {
             width: parent.width
             settingKey: "pl2"; label: "Boost power"; kind: "slider"; unit: " W"
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl2 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl2", v)
         }
-        Local.DellSettingRow {
+        Local.AwccSettingRow {
             width: parent.width
             settingKey: "tcc"; label: "Temperature ceiling"; kind: "slider"; unit: " °C"
             minimum: root.limits.tcc_min_c ?? 65; maximum: root.limits.tcc_max_c ?? 95
             value: root.values?.tcc ?? 0; enabled: root.canAct && root.limits.tcc_min_c !== null
             onUserEdited: v => root.apply("tcc", v)
         }
-        Local.DellSettingRow {
+        Local.AwccSettingRow {
             width: parent.width
             settingKey: "turbo"; label: "Turbo"; kind: "select"
             choices: [{label: "Off", value: "off"}, {label: "Efficient", value: "efficient"}, {label: "Full", value: "full"}]
             value: root.values?.turbo ?? "efficient"; enabled: root.canAct
             onUserEdited: v => root.apply("turbo", v)
         }
-        Local.DellSettingRow {
+        Local.AwccSettingRow {
             width: parent.width
             settingKey: "epp"; label: "Energy preference"; kind: "select"; last: true
             choices: [{label: "Power saving", value: "power"}, {label: "Balanced power", value: "balance_power"},
