@@ -17,7 +17,8 @@ Item {
     property bool active: false
     property var controller: host?.controller ?? null
     property var settingsOverride: null
-    readonly property var shared: settingsOverride ?? host?.pluginData ?? SettingsData.pluginSettings.dellG15 ?? ({})
+    // Live settings store, so edits reach the pill immediately (as they did when it was its own plugin).
+    readonly property var shared: settingsOverride ?? SettingsData.pluginSettings.dellG15 ?? host?.pluginData ?? ({})
     property var leasedController: null
     readonly property bool cpu: device === "cpu"
     readonly property string deviceLabel: cpu ? "CPU" : "GPU"
@@ -30,6 +31,8 @@ Item {
     readonly property int rpm: rawRpm === null ? -1 : Math.round(rawRpm)
     readonly property int temperature: rawTemperature === null ? -1 : Math.round(rawTemperature)
     readonly property bool rpmOk: rpm >= 0
+    // A sleeping dGPU has no load or GPU temperature to show; the pill says so instead of printing 0%.
+    readonly property bool asleep: !cpu && (controller?.gpuAsleep ?? false)
     readonly property var opts: Presentation.options(shared, false)
     // Both fans follow one shared accent role, so the CPU and GPU chips always match.
     readonly property color accent: opts.fanPillAccent === "secondary" ? Theme.secondary
@@ -50,19 +53,6 @@ Item {
     StyledText { id: rpmReserveRef; visible: false; text: "8888"; font.pixelSize: root.textSize; font.features: ({tnum:1}) }
     StyledText { id: unitReserveRef; visible: false; text: "RPM"; font.pixelSize: root.textSize }
 
-    // Thermal alert for this fan (hot, at the limit, cooled, fan maxed), shown in place of the readings.
-    property var alertInfo: null
-    Timer { id: alertTimer; interval: 5200; onTriggered: root.alertInfo = null }
-    Connections {
-        target: root.active ? root.controller : null
-        ignoreUnknownSignals: true
-        function onThermalAlert(info) {
-            if (info.device !== root.device || root.opts.alerts === "off") return;
-            root.alertInfo = info;
-            alertTimer.restart();
-        }
-    }
-    function alertTone(kind) { return kind === "limit" ? Theme.error : kind === "cooled" ? Theme.tertiary : Theme.warning; }
 
     property bool hiddenByRule: false
     // A pill hidden by the auto-hide rule must keep reading, or it could never come back.
@@ -296,13 +286,16 @@ Item {
         default: return tempToken;
         }
     }
-    readonly property string tooltip: "Dell G15 " + deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
+    readonly property string tooltip: asleep
+        ? "Dell G15 GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\nBoard sensor near the GPU: "
+            + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "unavailable") + " · fan " + (rpm === 0 ? "stopped" : rpmOk ? rpm + " RPM" : "unavailable")
+        : "Dell G15 " + deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
         + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the Dell panel"
 
     property Component horizontalPill: Component {
       Item {
         id: pillHost
-        implicitWidth: alertRow.visible ? Math.max(tokens.implicitWidth, alertRow.implicitWidth) : tokens.implicitWidth
+        implicitWidth: asleepRow.visible ? asleepRow.implicitWidth : tokens.implicitWidth
         implicitHeight: tokens.implicitHeight
         property var hostPill: null
         // In "separate boxes" mode the host's single capsule is switched off; each group draws its own.
@@ -321,7 +314,7 @@ Item {
         Row {
             id: tokens
             objectName: "chipTokens"
-            visible: !alertRow.visible
+            visible: !asleepRow.visible
             spacing: root.boxes ? root.barSpacing : 6
             readonly property var layout: Presentation.fanLayout(root.shared, root.device)
             readonly property var order: Presentation.fanTokens(root.shared, root.device)
@@ -388,27 +381,35 @@ Item {
                 }
             }
         }
-        // Alert: replaces the readings for a few seconds, no motion.
+        // Asleep: a moon and one word replace the readings. Mirrored pills keep the moon on the outer edge.
         Row {
-            id: alertRow
-            objectName: "alertBanner"
+            id: asleepRow
+            objectName: "asleepLabel"
             anchors.centerIn: parent
-            spacing: 6
-            visible: root.alertInfo !== null
-            readonly property color tone: root.alertInfo ? root.alertTone(root.alertInfo.kind) : Theme.warning
-            UI.BarGlyph {
+            spacing: 5
+            visible: root.asleep
+            layoutDirection: root.mirrored ? Qt.RightToLeft : Qt.LeftToRight
+            DIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                name: root.alertInfo ? Presentation.eventGlyph(root.alertInfo.kind) : "flame"
+                name: "bedtime"
                 size: root.textSize + Theme.spacingXS
-                color: alertRow.tone
+                color: root.accent
+                Accessible.ignored: true
+            }
+            StyledText {
+                visible: root.opts.fanPillShowLabel
+                anchors.verticalCenter: parent.verticalCenter
+                text: "GPU"
+                font.pixelSize: root.textSize
+                font.weight: Font.DemiBold
+                color: root.textColor
+                LayoutMirroring.enabled: false
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.alertInfo ? root.alertInfo.text : ""
+                text: "Asleep"
                 font.pixelSize: root.textSize
-                font.weight: Font.Bold
-                font.features: ({tnum: 1})
-                color: alertRow.tone
+                color: Theme.surfaceVariantText
                 LayoutMirroring.enabled: false
             }
         }
@@ -425,16 +426,25 @@ Item {
         Column {
             spacing: Theme.spacingXXS
             UI.BarGlyph {
+                visible: !root.asleep
                 name: "fan"
                 size: root.textSize + Theme.spacingXS
                 color: root.rpm <= 0 ? Theme.surfaceVariantText : root.accent
                 anchors.horizontalCenter: parent.horizontalCenter
                 Accessible.ignored: true
             }
+            DIcon {
+                visible: root.asleep
+                name: "bedtime"
+                size: root.textSize + Theme.spacingXS
+                color: root.accent
+                anchors.horizontalCenter: parent.horizontalCenter
+                Accessible.ignored: true
+            }
             StyledText {
                 id: verticalNumber
                 objectName: "rpmValue"
-                text: root.rpmOk ? String(root.rpm) : "–"
+                text: root.asleep ? "zz" : root.rpmOk ? String(root.rpm) : "–"
                 font.pixelSize: root.textSize
                 width: verticalReserve.implicitWidth
                 horizontalAlignment: Text.AlignHCenter
@@ -443,7 +453,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
             }
             StyledText {
-                visible: root.opts.fanPillTemperature
+                visible: root.opts.fanPillTemperature && !root.asleep
                 text: Presentation.tempText(root.rawTemperature, root.shared, false)
                 font.pixelSize: Math.max(9, root.textSize - 1)
                 font.features: ({tnum:1})

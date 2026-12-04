@@ -145,23 +145,14 @@ ShellRoot {
                 } else if (step === 71) {
                     if (cpu.fan.rpm !== 900) return;
                     console.info("DELL_FANOPT_PASS: usage");
-                    sensors('{"cpu_temp":84,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
+                    sensors('{"cpu_temp":84,"gpu_temp":50,"cpu_rpm":5300,"gpu_rpm":1200,"tcc_target_c":85}');
                     since = Date.now();
                     step = 80;
                 } else if (step === 80) {
-                    if (!cpu.fan.alertInfo) { if (Date.now() - since > 14000) check(false, "no alert after two hot samples"); return; }
-                    check(cpu.fan.alertInfo.kind === "limit" || cpu.fan.alertInfo.kind === "hot", "hot CPU raises an alert: " + cpu.fan.alertInfo.kind);
-                    check(gpu.fan.alertInfo === null, "the calm GPU raises none");
-                    check(named(cpuPill, "alertBanner").visible && cpu.fan.alertInfo.text.indexOf("CPU") === 0, "the alert replaces the readings on the hot pill: " + cpu.fan.alertInfo.text);
-                    check(!named(cpuPill, "chipTokens").visible, "readings step aside while the alert shows");
-                    check(!named(gpuPill, "alertBanner").visible, "the calm pill shows no alert");
-                    sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
-                    since = Date.now();
-                    step = 81;
-                } else if (step === 81) {
-                    if (!cpu.fan.alertInfo || cpu.fan.alertInfo.kind !== "cooled") { if (Date.now() - since > 14000) check(false, "no cooled alert"); return; }
-                    check(cpu.fan.alertInfo.text === "CPU cooled down", "cooling is announced once: " + cpu.fan.alertInfo.text);
-                    console.info("DELL_FANOPT_PASS: alerts");
+                    if (cpu.fan.temperature !== 84 || !waited(1500)) return;
+                    check(named(cpuPill, "chipTokens").visible && named(cpuPill, "alertBanner") === null, "a hot chip shows its readings, no alert banner");
+                    check(typeof cpu.fan.alertInfo === "undefined" && typeof runtime.thermalAlert === "undefined", "thermal alerts are gone");
+                    console.info("DELL_FANOPT_PASS: no thermal alerts");
                     setOpt("fanPillAutoHide", "idle");
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":0,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 8;

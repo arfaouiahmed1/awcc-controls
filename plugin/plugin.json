@@ -1,8 +1,8 @@
 {
   "id": "dellG15",
   "name": "Dell G15 Controls",
-  "description": "Verified Dell thermal profiles, Custom CPU power and temperature targets, and shared CPU/GPU telemetry.",
-  "version": "0.8.5",
+  "description": "Thermal modes, CPU power and temperature limits, and fan readings for Dell G15 laptops. CPU fan and GPU fan are extra bar widgets.",
+  "version": "0.9.0-preview.1",
   "author": "Ahmed Arfaoui",
   "icon": "mode_fan",
   "components": {

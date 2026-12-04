@@ -14,6 +14,8 @@ Rectangle {
     property int minimum: 0
     property int maximum: 100
     property string unit: ""
+    property string placeholder: ""
+    property int maximumLength: 32
     property bool first: false
     property bool last: false
     readonly property var control: field.item?.control ?? field.item
@@ -32,7 +34,7 @@ Rectangle {
         x: root.pad; y: root.pad
         width: parent.width - root.pad * 2
         height: item?.implicitHeight ?? 0
-        sourceComponent: root.kind === "select" ? selectField : root.kind === "slider" ? sliderField : toggleField
+        sourceComponent: root.kind === "select" ? selectField : root.kind === "slider" ? sliderField : root.kind === "text" ? textField : toggleField
     }
     Component {
         id: toggleField
@@ -77,6 +79,30 @@ Rectangle {
                 menuBlurEnabled: false
                 Binding on currentValue { value: String(root.value) }
                 onValueChanged: value => { if (optionValues.indexOf(value) >= 0) root.userEdited(value); }
+            }
+        }
+    }
+    Component {
+        id: textField
+        Column {
+            width: field.width
+            spacing: Theme.spacingXS
+            property alias control: input
+            StyledText { width: parent.width; text: root.label; font.weight: Font.DemiBold; font.pixelSize: Theme.fontSizeMedium; wrapMode: Text.WordWrap }
+            StyledText { width: parent.width; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+            DTextField {
+                id: input
+                width: parent.width
+                placeholderText: root.placeholder
+                maximumLength: root.maximumLength
+                showClearButton: true
+                Accessible.name: root.label
+                Accessible.description: root.description
+                // Typing stays local; the value is saved once, when editing ends.
+                Binding on text { value: String(root.value ?? ""); when: !input.inputFocused }
+                function commit() { var next = input.text.trim(); if (next !== String(root.value ?? "")) root.userEdited(next); }
+                onEditingFinished: commit()
+                onCleared: commit()
             }
         }
     }

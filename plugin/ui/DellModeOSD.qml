@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Widgets
 import qs.DCommon.Common as DC
-import "../Presentation.js" as Presentation
 import "." as Local
 
 // Dux on-screen display for thermal-mode changes: the queued preset being applied, then the confirmed one.
@@ -12,17 +11,13 @@ DOSD {
     property var controller: null
     property string mode: ""
     property bool primed: false
-    // A thermal alert (CPU hot, at its limit, cooled, fan maxed) borrows the same pop-up for a few seconds.
-    property var alertInfo: null
-    readonly property bool alertActive: alertInfo !== null
-    Timer { id: alertTimer; interval: 3800; onTriggered: root.alertInfo = null }
     // Alt+Q presses queue in order; the head is the preset being applied now.
     readonly property var queue: controller?.queueTargets ?? []
-    readonly property bool queueActive: !alertActive && queue.length > 0
+    readonly property bool queueActive: queue.length > 0
     property bool queueFull: false
     Timer { id: fullTimer; interval: 1500; onTriggered: root.queueFull = false }
     readonly property string shownMode: queueActive ? queue[0] : mode
-    readonly property string shownText: alertActive ? alertInfo.text : shownMode
+    readonly property string shownText: shownMode
     readonly property var modeSubtitles: ({
         "Battery Saver": "Extended runtime",
         "Quiet": "Low-noise acoustics",
@@ -31,14 +26,7 @@ DOSD {
         "Custom": "Custom CPU policy",
         "G-Mode": "Maximum cooling"
     })
-    readonly property var alertSubtitles: ({
-        "hot": "Approaching thermal limit",
-        "limit": "Thermal limit active",
-        "cooled": "Back in normal range",
-        "fan": "Peak airflow active"
-    })
-    readonly property string shownSubtitle: alertActive ? (alertSubtitles[alertInfo.kind] ?? "")
-        : queueFull ? "Queue full, wait for the current change"
+    readonly property string shownSubtitle: queueFull ? "Queue full, wait for the current change"
         : queueActive ? "Applying" + (queue.length > 1 ? " · then " + queue.slice(1).join(", ") : "")
         : (modeSubtitles[mode] ?? "")
     readonly property var tones: ({"Battery Saver": Theme.tertiary, "Quiet": Theme.primary, "Balanced": Theme.primary,
@@ -65,7 +53,7 @@ DOSD {
     readonly property real textColumnWidth: Math.ceil(Math.max(labelMeasure.implicitWidth, subtitleMeasure.implicitWidth)) + 10
     osdWidth: Math.ceil((46 + Theme.spacingM + textColumnWidth + Theme.spacingXL * 2) / 2) * 2
     osdHeight: Math.max(Theme.osdHeight, 64)
-    autoHideInterval: alertActive ? 3800 : 2200
+    autoHideInterval: 2200
     enableMouseInteraction: false
 
     function observe() {
@@ -84,24 +72,11 @@ DOSD {
         function onQueueTargetsChanged() { if (root.primed && root.queue.length > 0 && root.osdOn()) root.show(); }
         function onRejectedAtChanged() { root.queueFull = true; fullTimer.restart(); if (root.osdOn()) root.show(); }
     }
-    Connections {
-        target: root.controller
-        ignoreUnknownSignals: true
-        function onThermalAlert(info) {
-            var s = SettingsData.pluginSettings.dellG15 ?? {};
-            if (Presentation.options(s, false).alerts !== "both") return;
-            root.alertInfo = info;
-            alertTimer.restart();
-            root.show();
-            contentLoader.item?.replay();
-        }
-    }
     Component.onCompleted: observe()
 
     onOsdShown: contentLoader.item?.replay()
     onShownModeChanged: if (shouldBeVisible) contentLoader.item?.replay()
-    readonly property color tone: alertActive ? (alertInfo.kind === "limit" ? Theme.error : alertInfo.kind === "cooled" ? Theme.tertiary : Theme.warning)
-        : (tones[shownMode] ?? Theme.primary)
+    readonly property color tone: tones[shownMode] ?? Theme.primary
 
     content: Item {
         id: stage
@@ -180,24 +155,12 @@ DOSD {
                 }
                 Local.ModeGlyph {
                     id: glyph
-                    visible: !root.alertActive
                     anchors.centerIn: parent
                     mode: root.shownMode
                     filled: true
                     size: 26
                     color: root.tone
                     Behavior on color { enabled: stage.animated; DC.DColorAnim {} }
-                }
-                Local.BarGlyph {
-                    id: alertGlyph
-                    visible: root.alertActive
-                    anchors.centerIn: parent
-                    name: root.alertActive ? Presentation.eventGlyph(root.alertInfo.kind) : "flame"
-                    size: 26
-                    color: root.tone
-                    Behavior on color { enabled: stage.animated; DC.DColorAnim {} }
-                    rotation: glyph.rotation
-                    scale: glyph.scale
                 }
             }
             Column {

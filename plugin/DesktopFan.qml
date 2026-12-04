@@ -29,8 +29,7 @@ DesktopPluginComponent {
     readonly property var rpm: sensor === "gpu" ? gpuRpm : cpuRpm
     readonly property var temperature: sensor === "gpu" ? gpuTemp : cpuTemp
     readonly property real wallC: (typeof controller?.metricNumber === "function" ? controller.metricNumber("tcc_target_c") : null) ?? 85
-    readonly property bool telemetryFresh: !!(controller?.healthy && !(controller?.telemetryStale ?? true))
-    readonly property bool gpuSleeping: telemetryFresh && controller?.snapshot?.gpu_suspended === true
+    readonly property bool gpuSleeping: controller?.gpuAsleep ?? false
     readonly property string accentRole: appearance.desktopFanAccent
     readonly property color rawPrimaryBox: Theme.currentThemeData?.primaryContainer ?? Theme.primaryContainer
     readonly property color containerColor: accentRole === "secondary" ? Theme.secondaryContainer
@@ -70,7 +69,7 @@ DesktopPluginComponent {
 
     function usageChipFor(dev) {
         if (!controller || typeof controller.metricNumber !== "function") return "";
-        if (dev === "gpu" && gpuSleeping) return "Sleep";
+        if (dev === "gpu" && gpuSleeping) return "Asleep";
         var parts = [];
         var pct = controller.metricNumber(dev === "gpu" ? "gpu_utilization_pct" : "cpu_utilization_pct");
         if (typeof pct === "number" && isFinite(pct) && pct >= 0) parts.push(Math.round(Math.min(100, pct)) + "%");
@@ -118,6 +117,7 @@ DesktopPluginComponent {
         usageLabel: root.usageChipFor(sensor)
         showTrend: root.appearance.desktopShowTrend
         trend: root.histories[sensor] ?? []
+        asleep: sensor === "gpu" && root.gpuSleeping
     }
 
     // ---- Combined CPU + GPU dual desktop card ----
@@ -217,6 +217,7 @@ DesktopPluginComponent {
             flatTopEdge: combinedBody.vertical
             showTrend: root.appearance.desktopShowTrend
             trend: root.histories.gpu ?? []
+            asleep: root.gpuSleeping
         }
         // Subtle confirmed thermal mode badge centered above the two halves with full clearance.
         Rectangle {

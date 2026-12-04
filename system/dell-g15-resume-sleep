@@ -1,6 +1,8 @@
 #!/bin/sh
-# Re-apply verified Dell G15 hardware TCC Offset and static RAPL limits after suspend/hibernate.
+# Re-apply the CPU temperature target and power limits after suspend or hibernate.
+# install.sh fills in the user and path; the command runs as that user, never as root.
 [ "$1" = "post" ] || exit 0
-bin="/home/ahmedarfaoui/.local/bin/dell-g15-mode"
+user="@USER@"
+bin="@BIN@"
 [ -x "$bin" ] || exit 0
-timeout 15s runuser -u ahmedarfaoui -- "$bin" resume-reapply >/dev/null 2>&1 || true
+timeout 15s runuser -u "$user" -- "$bin" resume-reapply >/dev/null 2>&1 || true

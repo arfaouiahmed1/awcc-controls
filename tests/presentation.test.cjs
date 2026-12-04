@@ -13,7 +13,7 @@ function presentation() {
 }
 
 // Every stored setting: its default, values it accepts, and junk that must fall back to the default.
-const BOOL_ON = ['fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showTurboControls','showTurboChip','showEyebrow',
+const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showTurboControls','showTurboChip','showEyebrow',
   'showStatusBadge','osdEnabled','fanPillShowIcon','fanPillShowLabel','fanPillShowRpm','fanPillShowUnit','fanPillTemperature',
   'desktopShowTemperature','desktopShowTrend','fanPillMirrorGpu'];
 const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowChip','fanPillMirrorCpu'];
@@ -22,7 +22,7 @@ const CHOICES = {
   densityMode: ['host','comfortable','compact'], typeEmphasis: ['expressive','restrained'],
   barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'],
   fanPillTrendMetric: ['temperature','rpm'], fanPillMirrorStyle: ['full','icons','order'], fanPillSeparator: ['dot','boxes','none'],
-  fanPillAccent: ['primary','secondary','tertiary'], alerts: ['both','off','pill'], fanPillAutoHide: ['off','idle','cool'],
+  fanPillAccent: ['primary','secondary','tertiary'], fanPillAutoHide: ['off','idle','cool'],
   desktopMainReading: ['rpm','temperature'], desktopFanAccent: ['primary','secondary','tertiary'], desktopClickAction: ['panel','none']
 };
 const RANGES = {panelWidth: [740,960,900], barPillTextSize: [75,150,100], fanPillHideBelow: [30,80,55], desktopBackgroundOpacity: [0,100,80]};
@@ -30,7 +30,7 @@ const JUNK = [null, undefined, '', 'bogus', 1, -1, NaN, Infinity, {}, [], 'true'
 
 test('the key list matches exactly the settings the options read', () => {
   const p = presentation();
-  const covered = [...BOOL_ON, ...BOOL_OFF, ...Object.keys(CHOICES), ...Object.keys(RANGES)].sort();
+  const covered = ['deviceName', ...BOOL_ON, ...BOOL_OFF, ...Object.keys(CHOICES), ...Object.keys(RANGES)].sort();
   assert.deepEqual(Array.from(p.keys).sort(), covered);
   assert.equal(new Set(p.keys).size, p.keys.length, 'no duplicate keys');
 });
@@ -60,6 +60,19 @@ test('every slider is bounded and never coerces strings or null', () => {
     for (const junk of [null, undefined, '120', NaN, Infinity, -Infinity, {}, true]) assert.equal(p.options({[key]: junk}, false)[key], def, key + ' ignores ' + String(junk));
   }
 });
+test('the device name is cleaned, bounded and falls back to the detected model', () => {
+  const p = presentation();
+  assert.equal(p.options({}, false).deviceName, '');
+  assert.equal(p.options({deviceName: '  My G15  '}, false).deviceName, 'My G15');
+  assert.equal(p.options({deviceName: 'x'.repeat(80)}, false).deviceName.length, 32);
+  assert.equal(p.options({deviceName: 'Bad\u0000\u001b[31mName\u202e'}, false).deviceName, 'Bad[31mName');
+  for (const junk of [null, 42, {}, [], true]) assert.equal(p.options({deviceName: junk}, false).deviceName, '', String(junk));
+  assert.equal(p.panelTitle({deviceName: 'Study laptop'}, 'Dell G15 5520'), 'Study laptop');
+  assert.equal(p.panelTitle({deviceName: '   '}, 'Dell G15 5520'), 'Dell G15 5520');
+  assert.equal(p.panelTitle({}, 'G15\u0007 5530'), 'G15 5530');
+  assert.equal(p.panelTitle({}, 'y'.repeat(100)).length, 48);
+  for (const missing of [null, undefined, '', '   ', 7]) assert.equal(p.panelTitle(null, missing), 'Dell laptop', String(missing));
+});
 test('density follows the host only when set to host', () => {
   const p = presentation();
   assert.equal(p.options({}, true).compact, true);
@@ -73,11 +86,11 @@ test('settings from older versions are ignored and never change the result', () 
   const legacy = {compactDensity: 'compact', motionMode: 'reduced', desktopMotionMode: 'reduced', fanPillShowSeparator: false,
     fanPillEffect: 'fire_wind', ambientMode: 'subtle', desktopAmbient: 'both', panelAmbient: false, fanPillSpin: false,
     fanPillSpinDirection: 'clockwise', fanPillRotation: 'cw', fanPillHeat: true, fanPillHeatTarget: 'icon', fanPillSpeedColor: true,
-    desktopThermalTint: true, turbo: 'full'};
+    desktopThermalTint: true, alerts: 'both', turbo: 'full'};
   const source = Object.freeze(Object.assign({}, legacy));
   assert.deepEqual(JSON.parse(JSON.stringify(p.options(source, false))), JSON.parse(JSON.stringify(p.options({}, false))));
   assert.deepEqual(source, legacy, 'the stored object is not mutated');
-  for (const name of ['heatFactor','speedFactor','colorFactor','signalFactor','windLevel','lavaLevel','fanSpinSign','desktopMotion','resolvedDesktopEffect','heatLevel'])
+  for (const name of ['heatFactor','speedFactor','colorFactor','signalFactor','windLevel','lavaLevel','fanSpinSign','desktopMotion','resolvedDesktopEffect','heatLevel','thermalEvents','eventText','eventGlyph'])
     assert.equal(typeof p[name], 'undefined', name + ' is gone');
 });
 test('finite labels preserve true zero and never turn unknown values into zero', () => {
@@ -182,41 +195,6 @@ test('usage text and the dial progress never invent a reading', () => {
   assert.equal(P.rpmProgress(-10), 0);
   assert.equal(P.rpmProgress(3000), 0.5);
   assert.equal(P.rpmProgress(9000), 1);
-});
-
-test('thermal events are debounced, edge-triggered and ignore unknown readings', () => {
-  const P = presentation();
-  const run = (series, wall) => {
-    let state = null, out = [];
-    for (const r of series) { const res = P.thermalEvents(state, r, wall); state = res.state; out.push(...JSON.parse(JSON.stringify(res.events))); }
-    return out;
-  };
-  const cpu = (temp, rpm) => ({ cpu: { temp, rpm }, gpu: { temp: 50, rpm: 1000 } });
-  // One hot sample is noise; two in a row is real; it fires once, not every sample.
-  assert.deepEqual(run([cpu(83, 1000)], 85), []);
-  assert.deepEqual(run([cpu(83, 1000), cpu(83, 1000), cpu(83, 1000), cpu(82, 1000)], 85).map(e => e.kind), ['hot']);
-  // Reaching the limit adds a limit event; cooling far enough emits cooled exactly once.
-  const kinds = run([cpu(84, 0), cpu(84, 0), cpu(85, 0), cpu(85, 0), cpu(80, 0), cpu(70, 0), cpu(70, 0)], 85).map(e => e.kind);
-  assert.deepEqual(kinds, ['hot', 'limit', 'cooled']);
-  // Hysteresis: dropping to 77 (8 below) is not yet cooled.
-  assert.deepEqual(run([cpu(83, 0), cpu(83, 0), cpu(77, 0), cpu(77, 0)], 85).map(e => e.kind), ['hot']);
-  // Unknown readings neither fire nor clear anything.
-  assert.deepEqual(run([cpu(83, 0), cpu(null, 0), cpu(83, 0)], 85).map(e => e.kind), ['hot']);
-  assert.deepEqual(run([cpu(83, 0), cpu(83, 0), cpu(null, 0), cpu(NaN, 0), cpu(null, 0)], 85).map(e => e.kind), ['hot']);
-  // The 90 degree wall shifts the thresholds.
-  assert.deepEqual(run([cpu(84, 0), cpu(84, 0)], 90), []);
-  assert.deepEqual(run([cpu(88, 0), cpu(88, 0)], 90).map(e => e.kind), ['hot']);
-  // Fan maxed, per device, with hysteresis.
-  const fan = (rpm) => ({ cpu: { temp: 50, rpm: 1000 }, gpu: { temp: 50, rpm } });
-  const fanEvents = run([fan(5300), fan(5300), fan(5300), fan(4500), fan(5300), fan(3000), fan(5300), fan(5300)], 85);
-  assert.deepEqual(fanEvents.map(e => e.kind + ':' + e.device), ['fan:gpu', 'fan:gpu']);
-  assert.equal(P.eventText({ kind: 'hot', device: 'cpu', temp: 84 }, {}), 'CPU hot \u00b7 84\u00b0C');
-  assert.equal(P.eventText({ kind: 'hot', device: 'gpu', temp: 84 }, { temperatureUnit: 'F' }), 'GPU hot \u00b7 183\u00b0F');
-  assert.equal(P.eventText({ kind: 'cooled', device: 'cpu' }, {}), 'CPU cooled down');
-  assert.equal(P.eventGlyph('hot'), 'flame');
-  assert.equal(P.eventGlyph('cooled'), 'check');
-  assert.equal(P.options({}, false).alerts, 'both');
-  assert.equal(P.options({ alerts: 'x' }, false).alerts, 'both');
 });
 
 test('separator dots go between every pair of adjacent data groups', () => {

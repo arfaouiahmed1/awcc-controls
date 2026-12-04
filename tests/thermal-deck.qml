@@ -19,9 +19,10 @@ ShellRoot {
         for (var child of item?.children ?? []) { var found = named(child,name); if (found) return found; }
         return null;
     }
-    function sample(cpuTemp, gpuRpm) {
+    function sample(cpuTemp, gpuRpm, asleep) {
         var now=Date.now();
-        Dell.DellService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,gpu_power_w:18,gpu_vram_used_mb:512,gpu_utilization_pct:0,
+        Dell.DellService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,
+            gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:0,gpu_suspended:!!asleep,
             sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm}};
         Dell.DellService.now=now;Dell.DellService.healthy=true;
     }
@@ -100,6 +101,17 @@ ShellRoot {
                     check(dial.animating,"a visible panel animates the measured rotor");window.visible=false;
                 }else if(step===9){
                     check(!dial.animating,"a hidden panel stops the rotor animation");window.visible=root.visual;
+                    sample(64,0,true);settle(deck);
+                    check(Dell.DellService.gpuAsleep,"runtime reports the sleeping dGPU");
+                    check(named(deck,"instrumentAsleep").visible&&!named(deck,"instrumentValue").visible,"the GPU headline says Asleep instead of a number");
+                    check(named(deck,"instrumentSecondary").text==="Board 52 °C · fan stopped","remaining readings are labelled as board and fan: "+named(deck,"instrumentSecondary").text);
+                    check(named(deck,"instrumentAsleepBadge").visible&&!dial.animating,"a moon badge marks the still fan");
+                    check(named(deck,"usageValue").value==="Asleep"&&named(deck,"powerValue").value==="Asleep","GPU load and power cards say Asleep, never 0");
+                    check(named(deck,"gpuSensor").children.some(function(c){return c.text==="Asleep";}),"the GPU tab says Asleep");
+                    deck.selectedSensor="cpu";
+                    check(!named(deck,"instrumentAsleep").visible&&named(deck,"instrumentValue").text==="64","the CPU view is unaffected by GPU sleep");
+                    deck.selectedSensor="gpu";sample(64,2400);settle(deck);
+                    check(!named(deck,"instrumentAsleep").visible&&named(deck,"instrumentValue").visible,"waking restores the GPU reading");
                     if(visual){
                         console.info("DELL_TYPE_GEOMETRY: "+JSON.stringify({width:value.width,implicit:value.implicitWidth,size:value.font.pixelSize,style:value.font.styleName,axes:value.font.variableAxes}));
                         check(content.grabToImage(result=>{check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-deck-native-light.png"),"native screenshot save");console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");Qt.quit();}),"native screenshot request");stop();return;

@@ -111,7 +111,25 @@ ShellRoot {
                     step = 6;
                 } else if (step === 6) {
                     check(late.device === "mode" && !late.fan.active && late.fan.leasedController === null, "an unknown variant falls back to the mode chip and releases the lease");
-                    console.info("DELL_SMOKE_PASS: fan chips read, fail honestly and recover; variants switch after creation");
+                    Quickshell.execDetached(["touch", Quickshell.env("DELL_TEST_DIR") + "/gpu_asleep"]);
+                    step = 7;
+                } else if (step === 7) {
+                    if (!runtime.gpuAsleep) return;
+                    check(gpu.fan.asleep && !cpu.fan.asleep, "only the GPU pill goes to sleep");
+                    check(named(gpuPill, "asleepLabel").visible && !named(gpuPill, "chipTokens").visible, "the GPU pill shows Asleep instead of readings");
+                    check(!named(cpuPill, "asleepLabel").visible && named(cpuPill, "chipTokens").visible, "the CPU pill keeps its readings");
+                    check(gpu.fan.usagePercent === null, "no utilization while asleep, never 0%");
+                    check(gpu.fan.tooltip.indexOf("asleep") >= 0 && gpu.fan.tooltip.indexOf("Board sensor") >= 0, "the tooltip explains the remaining readings: " + gpu.fan.tooltip);
+                    Quickshell.execDetached(["rm", "-f", Quickshell.env("DELL_TEST_DIR") + "/gpu_asleep"]);
+                    step = 8;
+                } else if (step === 8) {
+                    if (runtime.gpuAsleep) return;
+                    check(!named(gpuPill, "asleepLabel").visible && named(gpuPill, "chipTokens").visible, "waking the GPU brings the readings back");
+                    Quickshell.execDetached(["touch", Quickshell.env("DELL_TEST_DIR") + "/gpu_asleep"]);
+                    runtime.healthy = false;
+                    check(!runtime.gpuAsleep && !gpu.fan.asleep, "an unhealthy runtime never claims the GPU is asleep");
+                    Quickshell.execDetached(["rm", "-f", Quickshell.env("DELL_TEST_DIR") + "/gpu_asleep"]);
+                    console.info("DELL_SMOKE_PASS: fan chips read, fail honestly and recover; variants switch after creation; GPU sleep is shown honestly");
                     stop();
                     Qt.quit();
                 }

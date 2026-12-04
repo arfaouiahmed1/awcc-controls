@@ -10,17 +10,27 @@ function model() {
   vm.runInContext(fs.readFileSync(file, 'utf8'), context);
   return context;
 }
-test('only explicit supported commands produce argv', () => {
-  const m = model();
+test('only explicit supported commands produce argv (the runtime builder)', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../plugin/runtime/State.js'), 'utf8'), ctx);
   for (const [kind, value, expected] of [
-    ['mode', 'quiet', ['set', 'quiet']], ['mode', 'gmode', ['set', 'gmode']],
-    ['turbo', 'efficient', ['turbo', 'efficient']], ['turbo', 'full', ['turbo', 'full']],
-    ['custom', {power_w: 115, target_c: 95}, ['custom', '115', '95']],
-    ['cpuFan', 15, ['fan-boost', 'cpu', '15']],
+    ['mode', 'quiet', ['set', 'quiet']], ['turbo', 'efficient', ['turbo', 'efficient']], ['turbo', 'full', ['turbo', 'full']],
+    ['custom', {power_w: 115, target_c: 95}, ['custom', '115', '95']], ['cpuFan', 15, ['fan-boost', 'cpu', '15']],
     ['gpuFan', 0, ['fan-boost', 'gpu', '0']], ['gmode', true, ['toggle-g']]
-  ]) assert.deepEqual(Array.from(m.actionArgs(kind, value)), expected);
-  for (const [kind,value] of [['mode','quiet; reboot'],['turbo','toggle'],['custom',{power_w:116,target_c:90}],['cpuFan',100],['gpuFan','15'],['other','quiet']])
-    assert.equal(m.actionArgs(kind,value), null);
+  ]) assert.deepEqual(Array.from(ctx.args(kind, value)), expected);
+  for (const [kind, value] of [['mode','quiet; reboot'],['mode','gmode'],['turbo','toggle'],['custom',{power_w:116,target_c:90}],
+      ['custom',{power_w:'35',target_c:80}],['custom',{power_w:35.5,target_c:80}],['cpuFan',100],['gpuFan','15'],['gmode','true'],['other','quiet']])
+    assert.equal(ctx.args(kind, value), null, kind + ' ' + JSON.stringify(value));
+});
+test('the dGPU counts as asleep only on a fresh sample that says so', () => {
+  const m = model();
+  const at = (stamp, flag) => ({sampled_at_ms: stamp, gpu_suspended: flag});
+  assert.equal(m.gpuAsleep(at(1000, true), 2000), true);
+  assert.equal(m.gpuAsleep(at(1000, false), 2000), false);
+  assert.equal(m.gpuAsleep(at(1000, true), 7000), false, 'stale');
+  assert.equal(m.gpuAsleep(at(3000, true), 2000), false, 'future');
+  for (const flag of [null, undefined, 'true', 1]) assert.equal(m.gpuAsleep(at(1000, flag), 2000), false, String(flag));
+  assert.equal(m.gpuAsleep(null, 2000), false);
 });
 test('missing invalid stale future and zero sensor readings remain distinguishable', () => {
   const m = model();

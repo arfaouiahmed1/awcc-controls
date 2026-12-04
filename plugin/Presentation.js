@@ -9,14 +9,28 @@ function bounded(value, minimum, maximum, fallback) {
 }
 
 // Every stored preference. Anything else found in a user's settings (older keys) is ignored.
-var keys = ["accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation",
+var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation",
     "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip", "showEyebrow",
     "barDisplay", "barModeExtra", "barPillTextSize", "showStatusBadge", "osdEnabled",
     "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillTemperature",
     "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
-    "fanPillMirrorStyle", "fanPillSeparator", "fanPillAccent", "alerts", "fanPillAutoHide", "fanPillHideBelow",
+    "fanPillMirrorStyle", "fanPillSeparator", "fanPillAccent", "fanPillAutoHide", "fanPillHideBelow",
     "desktopMainReading", "desktopShowTemperature", "desktopShowTrend", "desktopShowChip", "desktopFanAccent",
     "desktopBackgroundOpacity", "desktopClickAction"];
+
+// Display name typed by the user: printable characters only, trimmed, at most 32 characters.
+function displayName(value) {
+    if (typeof value !== "string") return "";
+    return value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32).trim();
+}
+
+// Panel title: the user's name for the machine, else the model the backend read from DMI, else a generic name.
+function panelTitle(source, detectedModel) {
+    var own = displayName((source || {}).deviceName);
+    if (own) return own;
+    var detected = typeof detectedModel === "string" ? detectedModel.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 48) : "";
+    return detected || "Dell laptop";
+}
 
 function flag(value, fallback) {
     return typeof value === "boolean" ? value : fallback;
@@ -27,6 +41,7 @@ function options(source, hostCompact) {
     var density = choice(s.densityMode, ["host", "comfortable", "compact"], "host");
     var accents = ["primary", "secondary", "tertiary"];
     var result = {
+        deviceName: displayName(s.deviceName),
         densityMode: density,
         compact: density === "compact" || (density === "host" && !!hostCompact),
         panelWidth: bounded(s.panelWidth, 740, 960, 900),
@@ -41,7 +56,6 @@ function options(source, hostCompact) {
         fanPillTrendMetric: choice(s.fanPillTrendMetric, ["temperature", "rpm"], "temperature"),
         fanPillMirrorStyle: choice(s.fanPillMirrorStyle, ["full", "icons", "order"], "full"),
         fanPillAccent: choice(s.fanPillAccent, accents, "primary"),
-        alerts: choice(s.alerts, ["off", "pill", "both"], "both"),
         fanPillAutoHide: choice(s.fanPillAutoHide, ["off", "idle", "cool"], "off"),
         fanPillHideBelow: bounded(s.fanPillHideBelow, 30, 80, 55),
         desktopMainReading: choice(s.desktopMainReading, ["rpm", "temperature"], "rpm"),
@@ -53,7 +67,7 @@ function options(source, hostCompact) {
     };
     for (var off of ["fanPillShowUsage", "fanPillTrend", "fanPillIcons", "desktopShowChip"])
         result[off] = flag(s[off], false);
-    for (var on of ["fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip",
+    for (var on of ["showLogo", "fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip",
                     "showEyebrow", "showStatusBadge", "osdEnabled", "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm",
                     "fanPillShowUnit", "fanPillTemperature", "desktopShowTemperature", "desktopShowTrend"])
         result[on] = flag(s[on], true);
@@ -207,54 +221,6 @@ function usageText(percent) {
     return Math.round(Math.min(100, percent)) + "%";
 }
 
-// ---- Thermal events ---------------------------------------------------------------------------------
-// Turns a stream of readings into discrete, debounced events. Unknown readings never change state.
-//   hot    within 3 degrees of the wall      (clears 10 below it, emitting "cooled")
-//   limit  within 1 degree of the wall       (clears 4 below it)
-//   fan    fan at 5200+ RPM                  (clears below 4200)
-function newEventState() {
-    var one = function() { return {hotN: 0, hot: false, limitN: 0, limit: false, fanN: 0, fan: false}; };
-    return {cpu: one(), gpu: one()};
-}
-
-function thermalEvents(prev, readings, wallCelsius) {
-    var wall = typeof wallCelsius === "number" && isFinite(wallCelsius) && wallCelsius > 0 ? wallCelsius : 85;
-    var state = prev || newEventState(), events = [], next = {};
-    ["cpu", "gpu"].forEach(function(device) {
-        var d = Object.assign({}, state[device] || newEventState().cpu), r = (readings && readings[device]) || {};
-        var temp = r.temp, rpm = r.rpm;
-        var tempOk = typeof temp === "number" && isFinite(temp) && temp >= 0;
-        var rpmOk = typeof rpm === "number" && isFinite(rpm) && rpm >= 0;
-        if (tempOk) {
-            d.hotN = temp >= wall - 3 ? d.hotN + 1 : 0;
-            if (!d.hot && d.hotN >= 2) { d.hot = true; events.push({kind: "hot", device: device, temp: temp}); }
-            d.limitN = temp >= wall - 1 ? d.limitN + 1 : 0;
-            if (!d.limit && d.limitN >= 2) { d.limit = true; events.push({kind: "limit", device: device, temp: temp}); }
-            if (d.limit && temp <= wall - 4) d.limit = false;
-            if (d.hot && temp <= wall - 10) { d.hot = false; events.push({kind: "cooled", device: device, temp: temp}); }
-        }
-        if (rpmOk) {
-            d.fanN = rpm >= 5200 ? d.fanN + 1 : 0;
-            if (!d.fan && d.fanN >= 2) { d.fan = true; events.push({kind: "fan", device: device, rpm: rpm}); }
-            if (d.fan && rpm < 4200) d.fan = false;
-        }
-        next[device] = d;
-    });
-    return {state: next, events: events};
-}
-
-function eventText(event, source) {
-    var name = event.device === "gpu" ? "GPU" : "CPU";
-    switch (event.kind) {
-    case "hot": return name + " hot \u00b7 " + tempText(event.temp, source, true);
-    case "limit": return name + " at its limit";
-    case "cooled": return name + " cooled down";
-    case "fan": return name + " fan maxed";
-    }
-    return "";
-}
-
-function eventGlyph(kind) { return kind === "cooled" ? "check" : kind === "fan" ? "gauge" : "flame"; }
 
 function rpmProgress(rpm) {
     if (typeof rpm !== "number" || !isFinite(rpm) || rpm <= 0) return 0;

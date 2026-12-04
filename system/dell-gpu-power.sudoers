@@ -1,2 +1,0 @@
-# Lets the wheel group run only the validated power helper, without a password.
-%wheel ALL=(root) NOPASSWD: /usr/local/bin/dell-gpu-power [0-9][0-9]

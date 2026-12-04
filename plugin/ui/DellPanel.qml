@@ -91,13 +91,24 @@ FocusScope {
                 id:header
                 width:parent.width
                 height:Math.max(brandTitle.implicitHeight, eyebrowText.visible ? eyebrowText.implicitHeight : 0)
+                Local.DellLogo {
+                    id:brandLogo
+                    objectName:"brandLogo"
+                    visible:root.options.showLogo
+                    anchors.left:parent.left
+                    anchors.verticalCenter:parent.verticalCenter
+                    size:Math.round(brandTitle.implicitHeight*0.95)
+                    color:Theme.primary
+                }
                 StyledText {
                     id:brandTitle
-                    anchors.left:parent.left
+                    objectName:"brandTitle"
+                    anchors.left:brandLogo.visible ? brandLogo.right : parent.left
+                    anchors.leftMargin:brandLogo.visible ? Theme.spacingS : 0
                     anchors.right:eyebrowText.visible ? eyebrowText.left : parent.right
                     anchors.rightMargin:eyebrowText.visible ? Theme.spacingS : 0
                     anchors.verticalCenter:parent.verticalCenter
-                    text:"Dell G15 5520"
+                    text:Presentation.panelTitle(root.settings, root.service?.snapshot?.device_model)
                     font.pixelSize:Theme.fontSizeLarge
                     font.weight:Font.Black
                     font.variableAxes:({wght:850,wdth:90})

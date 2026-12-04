@@ -80,6 +80,8 @@ Item {
             {section:"Telemetry cards",key:"showPowerLine",label:"Power and VRAM",description:"Show package/GPU power and graphics memory use."},
             {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU utilization",description:"Show measured GPU activity beneath the instrument."},
             {section:"Telemetry cards",key:"showTccChip",label:"Thermal limit",description:"Show the active CPU temperature wall (TCC target). This does not change it."},
+            {section:"Header & controls",key:"deviceName",label:"Device name",description:"The panel title. Leave it empty to use the model your laptop reports.",kind:"text"},
+            {section:"Header & controls",key:"showLogo",label:"Dell logo",description:"Show the Dell logo next to the title."},
             {section:"Header & controls",key:"showTurboControls",label:"CPU turbo controls",description:"Show manual Off / Efficient / Full controls. Hiding them never changes policy."},
             {section:"Header & controls",key:"showTurboChip",label:"Turbo status",description:"Show the confirmed turbo policy alongside the readings."},
             {section:"Header & controls",key:"showEyebrow",label:"Section label",description:"Show the small label above the panel title."}
@@ -97,8 +99,7 @@ Item {
                 {kind:"header",label:"What to show"},
                 {kind:"chips",key:"show",label:"In each pill",description:"Pick what each pill shows. With nothing picked, the fan icon stays.",chips:showChips},
                 {key:"fanPillTrendMetric",label:"Trend line follows",description:"What the little line draws.",kind:"select",choices:[{label:"Temperature",value:"temperature"},{label:"Fan speed",value:"rpm"}]},
-                {kind:"header",label:"Alerts and visibility"},
-                {key:"alerts",label:"Alerts",description:"Announce when a chip runs hot, reaches its limit, cools down, or its fan maxes out.",kind:"select",choices:[{label:"Off",value:"off"},{label:"In the pill",value:"pill"},{label:"Pill and pop-up",value:"both"}]},
+                {kind:"header",label:"Visibility"},
                 {key:"fanPillAutoHide",label:"Auto-hide",description:"Hide a pill while its fan is stopped or the chip is cool. It comes back when the fan spins up or the temperature rises.",kind:"select",choices:[{label:"Always show",value:"off"},{label:"While the fan is stopped",value:"idle"},{label:"While cool",value:"cool"}]},
                 {key:"fanPillHideBelow",label:"Cool means below",description:"Set in °C. The pill returns 3 °C above this, so it does not flicker.",kind:"slider",minimum:30,maximum:80,unit:" °C"}
             ];
@@ -230,6 +231,7 @@ Item {
                             minimum: fieldLoader.modelData.minimum ?? 0
                             maximum: fieldLoader.modelData.maximum ?? 100
                             unit: fieldLoader.modelData.unit ?? ""
+                            placeholder: settingKey === "deviceName" ? Presentation.panelTitle({}, root.service?.snapshot?.device_model) : ""
                             value: settingKey === "sensor" ? (root.settings.sensor ?? "cpu") : root.options[settingKey]
                             first: fieldLoader.isFirst
                             last: fieldLoader.isLast
@@ -336,6 +338,7 @@ Item {
                     mirrored: Presentation.fanMirrored(root.settings, sensor)
                     rpm: rpmVal
                     temperature: tempVal
+                    asleep: modelData === "gpu" && (root.service?.gpuAsleep ?? false)
                     mainReading: root.options.desktopMainReading
                     typeEmphasis: root.options.typeEmphasis
                     accentRole: root.options.desktopFanAccent
@@ -420,6 +423,7 @@ Item {
                     readonly property bool boxes: root.options.fanPillSeparator === "boxes"
                     readonly property bool icons: root.options.fanPillIcons
                     readonly property bool mirrorIcons: Presentation.fanMirrorIcons(root.settings, modelData)
+                    readonly property bool asleep: modelData === "gpu" && (root.service?.gpuAsleep ?? false)
                     readonly property real rpmNow: root.service?.sensorNumber(modelData + "_rpm") ?? -1
                     readonly property real tempNow: root.service?.sensorNumber(modelData + "_temp") ?? -1
                     readonly property color textCol: Theme.surfaceText
@@ -432,7 +436,15 @@ Item {
                     color: Theme.surfaceContainer
                     clip: true
                     Row {
+                        anchors.centerIn: parent
+                        visible: pill.asleep
+                        spacing: 5
+                        DIcon { name: "bedtime"; size: Theme.iconSizeSmall; color: pill.accent; anchors.verticalCenter: parent.verticalCenter }
+                        StyledText { text: "GPU asleep"; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    Row {
                         id: previewRow
+                        visible: !pill.asleep
                         anchors.centerIn: parent
                         spacing: pill.boxes ? Theme.spacingXS : pill.icons ? Theme.spacingS : Theme.spacingXS
                         scale: implicitWidth > pill.width - Theme.spacingM ? Math.max(0.55, (pill.width - Theme.spacingM) / implicitWidth) : 1

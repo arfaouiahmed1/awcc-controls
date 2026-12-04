@@ -116,7 +116,7 @@ ShellRoot {
                 view.category="desktop";stub.savePluginData("dellG15","motionMode","normal");stub.savePluginData("dellG15","desktopMotionMode","normal");
             }else if(step===11){
                 view.category="fan";
-                check(visibleText(view,"Layout")&&visibleText(view,"What to show")&&visibleText(view,"Alerts and visibility"),"the fan page is grouped into three sections");
+                check(visibleText(view,"Layout")&&visibleText(view,"What to show")&&visibleText(view,"Visibility"),"the fan page is grouped into three sections");
                 for(var gone of ["fanPillEffect","ambientMode","fanPillRotation","fanPillHeatTarget"])check(setting(view,gone)===null,"removed setting is not offered: "+gone);
                 check(setting(view,"fanPillAutoHide")!==null&&setting(view,"fanPillHideBelow")===null,"the cool threshold is hidden until auto-hide is on 'while cool'");
                 check(visibleText(view,"Fan icon")&&visibleText(view,"Temperature")&&visibleText(view,"Trend line"),"what-to-show options are chips in one row");

@@ -52,7 +52,10 @@ if args == ["json"]:
     result.update(sampled_at_ms=stamp, cpu_power_w=0, gpu_power_w=8.5, gpu_vram_used_mb=512,
                   sensors={"sampled_at_ms": stamp, "valid": {"cpu_temp": True, "gpu_temp": True, "cpu_rpm": True, "gpu_rpm": True},
                            "cpu_temp": 60, "gpu_temp": 50, "cpu_rpm": 0, "gpu_rpm": 1200})
-result.update(gpu_utilization_pct=37, cpu_utilization_pct=22)
+result.update(gpu_utilization_pct=37, cpu_utilization_pct=22, gpu_suspended=False)
+if (directory / "gpu_asleep").exists():
+    # Mirrors the real backend: a runtime-suspended dGPU reports no GPU-side numbers at all.
+    result.update(gpu_suspended=True, gpu_utilization_pct=None, gpu_power_w=None, gpu_vram_used_mb=None)
 override_file = directory / "sensors.json"
 if override_file.exists():
     override = json.loads(override_file.read_text())

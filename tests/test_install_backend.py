@@ -47,7 +47,8 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
         self.old_unit.write_text("old unit\n")
 
     def install(self, **extra):
-        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace), **extra)
+        env = dict(os.environ, HOME=str(self.home), XDG_STATE_HOME=str(self.home / ".local/state"),
+                   PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace), **extra)
         return subprocess.run(["sh", str(self.source / "system/install-backend.sh")],
                               env=env, capture_output=True, text=True, timeout=20)
 
@@ -57,7 +58,7 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
     def test_install_backs_up_replaces_then_starts_with_guard(self):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        backups = list((self.home / "Backups").iterdir())
+        backups = list((self.home / ".local/state/dell-g15/backups").iterdir())
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / "dell-g15-mode").read_text(), "old executable\n")
         self.assertEqual((backups[0] / "dell-g15-governor.service").read_text(), "old unit\n")
@@ -75,7 +76,7 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Installation failed", result.stderr)
         self.assertNotIn("CPU startup guard and governor installed.", result.stdout)
-        backups = list((self.home / "Backups").iterdir())
+        backups = list((self.home / ".local/state/dell-g15/backups").iterdir())
         self.assertEqual((backups[0] / "dell-g15-mode").read_text(), "old executable\n")
 
     def test_invalid_source_fails_before_stopping_service(self):
@@ -87,11 +88,62 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
 
     def test_install_script_tracks_pstate_max_perf_tmpfiles_rule(self):
         rule_text = (PROJECT / "system/dell-g15-pstate.tmpfiles.conf").read_text()
-        self.assertIn("z /sys/devices/system/cpu/intel_pstate/max_perf_pct 0664 root wheel -", rule_text)
+        self.assertIn("z /sys/devices/system/cpu/intel_pstate/max_perf_pct 0664 root dellg15 -", rule_text)
         self.assertIn("w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost - - - - 1", rule_text)
         install_sh = (PROJECT / "system/install.sh").read_text()
         self.assertIn('install -o root -g root -m 0644 "$here/dell-g15-pstate.tmpfiles.conf" /etc/tmpfiles.d/dell-g15-pstate.conf', install_sh)
         self.assertIn("systemd-tmpfiles --create /etc/tmpfiles.d/dell-g15-epp.conf /etc/tmpfiles.d/dell-g15-pstate.conf", install_sh)
+
+
+    def test_permission_rules_use_only_the_dellg15_group(self):
+        for name in ("99-dell-g15-rapl.rules", "99-dell-g15-tcc.rules", "dell-g15-epp.tmpfiles.conf", "dell-g15-pstate.tmpfiles.conf"):
+            text = (PROJECT / "system" / name).read_text()
+            self.assertIn("dellg15", text, name)
+            self.assertNotIn("wheel", text, name)
+
+    def run_system_install(self, user="tester", home=None):
+        """install.sh with sudo/id/udevadm faked: records commands, writes nothing outside the temp tree."""
+        for name in ("install.sh", "dell-g15-resume-sleep", "99-dell-g15-rapl.rules", "99-dell-g15-tcc.rules",
+                     "dell-g15-epp.tmpfiles.conf", "dell-g15-pstate.tmpfiles.conf"):
+            shutil.copy2(PROJECT / "system" / name, self.source / "system" / name)
+        captured = self.root / "captured"
+        captured.mkdir(exist_ok=True)
+        fake_sudo = f'''#!/bin/sh
+printf '%s\\n' "$*" >> "{self.root}/sudo.log"
+if [ "$1" = install ]; then for last; do :; done; cp "$(eval echo \\${{$(($#-1))}})" "{captured}/$(basename "$last")"; fi
+exit 0
+'''
+        (self.bin / "sudo").write_text(fake_sudo)
+        (self.bin / "sudo").chmod(0o755)
+        (self.bin / "id").write_text(f'''#!/bin/sh
+case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} dellg15";; esac
+''')
+        (self.bin / "id").chmod(0o755)
+        env = dict(os.environ, HOME=str(home or self.home), XDG_STATE_HOME=str(self.home / ".local/state"),
+                   PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace))
+        return subprocess.run(["sh", str(self.source / "system/install.sh")], env=env, capture_output=True, text=True, timeout=20), captured
+
+    def test_system_install_renders_the_resume_hook_for_this_user(self):
+        result, captured = self.run_system_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        hook = (captured / "dell-g15-thermal").read_text()
+        self.assertIn('user="tester"', hook)
+        self.assertIn(f'bin="{self.home}/.local/bin/dell-g15-mode"', hook)
+        self.assertNotIn("@", hook)
+        log = (self.root / "sudo.log").read_text()
+        self.assertIn("groupadd -f dellg15", log)
+        self.assertIn("usermod -aG dellg15 tester", log)
+        self.assertIn("/etc/udev/rules.d/99-dell-g15-tcc.rules", log)
+
+    def test_system_install_rejects_unsafe_user_names_and_paths(self):
+        for user, home in (("bad;rm -rf", None), ("tester", self.root / "home with space")):
+            result, _ = self.run_system_install(user=user, home=home)
+            self.assertNotEqual(result.returncode, 0, user)
+            self.assertFalse((self.root / "sudo.log").exists(), "nothing runs as root before validation")
+
+    def test_no_machine_specific_user_in_system_files(self):
+        for path in (PROJECT / "system").iterdir():
+            self.assertNotIn("ahmedarfaoui", path.read_text(errors="ignore"), path.name)
 
 
 if __name__ == "__main__":

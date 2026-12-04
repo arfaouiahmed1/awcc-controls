@@ -38,8 +38,7 @@ Rectangle {
     readonly property color accentContainer: instrument.containerColor
     readonly property color accentText: instrument.contentColor
     readonly property var spatial: DC.Style.springPreset("defaultSpatial", DC.Style.expressiveDurations.expressiveDefaultSpatial)
-    readonly property bool telemetryFresh: !!(root.service?.healthy && !(root.service?.telemetryStale ?? true))
-    readonly property bool gpuSleeping: telemetryFresh && root.service?.snapshot?.gpu_suspended === true
+    readonly property bool gpuSleeping: root.service?.gpuAsleep ?? false
     readonly property real wallC: root.service?.metricNumber("tcc_target_c") ?? 85
     readonly property var selectedTemp: root.service?.sensorNumber(selectedSensor + "_temp") ?? null
     readonly property var selectedRpm: root.service?.sensorNumber(selectedSensor + "_rpm") ?? null
@@ -53,7 +52,7 @@ Rectangle {
     }
     readonly property var gpuPowerVal: root.service?.metricNumber("gpu_power_w") ?? null
     readonly property string gpuPowerText: {
-        if (gpuSleeping) return "Sleeping";
+        if (gpuSleeping) return "Asleep";
         if (gpuPowerVal === null) return "Unavailable";
         var pstate = root.service?.snapshot?.gpu_pstate;
         return Presentation.numberLabel(gpuPowerVal, gpuPowerVal === 0 ? 0 : 1) + " W" + (pstate ? " · " + pstate : "");
@@ -61,7 +60,7 @@ Rectangle {
     readonly property var vramUsedVal: root.service?.metricNumber("gpu_vram_used_mb") ?? null
     readonly property var vramTotalVal: root.service?.metricNumber("gpu_vram_total_mb") ?? null
     readonly property string vramText: {
-        if (gpuSleeping) return "Sleeping";
+        if (gpuSleeping) return "Asleep";
         if (vramUsedVal === null) return "Unavailable";
         return Math.round(vramUsedVal) + (vramTotalVal !== null && vramTotalVal > 0 ? " / " + Math.round(vramTotalVal) : "") + " MiB";
     }
@@ -139,7 +138,8 @@ Rectangle {
                         }
                         StyledText {
                             anchors.right: parent.right; anchors.rightMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
-                            text: Presentation.tempText(root.service?.sensorNumber(modelData + "_temp") ?? null, root.settings, false)
+                            text: modelData === "gpu" && root.gpuSleeping ? "Asleep"
+                                : Presentation.tempText(root.service?.sensorNumber(modelData + "_temp") ?? null, root.settings, false)
                             font.pixelSize: Theme.fontSizeMedium
                             font.weight: Font.Bold
                             font.features: ({tnum: 1})
@@ -166,6 +166,7 @@ Rectangle {
             showTurboStatus: root.options.showTurboChip
             turboLabel: root.service?.displayIdentity?.turbo ?? ""
             temperatureUnit: root.options.temperatureUnit
+            asleep: root.gpu && root.gpuSleeping
             trend: root.histories[root.selectedSensor] ?? []
             motionEnabled: root.motionOk && root.options.fanAnimation
         }
@@ -214,7 +215,7 @@ Rectangle {
                 icon: "card"
                 accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
                 label: root.gpu ? "GPU load" : "GPU"
-                value: root.gpuSleeping ? "Sleeping" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
+                value: root.gpuSleeping ? "Asleep" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
             }
         }
     }

@@ -1,8 +1,0 @@
-#!/bin/sh
-# Root-owned helper: sets the NVIDIA power limit, nothing else. Installed to /usr/local/bin.
-# Only an integer between 25 and 95 watts is accepted.
-case "$1" in
-  ''|*[!0-9]*) echo "usage: dell-gpu-power <watts>" >&2; exit 2 ;;
-esac
-[ "$1" -ge 25 ] && [ "$1" -le 95 ] || { echo "out of range" >&2; exit 2; }
-exec /usr/bin/nvidia-smi -pl "$1"

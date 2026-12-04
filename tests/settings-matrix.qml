@@ -50,6 +50,9 @@ ShellRoot {
                     for(var i=0;i<field.choices.length;i++)edited(row,control,field.choices[i].value,()=>{control.selectedIndex=i;control.selectCurrent();});
                 }else if(field.kind==="slider"){
                     for(var value of [field.minimum,field.maximum])edited(row,control,value,()=>control.commit(value));
+                }else if(field.kind==="text"){
+                    edited(row,control,"Study laptop",()=>{control.text="  Study laptop  ";control.commit();});
+                    edited(row,control,"",()=>{control.text="";control.commit();});
                 }else edited(row,control,!control.checked,()=>control.handleClick());
                 console.info("DELL_SETTING_ACTIVATED: "+field.key);
             }

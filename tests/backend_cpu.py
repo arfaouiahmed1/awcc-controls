@@ -61,6 +61,21 @@ class CpuUtilization(unittest.TestCase):
         self.m._cpu_util_memo.clear()
         self.assertIsNone(self.m.read_cpu_utilization())
 
+    def test_tampered_cache_is_unknown_not_a_crash(self):
+        self.read(stat(100, 900))
+        for bad in ('{"t": "x", "idle": 1, "total": 2}', '{"total": "x"}', '[1, 2, 3]', 'not json', '{"t": true, "idle": 900, "total": 1000}'):
+            with self.subTest(bad=bad):
+                (self.tmp / "cpu.json").write_text(bad)
+                self.assertIsNone(self.read(stat(200, 1000)))
+        self.assertEqual(self.read(stat(300, 1100)), 50.0, "the next good sample recovers")
+
+    def test_cache_symlink_is_replaced_not_followed(self):
+        victim = self.tmp / "victim"
+        victim.write_text("keep")
+        (self.tmp / "cpu.json").symlink_to(victim)
+        self.read(stat(100, 900))
+        self.assertEqual(victim.read_text(), "keep")
+
     def test_counter_going_backwards_is_unknown_not_negative(self):
         self.read(stat(500, 500))
         self.assertIsNone(self.read(stat(100, 100)))

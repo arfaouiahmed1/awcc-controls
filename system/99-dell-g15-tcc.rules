@@ -1,0 +1,2 @@
+# Let members of the dellg15 group set the CPU temperature target (Intel TCC offset).
+ACTION=="add", SUBSYSTEM=="thermal", KERNEL=="cooling_device*", ATTR{type}=="TCC Offset", RUN+="/usr/bin/chgrp dellg15 /sys/class/thermal/%k/cur_state", RUN+="/usr/bin/chmod 0664 /sys/class/thermal/%k/cur_state"

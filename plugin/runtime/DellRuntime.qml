@@ -6,7 +6,6 @@ import "State.js" as State
 import "../ui" as DellUI
 import "../Model.js" as Model
 import "../CustomPolicy.js" as CustomPolicy
-import "../Presentation.js" as Presentation
 
 Item {
     id: root
@@ -51,26 +50,9 @@ Item {
     readonly property bool telemetryStale: !healthy || !snapshot?.sampled_at_ms || now-snapshot.sampled_at_ms > 5000
     readonly property var identity: stale ? null : confirmedIdentity || Model.identity(snapshot, now)
     readonly property var displayIdentity: confirmedIdentity || identity
+    // The NVIDIA dGPU is runtime-suspended (fresh sample only). Its fan/board readings still come from the EC.
+    readonly property bool gpuAsleep: healthy && Model.gpuAsleep(snapshot, now)
     readonly property bool canAct: identity !== null && !pending
-    // Debounced thermal events (hot, at the limit, cooled, fan maxed). Pills and the pop-up listen.
-    signal thermalAlert(var info)
-    property var eventState: null
-    property real lastEventSample: 0
-    function detectEvents() {
-        var stamp = snapshot?.sampled_at_ms ?? 0;
-        if (!healthy || !stamp || stamp === lastEventSample) return;
-        lastEventSample = stamp;
-        var settings = SettingsData.pluginSettings.dellG15 ?? {};
-        if (Presentation.options(settings, false).alerts === "off") return;
-        var wall = metricNumber("tcc_target_c") ?? 85;
-        var result = Presentation.thermalEvents(eventState, {
-            cpu: {temp: sensorNumber("cpu_temp"), rpm: sensorNumber("cpu_rpm")},
-            gpu: {temp: sensorNumber("gpu_temp"), rpm: sensorNumber("gpu_rpm")}
-        }, wall);
-        eventState = result.state;
-        for (var event of result.events)
-            thermalAlert(Object.assign({}, event, {text: Presentation.eventText(event, settings), stamp: Date.now()}));
-    }
     property int requestId: 0
     property int completedId: 0
     property string output: ""
@@ -89,7 +71,7 @@ Item {
     function finish(id,code,text) {
         if(id!==requestId || completedId===id)return;
         completedId=id;startupWatch.stop();
-        var next=State.finish(state,code,text,Date.now());publish();detectEvents();if(next)launch(next);
+        var next=State.finish(state,code,text,Date.now());publish();if(next)launch(next);
     }
     function refresh() {launch(State.poll(state,expandedPanels>0 || telemetrySubscribers>0));}
     function act(kind,value) {var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}

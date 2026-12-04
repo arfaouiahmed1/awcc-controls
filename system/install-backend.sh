@@ -1,6 +1,7 @@
 #!/bin/sh
-# CPU-only update for an installation whose RAPL/TCC/EPP permissions are already set.
-# No sudo, reboot, stress load or GPU tuning. May briefly suspend CPU turbo to verify policy.
+# Installs or updates the user backend (~/.local/bin/dell-g15-mode) and its boot service.
+# Needs the permissions from install.sh. No sudo, reboot, stress load or GPU changes.
+# The previous backend and unit are kept in a backup folder under ~/.local/state/dell-g15/backups.
 set -eu
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 source_backend="$here/../backend/dell-g15-mode"
@@ -11,8 +12,9 @@ units="$HOME/.config/systemd/user"
 # Validate before touching the running service.
 python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$source_backend"
 systemd-analyze --user verify "$here/$unit"
-mkdir -p "$HOME/Backups" "$HOME/.local/bin" "$units"
-backup=$(mktemp -d "$HOME/Backups/dell-startup-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+backups="${XDG_STATE_HOME:-$HOME/.local/state}/dell-g15/backups"
+mkdir -p "$backups" "$HOME/.local/bin" "$units"
+backup=$(mktemp -d "$backups/install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
 if [ -f "$bin" ]; then cp -p "$bin" "$backup/dell-g15-mode"; fi
 if [ -f "$units/$unit" ]; then cp -p "$units/$unit" "$backup/$unit"; fi
 marker="$HOME/.local/state/dell-g15/boot-policy.json"

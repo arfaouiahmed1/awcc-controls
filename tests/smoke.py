@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
         calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()] if (root / "calls.jsonl").exists() else []
         if fixture == "runtime":
             assert calls and all(call in (["json"], ["mode-json"]) for call in calls), "runtime fixture dispatched a mutation"
-        elif fixture == "fanchips":
+        elif fixture in ("fanchips", "fan-options"):
             assert all(call in (["json"], ["mode-json"]) for call in calls), "fan chips dispatched a mutation"
         elif fixture == "fan-surfaces":
             assert_calls(calls, allow_reads=True)

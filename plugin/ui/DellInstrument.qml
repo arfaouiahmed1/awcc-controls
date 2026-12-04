@@ -21,6 +21,8 @@ Item {
     // Connected-deck presentation: square top joining the sensor tab, kind label and fan detail.
     property bool deck: false
     property bool showTurboStatus: false
+    // Sleeping dGPU: the headline says so and the remaining readings are labelled as board/fan readings.
+    property bool asleep: false
     property string turboLabel: ""
     property string temperatureUnit: "C"
     // Recent readings of the main value, oldest first; drawn as a quiet trend line.
@@ -83,7 +85,7 @@ Item {
     implicitHeight: Math.max(deck && !compact ? 128 : 0, (stacked ? fanSide + gap + readingHeight : Math.max(fanSide, readingHeight)) + pad * 2)
     height: implicitHeight
     Accessible.role: Accessible.StaticText
-    Accessible.name: (sensor === "gpu" ? "GPU" : "CPU") + ": "
+    Accessible.name: asleep ? "GPU asleep" : (sensor === "gpu" ? "GPU" : "CPU") + ": "
         + (temperature === null ? "temperature unavailable" : Presentation.numberLabel(temperature, 0) + " degrees Celsius")
         + ", " + (rpm === null ? "fan speed unavailable" : Presentation.numberLabel(rpm, 0) + " RPM")
 
@@ -146,7 +148,18 @@ Item {
         backingOpacity: root.miniature ? Math.max(0, 1 - root.coverOpacity / 0.6) * 0.9 : 0
         showArc: root.showDialArc
         progress: root.dialProgress
-        motionEnabled: root.motionEnabled
+        motionEnabled: root.motionEnabled && !root.asleep
+        opacity: root.asleep ? 0.45 : 1
+    }
+    DIcon {
+        objectName: "instrumentAsleepBadge"
+        visible: root.asleep
+        name: "bedtime"
+        size: Math.max(14, fan.width * 0.34)
+        color: root.contentColor
+        x: fan.x + fan.width - size * 0.8
+        y: fan.y - size * 0.1
+        Accessible.ignored: true
     }
     // Optional usage/wattage chip on desktop instruments, tucked into the open corner opposite the rotor.
     Rectangle {
@@ -233,8 +246,21 @@ Item {
             wrapMode: Text.NoWrap
             horizontalAlignment: root.mirrored ? Text.AlignRight : Text.AlignLeft
         }
+        StyledText {
+            objectName: "instrumentAsleep"
+            visible: root.asleep
+            width: parent.width
+            text: "Asleep"
+            elide: Text.ElideRight
+            font.family: root.uiFont
+            font.pixelSize: Math.max(Theme.fontSizeLarge, root.mainSize * 0.6)
+            font.weight: Font.Light
+            color: root.contentColor
+            horizontalAlignment: root.mirrored ? Text.AlignRight : Text.AlignLeft
+        }
         Item {
             id: reading
+            visible: !root.asleep
             width: parent.width
             height: number.height
             readonly property real numWidth: Math.max(0, Math.min(Math.max(reserve.implicitWidth, number.implicitWidth), reading.width - unit.implicitWidth - Theme.spacingXS))
@@ -278,7 +304,10 @@ Item {
             objectName: "instrumentSecondary"
             width: parent.width
             visible: root.miniature ? root.showTemperature : (root.mainReading !== "rpm" || root.showTemperature)
-            text: root.mainReading === "rpm"
+            text: root.asleep
+                ? (root.temperature === null ? "" : "Board " + Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + " · ")
+                    + (root.rpm === 0 ? "fan stopped" : root.rpm === null ? "fan unavailable" : Presentation.numberLabel(root.rpm, 0) + " rpm")
+                : root.mainReading === "rpm"
                 ? (root.temperature === null ? "Temperature unavailable" : Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + root.detail)
                 : (root.rpm === null ? "Fan speed unavailable" : Presentation.numberLabel(root.rpm, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm" + root.detail)
             font.pixelSize: root.deck ? Theme.fontSizeMedium : Theme.fontSizeSmall
@@ -340,7 +369,7 @@ Item {
         y: headerFloor
         width: Math.max(0, root.width - root.pad - trendX)
         height: Math.max(0, root.height - root.pad - y - 4)
-        visible: root.deck && !root.stacked && root.trend.length >= 3 && width > 120
+        visible: root.deck && !root.stacked && !root.asleep && root.trend.length >= 3 && width > 120
         readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 10, 12, 8) : []
         readonly property string trendPath: Presentation.sparkPath(trendPoints)
         Shape {
