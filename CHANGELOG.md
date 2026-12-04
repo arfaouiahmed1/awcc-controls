@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8 – 2026-12-04
+
+- The setup check says "log out and back in" when you're already in the awcc-controls group and that's all that's missing, instead of asking you to run `install.sh` again.
+
 ## 1.0.7 – 2026-12-04
 
 - `python3 system/check.py --report` writes a diagnostics file for bug reports: system, versions, the check results, backend status, CPU tuning permissions, installed system files and recent logs. User name, host name and home folder are replaced; no serial numbers are read.

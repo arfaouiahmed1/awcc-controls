@@ -60,6 +60,16 @@ OLD_SYSTEM_FILES = ("/etc/udev/rules.d/99-dell-g15-rapl.rules", "/etc/udev/rules
                     "/usr/lib/systemd/system-sleep/dell-g15-thermal")
 
 
+def waiting_for_login():
+    """In the awcc-controls group on paper, but not in this session's groups yet."""
+    import grp
+    try:
+        group = grp.getgrnam("awcc-controls")
+    except KeyError:
+        return False
+    return getpass.getuser() in group.gr_mem and group.gr_gid not in os.getgroups()
+
+
 def checks():
     """Yields (level, message): level is ok, fail (thermal modes won't work) or note (optional)."""
     awcc = shutil.which("awcc")
@@ -133,6 +143,8 @@ def checks():
         rapl = path("/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw")
         if rapl.exists() and os.access(rapl, os.W_OK):
             yield "ok", "CPU tuning can write the power limits"
+        elif waiting_for_login():
+            yield "note", "CPU tuning (optional): you're in the awcc-controls group, but this login started before. Log out and back in"
         else:
             yield "note", ("CPU tuning (optional) needs permissions: run sh system/install.sh, "
                            "then log out and back in")
