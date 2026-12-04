@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Common
 import qs.Widgets
 import qs.DCommon.Common as DC
@@ -148,17 +149,45 @@ DOSD {
                 color: Theme.surfaceText
             }
         }
-        // Under the current mode once it is confirmed: a line that grows out from the centre.
-        Rectangle {
-            objectName: "confirmLine"
-            readonly property real full: root.slot * 0.4
+        // Under the current mode: a travelling wave while the change is applied, which flattens into a
+        // straight line once the hardware confirms it.
+        Item {
+            id: wave
+            objectName: "applyingLine"
+            readonly property real full: root.slot * 0.46
+            property real phase: 0
+            property real amplitude: stage.applying ? 3 : 0
+            Behavior on amplitude { enabled: stage.animated; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
             anchors.horizontalCenter: parent.horizontalCenter
-            y: window.y + window.height + 2
-            height: 2
-            radius: 1
-            color: root.tone
-            width: stage.applying ? 0 : full
-            Behavior on width { enabled: stage.animated; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            y: window.y + window.height - 2
+            width: full
+            height: 10
+            NumberAnimation on phase {
+                running: stage.applying && stage.animated
+                from: 0; to: Math.PI * 2; duration: 700; loops: Animation.Infinite
+            }
+            readonly property string path: {
+                var out = "", steps = 24;
+                for (var k = 0; k <= steps; k++) {
+                    var x = k / steps * width;
+                    // Ends stay pinned to the centre line; the middle carries the wave.
+                    var y = height / 2 + amplitude * Math.sin(k / steps * Math.PI) * Math.sin(k / steps * Math.PI * 4 - phase);
+                    out += (k ? " L" : "M") + x.toFixed(1) + " " + y.toFixed(2);
+                }
+                return out;
+            }
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: root.tone
+                    strokeWidth: 2
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    fillColor: "transparent"
+                    PathSvg { path: wave.path }
+                }
+            }
         }
         // A refused press (queue full): a short sideways shake, like a locked selector.
         SequentialAnimation {

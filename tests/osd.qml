@@ -47,13 +47,13 @@ ShellRoot {
                     check(root.osd.shownText === "Performance", "the pop-up shows the target mode while applying");
                     check(named(stage, "modeStrip").visible && stage.position % 4 === 3, "the strip moves to Performance");
                     check(all(stage, "liquid").some(l => l.height < l.parent.height), "the target icon is still filling while applying");
-                    check(named(stage, "confirmLine").width < named(stage, "confirmLine").full, "no confirm line until the change is confirmed");
+                    check(named(stage, "applyingLine").amplitude > 0, "the line under the target is a moving wave while applying");
                     fake.queueTargets = [];
                 } else if (step >= 2 && step < 2 + root.modes.length) {
                     var mode = root.modes[step - 2];
                     fake.displayIdentity = {mode: mode, turbo: "efficient"};
                     check(root.osd.mode === mode && root.osd.shownText === mode, "confirmed " + mode);
-                    check(!stage.applying, "confirmed");
+                    check(!stage.applying && named(stage, "applyingLine").amplitude < 0.5, "the wave has flattened into a line once confirmed");
                     check(all(stage, "liquid").every(l => l.height === l.parent.height || !l.parent.visible), "every icon is full once confirmed");
                     var special = mode === "Custom" || mode === "G-Mode";
                     check(named(stage, "specialMode").visible === special && named(stage, "modeStrip").visible === !special, "Custom and G-Mode stand apart from the strip: " + mode);
