@@ -142,7 +142,7 @@ case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} dellg15";; e
             self.assertFalse((self.root / "sudo.log").exists(), "nothing runs as root before validation")
 
     def test_no_machine_specific_user_in_system_files(self):
-        for path in (PROJECT / "system").iterdir():
+        for path in (p for p in (PROJECT / "system").iterdir() if p.is_file()):
             self.assertNotIn("ahmedarfaoui", path.read_text(errors="ignore"), path.name)
 
 
