@@ -25,7 +25,7 @@ Rectangle {
         if (!customPolicy?.available) return customPolicy?.stale ? "Status stale · refresh" : "Controls unavailable";
         if (!customPolicy?.managed) return "Unmanaged · click Apply";
         if (dirty) return "Unsaved edits";
-        return "Active (0/0 auto fans)";
+        return "Active";
     }
     signal applyRequested(var policy)
     function discard() {
@@ -100,9 +100,9 @@ Rectangle {
             visible: !!root.limits && !!root.customPolicy?.available
             Repeater {
                 model: [
-                    {label: "Cool · 35 W / 80°C", w: 35, c: 80},
-                    {label: "Balanced · 55 W / 88°C", w: 55, c: 88},
-                    {label: "Max · 95 W / 95°C", w: 95, c: 95}
+                    {name: "Cool", w: 35, c: 80},
+                    {name: "Balanced", w: 55, c: 88},
+                    {name: "Max", w: 95, c: 95}
                 ]
                 Rectangle {
                     id: presetChip
@@ -121,7 +121,8 @@ Rectangle {
                     StyledText {
                         id: presetLabel
                         anchors.centerIn: parent
-                        text: presetChip.modelData.label
+                        // Shows the values a click really applies, after clamping to this machine's limits.
+                        text: presetChip.modelData.name + " · " + presetChip.targetW + " W / " + presetChip.targetC + "°C"
                         font.pixelSize: Theme.fontSizeXSmall
                         font.weight: presetChip.activeDraft ? Font.Bold : Font.Medium
                         font.features: ({tnum: 1})

@@ -22,26 +22,37 @@ ShellRoot {
         {name:"controls-classic",classic:true},
         {name:"controls-reduced",reduced:true},
         {name:"fans-dark",fans:true}, {name:"fans-light",fans:true,light:true},
-        {name:"fans-large",fans:true,scale:2}
+        {name:"fans-large",fans:true,scale:2},
+        {name:"gpu-asleep",gpu:true,asleep:true}, {name:"gpu-asleep-light",gpu:true,asleep:true,light:true},
+        {name:"fans-asleep",fans:true,asleep:true},
+        {name:"custom",mode:"Custom"}, {name:"gmode",mode:"G-Mode",light:true},
+        {name:"device-name",deviceName:"Study laptop",light:true}
     ]
     function check(ok,message){if(!ok)throw new Error(message);}
     function named(item,name){if(item?.objectName===name)return item;for(var child of item?.children??[]){var found=named(child,name);if(found)return found;}return null;}
     function advance(){
         scene++;
-        if(scene>=scenes.length){console.info("DELL_SMOKE_PASS: 9 inert native screenshots captured");Qt.quit();return;}
+        if(scene>=scenes.length){console.info("DELL_SMOKE_PASS: "+scenes.length+" inert native screenshots captured");Qt.quit();return;}
         var next=scenes[scene];fans=!!next.fans;
         Theme.isLightMode=!!next.light;Theme.fontScale=next.scale??Number(Quickshell.env("DELL_VISUAL_FONT_SCALE")||1.23);
         SettingsData.interfaceStyle=next.classic?"classic":"expressive";SettingsData.reduceMotion=!!next.reduced;
         panel.width=next.width??728;
         named(panel,"panelViewport").contentY=0;
+        SettingsData.setPluginSetting("dellG15","deviceName",next.deviceName??"");
+        var deck=named(panel,"thermalDeck");if(deck)deck.selectedSensor=next.gpu?"gpu":"cpu";
         canvas.width=fans?(next.scale===2?940:728):panel.width+32;
         canvas.height=fans?(next.scale===2?340:220):panel.height+32;
-        refreshSample();
+        refreshSample(next);
         capture.start();
     }
-    function refreshSample(){
-        var stamp=Date.now();Dell.DellService.snapshot={mode:"Balanced",turbo_mode:"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,tcc_target_c:85,cpu_power_w:12.4,gpu_power_w:18,gpu_vram_used_mb:512,gpu_utilization_pct:37,
-            sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:52,cpu_rpm:1800,gpu_rpm:2400}};
+    function refreshSample(next){
+        var stamp=Date.now(),opt=next??{},asleep=!!opt.asleep,mode=opt.mode??"Balanced";
+        var limits={power_min_w:15,power_max_w:50,target_min_c:65,target_max_c:90};
+        Dell.DellService.snapshot={mode:mode,turbo_mode:mode==="G-Mode"?"full":"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,
+            tcc_target_c:mode==="Custom"?80:85,power_limit_w:mode==="Custom"?35:45,cpu_power_w:12.4,device_model:"Dell G15 5520",
+            custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null},
+            gpu_suspended:asleep,gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:37,
+            sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400}};
         Dell.DellService.now=stamp;Dell.DellService.healthy=true;
     }
     // Declared before its first use: a PluginComponent completes while a later
@@ -76,6 +87,7 @@ ShellRoot {
         id:fanReadings
         // Visual fixture adapter: retain real Model validation without acquiring a backend lease.
         property int telemetrySubscribers:0
+        readonly property bool gpuAsleep: Dell.DellService.gpuAsleep
         property var snapshot:null
         function sensorNumber(key){return Dell.DellService.sensorNumber(key);}
     }
