@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 – 2026-12-04
+
+- Fixed: with CPU tuning on but its permissions missing (no `system/install.sh`, or not logged back in), every mode switch failed with "Permission denied" on the RAPL power limit, and the panel warned "Startup CPU policy isn't verified". Modes now switch without the CPU step, the tuning tab says what's missing and how to fix it, and tuning can't be turned on until it can work.
+- Modes your laptop lacks, according to AWCC's device list, are greyed out in the panel, skipped by Alt+Q and refused by `awcc-controls set`.
+- `system/update.sh` updates everything in one go.
+
 ## 1.0.2 – 2026-12-04
 
 - Redrawn CPU and GPU glyphs that stay readable at bar size (the CPU chip no longer looks like a gear).

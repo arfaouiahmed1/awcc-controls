@@ -81,6 +81,16 @@ It asks for sudo once and:
 
 Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → AWCC Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
 
+## Updating
+
+From your clone:
+
+```sh
+sh system/update.sh              # or --no-pull to install what's checked out
+```
+
+It runs `git pull --ff-only`, moves any old Dell G15 Controls settings over, reinstalls the backend (keeping a backup), replaces `~/.config/dms/plugins/awccControls` (a symlink to the clone is left alone) and restarts DMS. It never uses sudo. If the permission files from step 4 differ from the installed ones, it says so; run `sh system/install.sh` again and log back in.
+
 ## Upgrading from Dell G15 Controls
 
 AWCC Controls was called Dell G15 Controls before 1.0.1 (plugin id `dellG15`; before 1.0 the bar fans were the separate `dellCpuFan` and `dellGpuFan` plugins). One script moves your bar entries, desktop widgets, plugin settings, pop-up position and backend state to the new names:

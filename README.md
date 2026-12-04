@@ -101,6 +101,14 @@ Then:
 2. Add **Thermal mode**, **CPU fan** and **GPU fan** to your bar in Settings → Bar.
 3. Optional: run `sh system/setup-shortcuts.sh` for Alt+Q. It shows the commands and asks first.
 
+To update later, from the same folder:
+
+```sh
+sh system/update.sh
+```
+
+It pulls the latest code, reinstalls the backend and the plugin, moves old Dell G15 Controls settings over, and restarts DMS. No sudo; if the CPU tuning permissions changed, it tells you to run `system/install.sh` again.
+
 The [install guide](docs/INSTALL.md) covers CPU tuning permissions, desktop widgets, upgrading and uninstalling.
 
 ## Usage
@@ -139,8 +147,8 @@ Anything else is untested. Please [send a hardware report](https://github.com/ar
 **Thermal modes (any CPU).** The backend drives [AWCC for Linux](https://github.com/tr1xem/AWCC), so modes work only where AWCC works:
 
 - AWCC needs the `acpi_call` kernel module (`acpi_call-dkms` on Arch-based distros). DKMS modules have to rebuild on every kernel update and can fail on new kernels; with Secure Boot on they must also be signed. If `acpi_call` is missing, AWCC (and this plugin) can't switch modes.
-- The plugin offers a fixed set of five modes: Battery Saver, Quiet, Balanced, Performance and G-Mode. It does not show other modes AWCC knows about (Cool, Full Speed), even if your laptop has them.
-- If your laptop lacks one of the five, picking it fails the firmware read-back and shows an error. Nothing else changes, and the mode you were in stays.
+- The plugin knows five modes: Battery Saver, Quiet, Balanced, Performance and G-Mode. It does not show other modes AWCC knows about (Cool, Full Speed), even if your laptop has them.
+- Which of the five your laptop has comes from AWCC's device list (`/etc/awcc/database.json`). Missing ones are greyed out in the panel and skipped by Alt+Q. A laptop that isn't in the list gets all five; picking one it lacks fails the firmware read-back and shows an error, and the mode you were in stays.
 - Reading the mode and fan offsets uses the kernel's `alienware-wmi` driver when it's loaded, and falls back to the `awcc` command when it isn't.
 
 **CPU tuning (Intel only, off by default).** It writes Intel-specific controls: `intel_pstate` (`no_turbo`, `max_perf_pct`), RAPL package power limits and the TCC temperature offset.
