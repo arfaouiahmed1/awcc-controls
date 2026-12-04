@@ -486,6 +486,7 @@ def safe_cpu_fallback(reason):
     """
     global _session_deadline
     print(f"CPU safety fallback: {reason}", file=sys.stderr, flush=True)
+    _mark_tuned()
     try:
         _clear_custom()
     except OSError as error:
@@ -627,6 +628,7 @@ def custom_policy_status(current=None):
 def _apply_custom_controls(policy, turbo='full'):
     if turbo not in ('off', 'efficient', 'full'):
         return False
+    _mark_tuned()
     if read_turbo() is not False:
         result = run_awcc(['setturbo', '0'])
         if result['exit'] != 0 or result['timed_out'] or read_turbo() is not False:
@@ -652,6 +654,9 @@ def _apply_custom_controls(policy, turbo='full'):
 def apply_custom_policy(power_w, target_c):
     global _session_deadline
     policy = _validate_custom(power_w, target_c)
+    if not tuning_enabled():
+        print("Error: Custom needs CPU tuning; turn it on first", file=sys.stderr)
+        return None
     started = time.monotonic()
     with CliLock():
         previous = load_custom_policy()
@@ -699,8 +704,9 @@ def apply_turbo_policy(profile, mode=None):
     if profile not in TURBO_TARGET_C:
         print(f"Error: invalid turbo policy '{profile}'", file=sys.stderr)
         return False
-    power_limits = MODE_POWER_W.get(mode, TURBO_POWER_W[profile])
-    target_c = MODE_TARGET_C.get(mode, TURBO_TARGET_C[profile])
+    tuning = mode_tuning(mode) if mode in MODE_POWER_W else None
+    power_limits = (tuning["pl1"], tuning["pl2"]) if tuning else TURBO_POWER_W[profile]
+    target_c = tuning["tcc"] if tuning else TURBO_TARGET_C[profile]
     if not _apply_turbo_policy(profile, power_w=power_limits, target_c=target_c):
         safe_cpu_fallback(f"failed to apply {profile}")
         return False
@@ -708,6 +714,7 @@ def apply_turbo_policy(profile, mode=None):
 
 
 def _apply_turbo_policy(profile, power_w=None, target_c=None):
+    _mark_tuned()
     caps = {"off": 100, "efficient": EFFICIENT_TURBO_PCT, "full": 100}
     wanted_turbo = profile != "off"
     power_limits = power_w if power_w is not None else TURBO_POWER_W[profile]
@@ -754,6 +761,8 @@ def governor_loop():
 
 def resume_reapply():
     """Re-apply verified hardware TCC Offset and static RAPL limits after suspend/hibernate."""
+    if not tuning_enabled():
+        return "skipped: CPU tuning is off"
     with CliLock():
         boot_id, _, marker = _boot_context()
         if not marker or marker["boot_id"] != boot_id or marker["status"] != "complete":
@@ -766,7 +775,7 @@ def resume_reapply():
         current = get_current_mode(prefer_sysfs=False)
         turbo = read_turbo_mode()
         if turbo not in ("off", "efficient", "full"):
-            turbo = MODE_DEFAULT_TURBO.get(current, "efficient")
+            turbo = (mode_tuning(current) or {}).get("turbo", "efficient")
         if current == "Custom":
             active = _active_custom()
             if not active or marker.get("mode") != "Custom":
@@ -801,7 +810,9 @@ def _set_epp(value):
 
 def apply_efficiency_policy(mode):
     """Best-effort CPU energy preference. GPU policy is deliberately not managed."""
-    epp = EPP_BY_MODE.get(mode)
+    if not tuning_enabled():
+        return True
+    epp = (mode_tuning(mode) or {}).get("epp")
     if epp and not _set_epp(epp):
         print("Note: energy preference not writable (install the tmpfiles rule)", file=sys.stderr)
         return False
@@ -810,11 +821,240 @@ def apply_efficiency_policy(mode):
 
 def apply_mode_policy(mode):
     _clear_custom()
+    enabled = tuning_enabled()
     if mode == "G-Mode" and not verify_gmode_fans():
-        safe_cpu_fallback("G-Mode fan boost verification failed")
+        if enabled:
+            safe_cpu_fallback("G-Mode fan boost verification failed")
         return False
-    profile = MODE_DEFAULT_TURBO.get(mode)
-    return profile is not None and apply_turbo_policy(profile, mode=mode)
+    if not enabled:
+        return True
+    tuning = mode_tuning(mode)
+    return tuning is not None and apply_turbo_policy(tuning["turbo"], mode=mode)
+
+
+# --- Optional CPU tuning ------------------------------------------------------------------------
+# Off by default: the plugin then only switches firmware thermal modes and reads sensors. When on,
+# each mode applies its own power limits, temperature ceiling, turbo level and energy preference.
+TUNING_FILE_NAME = "tuning.json"
+STOCK_FILE_NAME = "stock-cpu.json"
+TUNED_BOOT_NAME = "tuned-boot.json"
+EPP_CHOICES = ("power", "balance_power", "balance_performance", "performance")
+TUNING_POWER_RANGE = (5, 115)
+MODE_KEYS = {"battery": "Battery Saver", "quiet": "Quiet", "balanced": "Balanced",
+             "performance": "Performance", "gmode": "G-Mode"}
+
+
+def default_mode_tuning(mode):
+    pl1, pl2 = MODE_POWER_W[mode]
+    return {"pl1": pl1, "pl2": pl2, "tcc": MODE_TARGET_C[mode], "turbo": MODE_DEFAULT_TURBO[mode], "epp": EPP_BY_MODE[mode]}
+
+
+def tcc_range():
+    """Temperature ceilings this CPU can actually enforce through its TCC offset."""
+    critical = read_cpu_package_critical_temp()
+    device = find_tcc_cooling_device()
+    if critical is None or device is None:
+        return None
+    try:
+        maximum = int((device / "max_state").read_text())
+    except (OSError, ValueError):
+        return None
+    low, high = max(65, critical - maximum), min(95, critical)
+    return (low, high) if low <= high else None
+
+
+def validate_mode_tuning(entry, ceiling=None):
+    if not isinstance(entry, dict):
+        raise ValueError("mode tuning must be an object")
+    pl1, pl2, tcc = entry.get("pl1"), entry.get("pl2"), entry.get("tcc")
+    low, high = TUNING_POWER_RANGE
+    if not all(type(v) is int for v in (pl1, pl2, tcc)) or not low <= pl1 <= pl2 <= high:
+        raise ValueError(f"power limits must be whole watts from {low} to {high}, sustained no higher than boost")
+    tlow, thigh = ceiling or (65, 95)
+    if not tlow <= tcc <= thigh:
+        raise ValueError(f"temperature ceiling must be {tlow}-{thigh} C")
+    if entry.get("turbo") not in TURBO_TARGET_C:
+        raise ValueError("turbo must be off, efficient or full")
+    if entry.get("epp") not in EPP_CHOICES:
+        raise ValueError("energy preference must be one of " + ", ".join(EPP_CHOICES))
+    return {key: entry[key] for key in ("pl1", "pl2", "tcc", "turbo", "epp")}
+
+
+def _read_state_json(name):
+    """An owned 0600 JSON object from the state directory, or None."""
+    path = STATE_DIR / name
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            return None
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _tuning_overrides():
+    data = _read_state_json(TUNING_FILE_NAME) or {}
+    saved = data.get("modes") if isinstance(data.get("modes"), dict) else {}
+    overrides = {}
+    for mode in MODE_POWER_W:
+        try:
+            overrides[mode] = validate_mode_tuning(saved[mode])
+        except (KeyError, ValueError):
+            pass
+    return overrides
+
+
+def load_tuning():
+    data = _read_state_json(TUNING_FILE_NAME) or {}
+    overrides = _tuning_overrides()
+    return {"enabled": data.get("enabled") is True,
+            "modes": {mode: overrides.get(mode) or default_mode_tuning(mode) for mode in MODE_POWER_W},
+            "customised": sorted(overrides)}
+
+
+def tuning_enabled():
+    return load_tuning()["enabled"]
+
+
+def mode_tuning(mode):
+    return load_tuning()["modes"].get(mode)
+
+
+def _save_tuning(enabled, overrides):
+    _write_custom_file(TUNING_FILE_NAME, {"enabled": bool(enabled), "modes": overrides})
+
+
+def _mark_tuned():
+    """Record that this boot's CPU values were changed, so they can't be mistaken for stock."""
+    try:
+        _write_custom_file(TUNED_BOOT_NAME, {"boot_id": BOOT_ID_PATH.read_text().strip()})
+    except (OSError, ValueError, RuntimeError):
+        pass
+
+
+def _tuned_this_boot():
+    try:
+        boot_id = BOOT_ID_PATH.read_text().strip()
+        _, _, marker = _boot_context()
+    except (OSError, ValueError, RuntimeError):
+        return True
+    tuned = _read_state_json(TUNED_BOOT_NAME)
+    # Older versions tuned on every boot and only left the boot marker behind.
+    return bool((tuned and tuned.get("boot_id") == boot_id) or (marker and marker.get("boot_id") == boot_id))
+
+
+def _read_epp():
+    try:
+        value = (CPUFREQ_BASE / "cpu0/cpufreq/energy_performance_preference").read_text().strip()
+    except OSError:
+        return None
+    return value if value in EPP_CHOICES else None
+
+
+def _read_raw_limits(domain):
+    try:
+        return [int(_rapl_constraint(domain, name).read_text().strip()) for name in ("long_term", "short_term")]
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def capture_stock():
+    return {"boot_id": BOOT_ID_PATH.read_text().strip(), "clean": not _tuned_this_boot(),
+            "rapl_uw": [_read_raw_limits(domain) if domain.exists() else None for domain in RAPL_PATHS],
+            "tcc_offset": read_tcc_offset(), "max_perf_pct": read_max_perf(), "turbo": read_turbo(), "epp": _read_epp()}
+
+
+def _restore_raw_limits(domain, pl1_uw, pl2_uw):
+    current = _read_raw_limits(domain)
+    if current is None:
+        return False
+    order = (("long_term", pl1_uw), ("short_term", pl2_uw)) if pl2_uw < current[0] else (("short_term", pl2_uw), ("long_term", pl1_uw))
+    try:
+        for name, value in order:
+            _rapl_constraint(domain, name).write_text(f"{value}\n")
+    except (OSError, AttributeError):
+        return False
+    return _read_raw_limits(domain) == [pl1_uw, pl2_uw]
+
+
+def restore_stock(stock):
+    """Write back the values captured before tuning was first turned on. Caller holds CliLock."""
+    ok = True
+    if read_turbo() is not False:
+        result = run_awcc(["setturbo", "0"])
+        ok = ok and result["exit"] == 0 and not result["timed_out"]
+    for domain, raw in zip(RAPL_PATHS, stock.get("rapl_uw") or []):
+        if domain.exists() and isinstance(raw, list) and len(raw) == 2 and all(type(v) is int and v > 0 for v in raw):
+            ok = _restore_raw_limits(domain, *raw) and ok
+    if type(stock.get("tcc_offset")) is int:
+        ok = set_tcc_offset(stock["tcc_offset"]) and ok
+    if type(stock.get("max_perf_pct")) is int and 1 <= stock["max_perf_pct"] <= 100:
+        ok = set_max_perf(stock["max_perf_pct"]) and ok
+    if stock.get("epp") in EPP_CHOICES:
+        ok = _set_epp(stock["epp"]) and ok
+    if stock.get("turbo") is True:
+        result = run_awcc(["setturbo", "1"])
+        ok = ok and result["exit"] == 0 and not result["timed_out"] and read_turbo() is True
+    return ok
+
+
+def set_tuning(enabled):
+    """Turn CPU tuning on (save stock values, apply the current mode) or off (restore them)."""
+    with CliLock():
+        state = load_tuning()
+        overrides = _tuning_overrides()
+        if enabled:
+            if state["enabled"]:
+                return "on"
+            _write_custom_file(STOCK_FILE_NAME, capture_stock())
+            _save_tuning(True, overrides)
+            current = get_current_mode(prefer_sysfs=False)
+            if current in MODE_POWER_W:
+                if not apply_mode_policy(current):
+                    return None
+                apply_efficiency_policy(current)
+                remember_manual_policy(current)
+            return "on"
+        if not state["enabled"]:
+            return "off"
+        stock = _read_state_json(STOCK_FILE_NAME)
+        _clear_custom()
+        restored = bool(stock and stock.get("clean") is True and restore_stock(stock))
+        _save_tuning(False, overrides)
+        return "off: stock values restored" if restored else "off: reboot to return to firmware defaults"
+
+
+def set_mode_tuning(key, entry):
+    mode = MODE_KEYS.get(key)
+    if mode is None:
+        raise ValueError("mode must be one of " + ", ".join(MODE_KEYS))
+    entry = validate_mode_tuning(entry, tcc_range())
+    with CliLock():
+        overrides = _tuning_overrides()
+        if entry == default_mode_tuning(mode):
+            overrides.pop(mode, None)
+        else:
+            overrides[mode] = entry
+        enabled = tuning_enabled()
+        _save_tuning(enabled, overrides)
+        if enabled and get_current_mode(prefer_sysfs=False) == mode:
+            if not apply_mode_policy(mode):
+                return None
+            apply_efficiency_policy(mode)
+        return entry
+
+
+def tuning_status():
+    state = load_tuning()
+    stock = _read_state_json(STOCK_FILE_NAME)
+    ceiling = tcc_range()
+    return dict(state, defaults={mode: default_mode_tuning(mode) for mode in MODE_POWER_W},
+                limits={"power_min_w": TUNING_POWER_RANGE[0], "power_max_w": TUNING_POWER_RANGE[1],
+                        "tcc_min_c": ceiling[0] if ceiling else None, "tcc_max_c": ceiling[1] if ceiling else None},
+                epp_choices=list(EPP_CHOICES),
+                stock={"saved": stock is not None, "clean": bool(stock and stock.get("clean") is True)})
+
 
 
 def set_mode(target):
@@ -934,7 +1174,7 @@ def remember_manual_policy(mode):
     Also provides explicit recovery after a failed startup: select a normal preset,
     then restart the governor. Called under the same CliLock as the verified action.
     """
-    if _boot_initializing or mode not in NORMAL_CYCLE + ["G-Mode", "Custom"]:
+    if _boot_initializing or mode not in NORMAL_CYCLE + ["G-Mode", "Custom"] or not tuning_enabled():
         return
     boot_id, marker, _ = _boot_context()
     _write_boot_marker(marker, boot_id, "complete", mode)
@@ -977,6 +1217,8 @@ def boot_start(ready_timeout=30, adopt_current=False):
     Normal new-boot startup always chooses Balanced; same-boot restarts preserve manual choices.
     """
     global _boot_initializing, _session_deadline
+    if not tuning_enabled():
+        return "stock: CPU tuning is off"
     old_deadline = _session_deadline
     _session_deadline = time.monotonic() + ready_timeout + 40
     readiness_deadline = time.monotonic() + ready_timeout
@@ -1011,7 +1253,8 @@ def boot_start(ready_timeout=30, adopt_current=False):
                         raise
                     finally:
                         _boot_initializing = False
-                    print(f"Boot policy verified: {target}, turbo={MODE_DEFAULT_TURBO[target]}, target={MODE_TARGET_C[target]} C", flush=True)
+                    tuning = mode_tuning(target)
+                    print(f"Boot policy verified: {target}, turbo={tuning['turbo']}, target={tuning['tcc']} C", flush=True)
                     return "initialized " + target
                 if time.monotonic() >= readiness_deadline:
                     # AWCC/sysfs is unready: try CPU-only safety, never guess/set a firmware mode.
@@ -1630,6 +1873,7 @@ def get_status_dict(include_telemetry=True):
         "power_limit_w": limits[0] if limits else None,
         "power_limit_short_w": limits[1] if limits else None,
         "device_model": read_device_model(),
+        "tuning": tuning_status(),
     }
     if not include_telemetry:
         return data
@@ -1673,6 +1917,9 @@ def cmd_turbo(arg=None):
         want = "full"
     else:
         print(f"Error: turbo expects [off|efficient|full|toggle], got '{arg}'", file=sys.stderr)
+        return None
+    if not tuning_enabled():
+        print("Error: turbo control needs CPU tuning; turn it on first", file=sys.stderr)
         return None
     with CliLock():
         if want is None:
@@ -1836,6 +2083,29 @@ def main():
             print(f'Error: {error}', file=sys.stderr); sys.exit(2)
         if result is None: sys.exit(1)
         print(json.dumps(result))
+    elif a == "tuning":
+        args = sys.argv[2:]
+        try:
+            if args == ["status"]:
+                print(json.dumps(tuning_status(), indent=2)); return
+            if args in (["on"], ["off"]):
+                result = set_tuning(args[0] == "on")
+            elif len(args) == 7 and args[0] == "set":
+                result = set_mode_tuning(args[1], {"pl1": int(args[2]), "pl2": int(args[3]), "tcc": int(args[4]),
+                                                   "turbo": args[5], "epp": args[6]})
+            elif len(args) == 2 and args[0] == "reset":
+                if args[1] not in MODE_KEYS:
+                    raise ValueError("mode must be one of " + ", ".join(MODE_KEYS))
+                result = set_mode_tuning(args[1], default_mode_tuning(MODE_KEYS[args[1]]))
+            else:
+                raise ValueError("usage: tuning status | on | off | set <mode> <pl1_w> <pl2_w> <ceiling_c> <off|efficient|full> <epp> | reset <mode>")
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr); sys.exit(2)
+        except (RuntimeError, OSError) as error:
+            print(f"Error: {error}", file=sys.stderr); sys.exit(1)
+        if result is None:
+            sys.exit(1)
+        print(json.dumps(result) if isinstance(result, dict) else result)
     elif a == "boot-start":
         if sys.argv[2:] not in ([], ["--current"]):
             print("Error: usage: boot-start [--current]", file=sys.stderr)
@@ -1941,7 +2211,7 @@ def main():
             print("Error: usage: fan-boost get | fan-boost [cpu|gpu] get | fan-boost [cpu|gpu] [0|15|30|50]", file=sys.stderr)
             sys.exit(2)
     else:
-        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]]", file=sys.stderr)
+        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|tuning status|on|off|set ...|reset <mode>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]]", file=sys.stderr)
         sys.exit(2)
 
 

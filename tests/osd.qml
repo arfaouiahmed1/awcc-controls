@@ -67,12 +67,26 @@ ShellRoot {
                     check(stage.position % 4 === 1, "reduced motion: the strip jumps straight to Quiet");
                     fake.queueTargets = []; fake.displayIdentity = {mode: "Quiet", turbo: "efficient"};
                     SettingsData.reduceMotion = false;
-                    console.info("DELL_SMOKE_PASS: mode pop-up applies, confirms every mode and reports a full queue");
-                    Qt.quit(); return;
+                    if (Quickshell.env("DELL_TEST_VISUAL") !== "1") {
+                        console.info("DELL_SMOKE_PASS: mode pop-up applies, confirms every mode and reports a full queue");
+                        Qt.quit(); return;
+                    }
+                } else if (step >= 4 + root.modes.length) {
+                    // Visual only: alternate "set state" and "capture" ticks.
+                    var shots = [["Performance", true], ["G-Mode", true], ["G-Mode", false], ["Custom", true], ["Custom", false]];
+                    var n = step - 4 - root.modes.length, shot = shots[Math.floor(n / 2)];
+                    if (!shot) { console.info("DELL_SMOKE_PASS: mode pop-up screenshots saved"); Qt.quit(); return; }
+                    if (n % 2 === 0) {
+                        if (shot[1]) fake.queueTargets = [shot[0]];
+                        else { fake.queueTargets = []; fake.displayIdentity = {mode: shot[0], turbo: "full"}; }
+                    } else {
+                        var name = "osd-" + shot[0].toLowerCase().replace(" ", "-") + (shot[1] ? "-applying" : "");
+                        root.osd.contentLoader.item.grabToImage(r => r.saveToFile(Quickshell.env("DELL_SHOT_DIR") + "/" + name + ".png"));
+                    }
                 }
                 step++;
             } catch (error) { console.error("DELL_SMOKE_FAIL: " + error.message); Qt.quit(); }
         }
     }
-    Timer { interval: 15000; running: true; onTriggered: { console.error("DELL_SMOKE_FAIL: osd timeout"); Qt.quit(); } }
+    Timer { interval: 30000; running: true; onTriggered: { console.error("DELL_SMOKE_FAIL: osd timeout"); Qt.quit(); } }
 }

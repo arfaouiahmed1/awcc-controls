@@ -99,6 +99,9 @@ class CpuPolicyTests(unittest.TestCase):
         output2 = contextlib.redirect_stdout(io.StringIO())
         output2.__enter__()
         self.addCleanup(output2.__exit__, None, None, None)
+        # These tests cover the tuned behaviour; stock (tuning off) is covered in test_tuning.py.
+        if getattr(self, "tuning_on", True):
+            self.m._save_tuning(True, {})
 
     def put(self, path, value):
         path = Path(path)

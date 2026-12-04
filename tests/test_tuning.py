@@ -1,0 +1,138 @@
+"""CPU tuning switch, stock restore and per-mode values, against temporary sysfs and fake AWCC only."""
+import json
+import test_boot_policy as fixtures
+
+
+class StockModeTests(fixtures.CpuPolicyTests):
+    tuning_on = False
+
+    def snapshot(self):
+        return (self.m.read_power_limits(), self.m.read_tcc_offset(), self.m.read_max_perf(),
+                self.m.read_turbo(), self.m._read_epp())
+
+    def test_off_by_default_and_reported(self):
+        status = self.m.tuning_status()
+        self.assertFalse(status["enabled"])
+        self.assertEqual(status["modes"]["Balanced"], self.m.default_mode_tuning("Balanced"))
+        self.assertEqual(status["limits"]["power_max_w"], 115)
+
+    def test_stock_mode_switches_firmware_mode_without_cpu_writes(self):
+        before = self.snapshot()
+        self.assertEqual(self.m.set_mode("quiet"), "Quiet")
+        self.assertEqual(self.mode, "Quiet")
+        self.assertEqual(self.snapshot(), before, "power limits, TCC, max_perf, turbo and EPP untouched")
+        self.assertNotIn(["setturbo", "0"], self.calls)
+
+    def test_stock_mode_refuses_turbo_and_custom(self):
+        before = self.snapshot()
+        self.assertIsNone(self.m.cmd_turbo("full"))
+        self.assertIsNone(self.m.apply_custom_policy(35, 80))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_stock_boot_and_resume_do_nothing(self):
+        before = self.snapshot()
+        self.assertEqual(self.m.boot_start(0), "stock: CPU tuning is off")
+        self.assertEqual(self.m.resume_reapply(), "skipped: CPU tuning is off")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.mode, "Balanced")
+
+    def test_turning_on_saves_clean_stock_and_applies_the_mode(self):
+        stock = self.snapshot()
+        self.assertEqual(self.m.set_tuning(True), "on")
+        saved = self.m._read_state_json("stock-cpu.json")
+        self.assertTrue(saved["clean"])
+        self.assertEqual(self.m.read_power_limits(), (45, 65), "Balanced defaults applied")
+        self.assertNotEqual(self.snapshot(), stock)
+        self.assertEqual(self.m.set_tuning(False), "off: stock values restored")
+        self.assertEqual(self.snapshot(), stock, "every captured value is written back")
+        self.assertFalse(self.m.tuning_enabled())
+
+    def test_values_already_tuned_this_boot_are_not_called_stock(self):
+        # An older version tuned this boot and left its boot marker.
+        boot_id, marker, _ = self.m._boot_context()
+        self.m._write_boot_marker(marker, boot_id, "complete", "Balanced")
+        self.m.set_tuning(True)
+        self.assertFalse(self.m._read_state_json("stock-cpu.json")["clean"])
+        self.m.set_power_limits(20, 20)
+        self.assertEqual(self.m.set_tuning(False), "off: reboot to return to firmware defaults")
+        self.assertEqual(self.m.read_power_limits(), (20, 20), "nothing is 'restored' from tuned values")
+
+    def test_stock_restore_handles_limits_above_the_tuning_range(self):
+        for domain in self.m.RAPL_PATHS:
+            self.put(domain / "constraint_0_power_limit_uw", "130000000")
+            self.put(domain / "constraint_1_power_limit_uw", "157000000")
+        self.m.set_tuning(True)
+        self.m.set_tuning(False)
+        self.assertEqual(self.m._read_raw_limits(self.m.RAPL_PATHS[0]), [130000000, 157000000])
+
+    def test_tampered_stock_file_is_ignored(self):
+        self.m.set_tuning(True)
+        path = self.m.STATE_DIR / "stock-cpu.json"
+        path.chmod(0o644)
+        self.assertEqual(self.m.set_tuning(False), "off: reboot to return to firmware defaults")
+
+
+class ModeTuningTests(fixtures.CpuPolicyTests):
+    def test_custom_values_apply_to_the_active_mode_and_persist(self):
+        entry = {"pl1": 40, "pl2": 60, "tcc": 85, "turbo": "full", "epp": "balance_power"}
+        self.assertEqual(self.m.set_mode_tuning("balanced", entry), entry)
+        self.assertEqual(self.m.read_power_limits(), (40, 60))
+        self.assertEqual(self.m.read_tcc_offset(), 15)
+        self.assertEqual(self.m.read_turbo_mode(), "full")
+        self.assertEqual(self.m._read_epp(), "balance_power")
+        self.assertEqual(self.m.load_tuning()["customised"], ["Balanced"])
+        self.m.set_mode("quiet")
+        self.assertEqual(self.m.read_power_limits(), (30, 35), "other modes keep their defaults")
+        self.m.set_mode("balanced")
+        self.assertEqual(self.m.read_power_limits(), (40, 60))
+
+    def test_editing_an_inactive_mode_writes_nothing_now(self):
+        before = self.m.read_power_limits()
+        self.m.set_mode_tuning("performance", {"pl1": 50, "pl2": 70, "tcc": 88, "turbo": "efficient", "epp": "performance"})
+        self.assertEqual(self.m.read_power_limits(), before)
+
+    def test_reset_returns_to_defaults(self):
+        self.m.set_mode_tuning("balanced", {"pl1": 40, "pl2": 60, "tcc": 85, "turbo": "full", "epp": "power"})
+        self.m.set_mode_tuning("balanced", self.m.default_mode_tuning("Balanced"))
+        self.assertEqual(self.m.load_tuning()["customised"], [])
+        self.assertEqual(self.m.read_power_limits(), (45, 65))
+
+    def test_invalid_values_are_rejected_before_any_write(self):
+        good = {"pl1": 40, "pl2": 60, "tcc": 85, "turbo": "full", "epp": "power"}
+        for bad in ({"pl1": 70}, {"pl1": 4}, {"pl2": 116}, {"tcc": 64}, {"tcc": 96}, {"pl1": 40.5},
+                    {"turbo": "max"}, {"epp": "fast"}, {"pl1": True}, {"tcc": "85"}):
+            with self.subTest(bad=bad):
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    self.m.set_mode_tuning("balanced", dict(good, **bad))
+                self.assertEqual(self.calls, [])
+        with self.assertRaises(ValueError):
+            self.m.set_mode_tuning("custom", good)
+
+    def test_tcc_ceiling_follows_what_the_cpu_can_enforce(self):
+        self.put("thermal/cooling_device0/max_state", 10)
+        self.assertEqual(self.m.tcc_range(), (90, 95))
+        with self.assertRaises(ValueError):
+            self.m.set_mode_tuning("balanced", {"pl1": 40, "pl2": 60, "tcc": 85, "turbo": "full", "epp": "power"})
+
+    def test_corrupt_tuning_file_falls_back_to_defaults_and_off(self):
+        path = self.m.STATE_DIR / "tuning.json"
+        path.write_text(json.dumps({"enabled": "yes", "modes": {"Balanced": {"pl1": 999}}, "schema": 1}))
+        self.assertFalse(self.m.tuning_enabled())
+        self.assertEqual(self.m.load_tuning()["modes"]["Balanced"], self.m.default_mode_tuning("Balanced"))
+        path.write_text("not json")
+        self.assertFalse(self.m.tuning_enabled())
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
+
+
+def load_tests(loader, tests, pattern):
+    """Run only the tests defined here, not the tuned-behaviour tests inherited from the fixture."""
+    import unittest
+    suite = unittest.TestSuite()
+    for cls in (StockModeTests, ModeTuningTests):
+        suite.addTests(cls(name) for name in loader.getTestCaseNames(cls) if name in cls.__dict__)
+    return suite

@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import qs.Common
 import qs.Widgets
 import qs.DCommon.Common as DC
+import qs.DCommon.Widgets
 import "." as Local
 
 // Mode pop-up drawn as a selector strip: the four presets sit in a row and the strip moves one notch per
@@ -22,7 +23,8 @@ DOSD {
         "Performance": Theme.secondary, "Custom": Theme.secondary, "G-Mode": Theme.error})
 
     readonly property real slot: 112
-    osdWidth: slot * 3
+    readonly property bool specialMode: ["Custom", "G-Mode"].indexOf(shownMode) >= 0
+    osdWidth: specialMode ? 216 : slot * 3
     osdHeight: 86
     autoHideInterval: 2200
     enableMouseInteraction: false
@@ -126,25 +128,54 @@ DOSD {
                 }
             }
         }
-        // Custom and G-Mode are not on the strip; they stand alone in the middle.
-        Column {
+        // Custom and G-Mode are not on the strip: a compact card, the icon on an expressive M3 shape
+        // that spins while the change is applied and lands with a pop.
+        Row {
             objectName: "specialMode"
             visible: stage.special
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 14
-            spacing: 4
-            Local.LiquidGlyph {
-                anchors.horizontalCenter: parent.horizontalCenter
-                mode: root.shownMode
-                applying: stage.applying
-                animated: stage.animated
-                size: 28
-                color: root.tone
+            y: window.y + (window.height - height) / 2
+            spacing: Theme.spacingM
+            Item {
+                width: 50; height: 50
+                anchors.verticalCenter: parent.verticalCenter
+                DMaterialShape {
+                    id: blob
+                    objectName: "specialShape"
+                    anchors.fill: parent
+                    shape: root.shownMode === "G-Mode" ? "burst" : "cookie9"
+                    color: Theme.withAlpha(root.tone, Theme.isLightMode ? 0.18 : 0.26)
+                    RotationAnimator on rotation {
+                        running: stage.applying && stage.animated && blob.visible
+                        from: 0; to: 360; duration: root.shownMode === "G-Mode" ? 900 : 1600
+                        loops: Animation.Infinite
+                    }
+                }
+                Local.LiquidGlyph {
+                    anchors.centerIn: parent
+                    mode: root.shownMode
+                    applying: stage.applying
+                    animated: stage.animated
+                    size: 26
+                    color: root.tone
+                }
+                Connections {
+                    target: stage
+                    function onApplyingChanged() { if (!stage.applying && stage.animated && stage.special) land.restart(); }
+                }
+                ParallelAnimation {
+                    id: land
+                    RotationAnimation { target: blob; to: blob.rotation + 45; duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                    SequentialAnimation {
+                        NumberAnimation { target: blob; property: "scale"; to: 1.16; duration: 150; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: blob; property: "scale"; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2 }
+                    }
+                }
             }
             StyledText {
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
                 text: root.shownText
-                font.pixelSize: Theme.fontSizeSmall
+                font.pixelSize: Theme.fontSizeLarge
                 font.weight: Font.Bold
                 color: Theme.surfaceText
             }
@@ -156,7 +187,16 @@ DOSD {
             objectName: "applyingLine"
             readonly property real full: root.slot * 0.46
             property real phase: 0
-            property real amplitude: stage.applying ? 3 : 0
+            // The wave takes the character of the mode being applied.
+            readonly property var style: ({
+                "Battery Saver": {amp: 2, cycles: 1.5, period: 1500, form: "sine"},
+                "Quiet":         {amp: 1.4, cycles: 2, period: 1900, form: "sine"},
+                "Balanced":      {amp: 3, cycles: 3, period: 950, form: "sine"},
+                "Performance":   {amp: 3.6, cycles: 5, period: 420, form: "zigzag"},
+                "G-Mode":        {amp: 4, cycles: 6, period: 340, form: "surge"},
+                "Custom":        {amp: 3, cycles: 4, period: 800, form: "step"}
+            })[root.shownMode] ?? {amp: 3, cycles: 3, period: 900, form: "sine"}
+            property real amplitude: stage.applying ? style.amp : 0
             Behavior on amplitude { enabled: stage.animated; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
             anchors.horizontalCenter: parent.horizontalCenter
             y: window.y + window.height - 2
@@ -164,14 +204,23 @@ DOSD {
             height: 10
             NumberAnimation on phase {
                 running: stage.applying && stage.animated
-                from: 0; to: Math.PI * 2; duration: 700; loops: Animation.Infinite
+                from: 0; to: Math.PI * 2; duration: wave.style.period; loops: Animation.Infinite
+            }
+            function form(t) {
+                var a = t * Math.PI * 2 * style.cycles - phase;
+                switch (style.form) {
+                case "zigzag": return 2 / Math.PI * Math.asin(Math.sin(a));
+                case "step": return Math.tanh(3 * Math.sin(a)) / Math.tanh(3);
+                case "surge": return (Math.sin(a) + 0.45 * Math.sin(2.3 * a + phase * 1.7)) / 1.3;
+                default: return Math.sin(a);
+                }
             }
             readonly property string path: {
-                var out = "", steps = 24;
+                var out = "", steps = 40;
                 for (var k = 0; k <= steps; k++) {
                     var x = k / steps * width;
                     // Ends stay pinned to the centre line; the middle carries the wave.
-                    var y = height / 2 + amplitude * Math.sin(k / steps * Math.PI) * Math.sin(k / steps * Math.PI * 4 - phase);
+                    var y = height / 2 + amplitude * Math.sin(k / steps * Math.PI) * form(k / steps);
                     out += (k ? " L" : "M") + x.toFixed(1) + " " + y.toFixed(2);
                 }
                 return out;
