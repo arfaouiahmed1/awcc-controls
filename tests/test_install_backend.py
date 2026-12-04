@@ -135,6 +135,9 @@ case "$1" in -un) echo "{user}";; -u) echo 1000;; -nG) echo "{user} awcc-control
         self.assertIn("groupadd -f awcc-controls", log)
         self.assertIn("usermod -aG awcc-controls tester", log)
         self.assertIn("/etc/udev/rules.d/99-awcc-controls-tcc.rules", log)
+        self.assertIn("rm -f /etc/udev/rules.d/99-dell-g15-rapl.rules", log, "the pre-rename files are removed")
+        self.assertIn("/usr/lib/systemd/system-sleep/dell-g15-thermal", log)
+        self.assertLess(log.index("99-awcc-controls-rapl.rules"), log.index("99-dell-g15-rapl.rules"), "new rules go in before the old ones go")
 
     def test_system_install_rejects_unsafe_user_names_and_paths(self):
         for user, home in (("bad;rm -rf", None), ("tester", self.root / "home with space")):

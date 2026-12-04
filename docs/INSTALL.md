@@ -129,6 +129,14 @@ If CPU tuning was on, the script turns it off first, which puts the stock CPU va
 
 ## Troubleshooting
 
+Start with `python3 system/check.py`: it names what's missing and how to fix it. If that doesn't explain it, make a report and attach it to an issue:
+
+```sh
+python3 system/check.py --report    # writes awcc-controls-report.txt in the current folder
+```
+
+The report has your distro, kernel, laptop model, CPU, versions, the check results, the backend's status, CPU tuning permissions, the installed system files, and the last lines of the AWCC Controls and AWCC daemon logs. Your user name, host name and home folder are replaced, and it reads no serial numbers. Read it before you share it.
+
 - **The panel says the status is unavailable.** Run `awcc-controls json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
 - **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `awcc-controls`. If it's missing, log out and back in after `system/install.sh`.
 - **The GPU always shows Asleep, or never does.** "Asleep" comes from the NVIDIA device's runtime power state in `/sys/bus/pci/devices/*/power/runtime_status`. A GPU that never suspends is normal on some setups.

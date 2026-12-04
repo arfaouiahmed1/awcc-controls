@@ -141,7 +141,7 @@ Every setting and command is listed in [docs/CONFIGURATION.md](docs/CONFIGURATIO
 | Shell | DankMaterialShell (via Dux) on Hyprland 0.57 |
 | AWCC | `awcc-git` r419 from the AUR, `awccd.service` enabled, `acpi_call-dkms` |
 
-Anything else is untested. Please [send a hardware report](https://github.com/arfaouiahmed1/awcc-controls/issues/new?template=hardware-report.md) if you try it.
+Anything else is untested. If you try it, run `python3 system/check.py --report` and attach the file to a [hardware report](https://github.com/arfaouiahmed1/awcc-controls/issues/new?template=hardware-report.md).
 
 **Thermal modes (any CPU).** The backend drives [AWCC for Linux](https://github.com/tr1xem/AWCC), so modes work only where AWCC works:
 

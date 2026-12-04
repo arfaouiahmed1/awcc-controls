@@ -100,6 +100,36 @@ class SetupCheckTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("note  CPU tuning (optional) needs permissions: run sh system/install.sh", out)
 
+    def test_old_dell_g15_files_are_pointed_out(self):
+        self.healthy()
+        self.file("/etc/udev/rules.d/99-dell-g15-rapl.rules")
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("Files from Dell G15 Controls (before 1.0.1) are still installed: /etc/udev/rules.d/99-dell-g15-rapl.rules", out)
+
+    def test_the_report_has_every_section_and_nothing_that_names_the_person(self):
+        self.healthy()
+        backend = self.home / ".local/bin/awcc-controls"
+        backend.parent.mkdir(parents=True)
+        backend.write_text(f"#!/bin/sh\necho '{{\"mode\": \"Balanced\", \"path\": \"{self.home}/x\"}}'\n")
+        backend.chmod(0o755)
+        self.command("journalctl")
+        work = Path(self.tmp.name) / "work"
+        work.mkdir()
+        env = dict(os.environ, AWCC_CHECK_ROOT=str(self.root), HOME=str(self.home), PATH=str(self.bin))
+        env.pop("XDG_CONFIG_HOME", None)
+        result = subprocess.run(["/usr/bin/python3", str(PROJECT / "system/check.py"), "--report"], env=env, cwd=work,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = (work / "awcc-controls-report.txt").read_text()
+        for title in ("System", "Versions", "Checks", "Platform profiles", "Backend status", "CPU tuning permissions",
+                      "Files from system/install.sh", "Services", "Log: awcc-controls.service"):
+            self.assertIn("## " + title, report)
+        self.assertIn('"mode": "Balanced"', report)
+        self.assertNotIn(str(self.home), report, "the home folder is replaced")
+        self.assertIn('"path": "~/x"', report)
+        self.assertEqual([p.name for p in work.iterdir()], ["awcc-controls-report.txt"], "the report is the only file written")
+
     def test_it_never_changes_anything(self):
         self.healthy()
         before = sorted(str(p) for p in Path(self.tmp.name).rglob("*"))

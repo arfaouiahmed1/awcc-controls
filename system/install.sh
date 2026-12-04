@@ -25,6 +25,9 @@ sudo install -o root -g root -m 0644 "$here/99-awcc-controls-tcc.rules" /etc/ude
 sudo install -o root -g root -m 0644 "$here/awcc-controls-epp.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-epp.conf
 sudo install -o root -g root -m 0644 "$here/awcc-controls-pstate.tmpfiles.conf" /etc/tmpfiles.d/awcc-controls-pstate.conf
 sudo install -o root -g root -m 0755 "$hook" /usr/lib/systemd/system-sleep/awcc-controls
+# The same files under their Dell G15 Controls names (before 1.0.1); the new ones above replace them.
+sudo rm -f /etc/udev/rules.d/99-dell-g15-rapl.rules /etc/udev/rules.d/99-dell-g15-tcc.rules \
+    /etc/tmpfiles.d/dell-g15-epp.conf /etc/tmpfiles.d/dell-g15-pstate.conf /usr/lib/systemd/system-sleep/dell-g15-thermal
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=powercap --action=change
 sudo udevadm trigger --subsystem-match=thermal --action=add

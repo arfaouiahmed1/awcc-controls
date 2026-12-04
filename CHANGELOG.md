@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7 – 2026-12-04
+
+- `python3 system/check.py --report` writes a diagnostics file for bug reports: system, versions, the check results, backend status, CPU tuning permissions, installed system files and recent logs. User name, host name and home folder are replaced; no serial numbers are read.
+- `system/install.sh` removes the old Dell G15 Controls permission files and resume hook once the new ones are in, and the check points them out if they're still there.
+- The issue template asks for the report.
+
 ## 1.0.6 – 2026-12-04
 
 - `python3 system/check.py` checks what this machine has: AWCC, the `acpi_call` module (and Secure Boot), the AWCC daemon, whether the laptop is in AWCC's device list and which modes it has, the alienware-wmi driver, DMS, and CPU tuning. It prints a fix for each problem and changes nothing.
