@@ -114,7 +114,8 @@ class MigrateTests(unittest.TestCase):
 
     def test_old_dell_g15_ids_move_to_awcc_controls(self):
         self.write({"barConfigs": [{"leftWidgets": [{"id": "dellG15"}, "dellG15:cpu"], "rightWidgets": [{"id": "dellG15:gpu", "x": 1}]}],
-                    "desktopWidgetInstances": [{"widgetType": "dellG15", "config": {"sensor": "gpu"}}, {"widgetType": "clock"}]},
+                    "desktopWidgetInstances": [{"widgetType": "dellG15", "config": {"sensor": "gpu"}}, {"widgetType": "clock"}],
+                    "osdPositionOverrides": {"dellThermal": 3, "volume": 1}},
                    {"dellG15": {"panelWidth": 800, "deviceName": "Mine", "variants": [{"id": "cpu", "name": "My CPU"}]},
                     "awccControls": {"panelWidth": 760}})
         code, _ = self.run_script()
@@ -124,6 +125,7 @@ class MigrateTests(unittest.TestCase):
         self.assertEqual(settings["barConfigs"][0]["rightWidgets"], [{"id": "awccControls:gpu", "x": 1}])
         self.assertEqual([w["widgetType"] for w in settings["desktopWidgetInstances"]], ["awccControls", "clock"])
         self.assertEqual(settings["desktopWidgetInstances"][0]["config"], {"sensor": "gpu"})
+        self.assertEqual(settings["osdPositionOverrides"], {"awccThermal": 3, "volume": 1})
         self.assertNotIn("dellG15", plugins)
         self.assertEqual(plugins["awccControls"]["panelWidth"], 760, "a value the new plugin already stored wins")
         self.assertEqual(plugins["awccControls"]["deviceName"], "Mine", "old values fill in the rest")

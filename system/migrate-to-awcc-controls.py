@@ -46,6 +46,11 @@ def rename_widgets(node):
                     if isinstance(entry, dict) and entry.get("widgetType") == OLD_ID:
                         entry["widgetType"] = PLUGIN_ID
                         changed += 1
+            elif key == "osdPositionOverrides" and isinstance(value, dict) and "dellThermal" in value:
+                # The mode pop-up's saved position (Dux shells) follows the new OSD name.
+                value.setdefault("awccThermal", value["dellThermal"])
+                del value["dellThermal"]
+                changed += 1
             changed += rename_widgets(value)
     elif isinstance(node, list):
         for item in node:

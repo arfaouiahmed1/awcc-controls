@@ -145,7 +145,8 @@ FocusScope {
                         model:[{text:"Battery Saver",mode:"Battery Saver",value:"battery"},{text:"Quiet",mode:"Quiet",value:"quiet"},{text:"Balanced",mode:"Balanced",value:"balanced"},{text:"Performance",mode:"Performance",value:"performance"},{text:"Custom",mode:"Custom",value:"custom"}]
                         // Custom needs CPU tuning; hiding the tile (not rebuilding the list) keeps the other tiles alive.
                         customShown:root.service?.tuningOn ?? false
-                        controlsEnabled:(root.service?.canAct??false)&&root.service?.identity?.mode!=="G-Mode"
+                        // Presets stay usable in G-Mode: one click leaves it for that preset.
+                        controlsEnabled:root.service?.canAct??false
                         customSelected:root.customActive
                         customEnabled:(root.service?.canAct??false)&&root.identity?.mode!=="G-Mode"&&!!root.service?.customPolicy?.available
                         gmodeSelected:root.identity?.mode==="G-Mode"

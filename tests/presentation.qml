@@ -188,6 +188,7 @@ ShellRoot {
                     setState(future,true,false,false,"");
                     check(button(view,"G-Mode") !== null && button(view,"G-Mode").selected, "G-Mode cell shows active and is the exit control");
                     check(named(view,"presetGroup").currentIndex === -1, "G-Mode is not a normal preset");
+                    check(button(view,"Balanced").live && button(view,"Quiet").live, "presets stay usable in G-Mode, so one click leaves it");
                     check(named(view,"turboGroup").currentIndex === 2, "G-Mode confirmed turbo");
                     check(button(view,"Full").enabled, "confirmed G-Mode permits Full");
                     check(button(view,"Off").enabled && button(view,"Efficient").enabled, "G-Mode retains manual safe policies");
