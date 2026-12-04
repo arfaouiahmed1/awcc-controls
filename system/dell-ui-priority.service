@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the Hyprland compositor and Dux shell responsive under full CPU load
+
+[Service]
+ExecStart=%h/Projects/dux-dell-controls/system/dell-ui-priority.sh
+Restart=on-failure
+Nice=0
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,114 @@
+import QtQuick
+import Quickshell
+import qs.Common
+import qs.DCommon.Common as DC
+import "./Dell" as Dell
+
+ShellRoot {
+    id: root
+    property var deck: null
+    property int step: 0
+    property real reserved: 0
+    property real pausedPhase: 0
+    property string originalFamily: ""
+    property string originalStyle: ""
+    readonly property bool visual: Quickshell.env("DELL_TEST_VISUAL") === "1"
+    function check(ok, text) { if (!ok) throw new Error(text); }
+    function named(item, name) {
+        if (item?.objectName === name) return item;
+        for (var child of item?.children ?? []) { var found = named(child,name); if (found) return found; }
+        return null;
+    }
+    function sample(cpuTemp, gpuRpm) {
+        var now=Date.now();
+        Dell.DellService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,gpu_power_w:18,gpu_vram_used_mb:512,gpu_utilization_pct:0,
+            sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm}};
+        Dell.DellService.now=now;Dell.DellService.healthy=true;
+    }
+    function settle(item) { for(var child of item?.children ?? [])settle(child);if(typeof item?.forceLayout === "function")item.forceLayout(); }
+    FloatingWindow { id: window; visible: root.visual; implicitWidth: 760; implicitHeight: 850; color: Theme.surface
+        Item { id: content; anchors.fill: parent; anchors.margins:16 }
+    }
+    Component.onCompleted: {
+        DC.Style.theme=Theme;DC.Style.settings=SettingsData;originalFamily=Theme.fontFamily;originalStyle=SettingsData.interfaceStyle;
+        Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");sample(60,1200);
+        var component=Qt.createComponent("./Dell/ui/DellThermalDeck.qml");
+        if(component.status!==Component.Ready){console.error("DELL_SMOKE_FAIL: thermal deck is not implemented: "+component.errorString());Qt.quit();return;}
+        deck=component.createObject(content,{width:728,service:Dell.DellService});
+    }
+    Timer { interval:150;repeat:true;running:root.deck!==null
+        onTriggered: {
+            try {
+                var value=named(deck,"instrumentValue"),heading=named(deck,"instrumentHeading"),dial=named(deck,"instrumentDial");
+                if(step===0){
+                    check(value.text==="60","temperature comes from measured CPU data");check(named(deck,"instrumentSecondary").text.indexOf("0 rpm")>=0,"real zero RPM is not unavailable");
+                    check(named(deck,"cpuSensor").Accessible.name.indexOf("CPU")>=0&&named(deck,"gpuSensor").Accessible.name.indexOf("GPU")>=0,"both sensor choices named");
+                    check(value.font.features.tnum===1,"readout uses tabular digits");check(heading.font.weight>=800&&value.font.weight<=350,"heavy heading contrasts light readout");
+                    check(value.width < value.implicitWidth*2,"reserved three-digit field must not leave an oversized unit gap");
+                    var originalSettings=deck.settings;deck.settings={temperatureUnit:"F"};
+                    check(value.text==="140"&&named(deck,"instrumentUnit").text==="\u00b0F","Fahrenheit converts the big reading: "+value.text);
+                    check(named(deck,"cpuSensor").children.some(function(c){return c.text==="140\u00b0";}),"tab summary follows the unit");
+                    deck.settings=originalSettings;
+                    check(value.text==="60"&&named(deck,"instrumentUnit").text==="\u00b0C","unit returns to Celsius");
+                    reserved=value.width;sample(111,1200);
+                }else if(step===1){
+                    check(value.width>=reserved,"a third digit may grow the field but never shrinks it");
+                    named(deck,"gpuSensor").click();
+                    check(deck.selectedSensor==="gpu"&&value.text==="52","sensor selection switches measured value");
+                    check(named(deck,"sensorSelection").x > 0, "spatial selection pill advances toward GPU");
+                    sample(62,2400);
+                }else if(step===2){
+                    check(deck.selectedSensor==="gpu"&&named(deck,"instrumentSecondary").text.indexOf("2,400 rpm")>=0,"telemetry refresh preserves selected sensor");
+                    deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",motionMode:"reduced"};
+                }else if(step===3){
+                    check(value.text==="2400"&&named(deck,"instrumentUnit").text==="rpm","RPM-first preference keeps measured value and unit");
+                    check(deck.histories.cpu.length===0&&deck.histories.gpu.length<=1,"switching mainReading clears incompatible trend history");
+                    check(named(deck,"instrumentSecondary").text.indexOf("52")>=0,"RPM-first retains temperature");
+                    check(heading.font.weight<800,"restrained emphasis changes type weight");
+                    check(!dial.animating,"local reduced motion stops fan");pausedPhase=dial.phase;
+                    sample(62,null);
+                }else if(step===4){
+                    check(value.text==="–","missing RPM never becomes zero");check(dial.phase===pausedPhase,"paused rotor pose remains stable");
+                    deck.settings={};
+                    for(var geometry of [{width:320,scale:1},{width:340,scale:2},{width:560,scale:1.5},{width:728,scale:2}]){
+                        deck.width=geometry.width;Theme.fontScale=geometry.scale;settle(deck);
+                        for(var control of [named(deck,"cpuSensor"),named(deck,"gpuSensor")]){
+                            var b=control.mapToItem(deck,0,0,control.width,control.height);
+                            check(b.x>=-1&&b.x+b.width<=deck.width+1,"sensor target stays within deck: "+[geometry.width,geometry.scale,b.x,b.width,deck.width]);
+                        }
+                    }
+                    deck.width=728;Theme.fontScale=1;sample(64,2400);
+                }else if(step===5){
+                    if(heading.font.family.indexOf("Google Sans Flex")>=0){
+                        var a=Qt.createQmlObject('import QtQuick; FontMetrics {}',root),b=Qt.createQmlObject('import QtQuick; FontMetrics {}',root);
+                        a.font=heading.font;b.font=heading.font;
+                        a.font.variableAxes={wght:900,wdth:80};b.font.variableAxes={wght:900,wdth:120};
+                        check(b.advanceWidth("CPU")>a.advanceWidth("CPU")+1,"Google Sans Flex width axis reaches actual QML font");a.destroy();b.destroy();
+                    }
+                    Dell.DellService.healthy=false;Theme.fontFamily="Noto Sans";SettingsData.interfaceStyle="classic";
+                }else if(step===6){
+                    check(value.text==="–","failed reads hide untrusted telemetry");
+                    check(heading.font.family==="Noto Sans"&&value.implicitWidth>0,"fallback font remains readable");
+                    var selection=named(deck,"sensorSelection");check(selection&&selection.topLeftRadius===selection.bottomLeftRadius,"Classic uses one selected-control corner shape");
+                    sample(64,2400);SettingsData.reduceMotion=true;check(!dial.animating,"host reduced motion overrides local normal motion");
+                    Theme.isLightMode=true;deck.visible=false;
+                }else if(step===7){
+                    check(!dial.animating,"hidden deck stops fan animation");Theme.fontFamily=originalFamily;SettingsData.interfaceStyle=originalStyle;SettingsData.reduceMotion=false;deck.visible=true;
+                    check(value.width < value.implicitWidth*2,"loaded font keeps the reserved field close to the displayed digits");
+                    deck.settings={};deck.selectedSensor="gpu";sample(64,2400);window.visible=true;
+                }else if(step===8){
+                    check(dial.animating,"a visible panel animates the measured rotor");window.visible=false;
+                }else if(step===9){
+                    check(!dial.animating,"a hidden panel stops the rotor animation");window.visible=root.visual;
+                    if(visual){
+                        console.info("DELL_TYPE_GEOMETRY: "+JSON.stringify({width:value.width,implicit:value.implicitWidth,size:value.font.pixelSize,style:value.font.styleName,axes:value.font.variableAxes}));
+                        check(content.grabToImage(result=>{check(result.saveToFile("/tmp/opencode/dell-deck-native-light.png"),"native screenshot save");console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");Qt.quit();}),"native screenshot request");stop();return;
+                    }
+                    console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");stop();Qt.quit();
+                }
+                step++;
+            }catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);stop();Qt.quit();}
+        }
+    }
+    Timer {interval:16000;running:true;onTriggered:{console.error("DELL_SMOKE_FAIL: deck timeout");Qt.quit();}}
+}

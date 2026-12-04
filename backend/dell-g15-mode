@@ -1,0 +1,1900 @@
+#!/usr/bin/env python3
+"""
+Dell G15 5520 Thermal & G-Mode Controller CLI
+Wraps awcc socket interface with serialized verified transitions,
+canonical status, guarded Turbo/boost, and honest sensor validity.
+Tasks 1-3: serial verified mutations + read-back + atomic prev persistence.
+"""
+
+import sys
+import os
+import subprocess
+import json
+import re
+import time
+import tempfile
+import stat
+import uuid
+import socket
+from pathlib import Path
+
+try:
+    import fcntl
+    HAS_FCNTL = True
+except ImportError:
+    HAS_FCNTL = False
+
+# --- Patchable production constants (task-owned fixtures patch these) ---
+AWCC_BIN = "/usr/bin/awcc"
+AWCC_SOCKET = Path("/tmp/awcc.sock")
+NO_TURBO_PATH = Path("/sys/devices/system/cpu/intel_pstate/no_turbo")
+MAX_PERF_PATH = Path("/sys/devices/system/cpu/intel_pstate/max_perf_pct")
+EFFICIENT_TURBO_PCT = 78
+RAPL_PATHS = (Path("/sys/class/powercap/intel-rapl:0"), Path("/sys/class/powercap/intel-rapl-mmio:0"))
+# Static per-mode package power limits (PL1, PL2) in watts and silicon TCC target temperatures (°C).
+# Intel hardware TCC Offset enforces the thermal ceiling in microseconds without polling loops, while
+# clean static RAPL limits keep sustained all-core clocks steady without sawtooth wattage wobble.
+MODE_POWER_W = {
+    "Battery Saver": (20, 25),
+    "Quiet": (30, 35),
+    "Balanced": (45, 65),
+    "Performance": (55, 80),
+    "G-Mode": (65, 95),
+}
+MODE_TARGET_C = {
+    "Battery Saver": 80,
+    "Quiet": 85,
+    "Balanced": 90,
+    "Performance": 92,
+    "G-Mode": 92,
+}
+# Fallback per-turbo limits when applying turbo outside a named preset.
+TURBO_POWER_W = {"off": (30, 35), "efficient": (45, 65), "full": (55, 80)}
+TURBO_TARGET_C = {"off": 85, "efficient": 90, "full": 92}
+# Best-effort efficiency policy per mode. CPU voltage offset is locked on this part, so efficiency
+# comes from the energy-performance bias instead of an undervolt.
+EPP_BY_MODE = {"Battery Saver": "power", "Quiet": "balance_power", "Balanced": "balance_performance",
+               "Performance": "balance_performance", "G-Mode": "performance"}
+CPUFREQ_BASE = Path("/sys/devices/system/cpu")
+DESKTOP_POWER_PROFILES_MARKER = Path("/etc/dell-g15/desktop-power-profiles")
+PLATFORM_PROFILE_BASE = Path("/sys/class/platform-profile")
+PCI_DEVICES_BASE = Path("/sys/bus/pci/devices")
+PLATFORM_PROFILE_TO_DISPLAY = {
+    "low-power": "Battery Saver",
+    "quiet": "Quiet",
+    "balanced": "Balanced",
+    "balanced-performance": "Performance",
+    "performance": "G-Mode",
+    "custom": "Custom",
+}
+THERMAL_TARGET_C = 90
+HWMON_BASE = Path("/sys/class/hwmon")
+THERMAL_BASE = Path("/sys/class/thermal")
+BATTERY_LIMIT_PATH = Path("/sys/class/power_supply/BAT0/charge_control_end_threshold")
+STATE_DIR = Path.home() / ".local" / "state" / "dell-g15"
+RUNTIME_CACHE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/dell-g15-{os.getuid()}") / "dell-g15"
+PREV_MODE_FILE = STATE_DIR / "prev_normal_mode"
+RAPL_CACHE_FILE = RUNTIME_CACHE_DIR / "rapl_power_cache.json"
+CPU_STAT_CACHE_FILE = RUNTIME_CACHE_DIR / "cpu_stat_cache.json"
+PROC_STAT = Path("/proc/stat")
+GPU_CACHE_FILE = RUNTIME_CACHE_DIR / "gpu_telemetry_cache.json"
+RAPL_BASE = Path("/sys/class/powercap/intel-rapl")
+LOCK_FILE = STATE_DIR / "cli.lock"
+AWCC_TIMEOUT_S = 8
+LOCK_TIMEOUT_S = 15
+_session_deadline = None
+
+# Standard mode mappings for awcc CLI
+VALID_MODES = {
+    "quiet": "quiet",
+    "q": "quiet",
+    "balanced": "balance",
+    "balance": "balance",
+    "b": "balance",
+    "performance": "performance",
+    "perf": "performance",
+    "p": "performance",
+    "battery": "battery",
+    "battery saver": "battery",
+    "bs": "battery",
+    "gmode": "gmode",
+    "g-mode": "gmode",
+    "g": "gmode",
+}
+
+CMD_TO_DISPLAY = {
+    "battery": "Battery Saver",
+    "quiet": "Quiet",
+    "balance": "Balanced",
+    "performance": "Performance",
+    "gmode": "G-Mode",
+}
+
+# Signature palette (IS-1)
+MODE_DISPLAY = {
+    "Battery Saver": {"label": "Battery", "glyph": "leaf", "color": "#34d399", "role": "tertiary", "desc": "Battery Saver Mode (Low power)"},
+    "Quiet": {"label": "Quiet", "glyph": "feather", "color": "#67e8f9", "role": "primary", "desc": "Quiet Mode (Whisper acoustic ceiling)"},
+    "Balanced": {"label": "Balanced", "glyph": "gauge", "color": "#60a5fa", "role": "primary", "desc": "Balanced Mode (Dynamic performance)"},
+    "Performance": {"label": "Performance", "glyph": "bolt", "color": "#fb923c", "role": "secondary", "desc": "Performance Mode (High clocks & cooling)"},
+    "G-Mode": {"label": "G-MODE", "glyph": "rocket", "color": "#ef4444", "role": "error", "desc": "Game Shift (G-Mode) Active - Max Cooling"},
+    "Custom": {"label": "Custom", "glyph": "adjustments", "color": "#a855f7", "role": "secondary", "desc": "Custom Mode (User CPU power and temperature limits)"},
+}
+
+NORMAL_CYCLE = ["Battery Saver", "Quiet", "Balanced", "Performance"]
+ALLOWED_BOOSTS = (0, 15, 30, 50)
+
+MODE_DEFAULT_TURBO = {
+    "Battery Saver": "off",
+    "Quiet": "efficient",
+    "Balanced": "efficient",
+    "Performance": "full",
+    "G-Mode": "full",
+}
+
+
+def run_awcc(args, timeout=AWCC_TIMEOUT_S):
+    """Bounded subprocess result: never conflate string-or-error. Returns dict."""
+    if _session_deadline is not None:
+        remaining = _session_deadline - time.monotonic()
+        if remaining <= 0:
+            return {"exit": 124, "stdout": "", "stderr": "session-start deadline exhausted", "timed_out": True}
+        timeout = remaining if timeout is None else min(timeout, remaining)
+    try:
+        proc = subprocess.run(
+            [AWCC_BIN] + args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return {
+            "exit": proc.returncode,
+            "stdout": proc.stdout or "",
+            "stderr": proc.stderr or "",
+            "timed_out": False,
+        }
+    except subprocess.TimeoutExpired as e:
+        return {
+            "exit": 124,
+            "stdout": (e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")),
+            "stderr": (e.stderr.decode() if isinstance(e.stderr, bytes) else (e.stderr or "")) + f" timeout after {timeout}s",
+            "timed_out": True,
+        }
+    except FileNotFoundError as e:
+        return {"exit": 127, "stdout": "", "stderr": f"AWCC binary not found: {AWCC_BIN}: {e}", "timed_out": False}
+    except Exception as e:
+        return {"exit": 1, "stdout": "", "stderr": f"ERROR: {e}", "timed_out": False}
+
+
+class CliLock:
+    """One fcntl.flock for all mutations. Re-entrant context manager with bounded wait."""
+    _lock_depth = 0
+    _lock_fh = None
+
+    def __init__(self, timeout=LOCK_TIMEOUT_S):
+        self.timeout = timeout
+
+    def __enter__(self):
+        if CliLock._lock_depth > 0:
+            CliLock._lock_depth += 1
+            return self
+        if not HAS_FCNTL:
+            raise RuntimeError("fcntl locking unavailable; refusing concurrent hardware writes")
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        self.fh = os.fdopen(fd, "r+")
+        deadline = time.monotonic() + self.timeout
+        try:
+            while True:
+                try:
+                    fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    CliLock._lock_fh = self.fh
+                    CliLock._lock_depth = 1
+                    return self
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Could not acquire CLI lock within {self.timeout}s")
+                    time.sleep(0.05)
+        except BaseException:
+            self.fh.close()
+            raise
+
+    def __exit__(self, *exc):
+        try:
+            if CliLock._lock_depth > 1:
+                CliLock._lock_depth -= 1
+                return False
+            CliLock._lock_depth = 0
+            fh = CliLock._lock_fh
+            CliLock._lock_fh = None
+            if HAS_FCNTL and fh:
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                except Exception:
+                    pass
+            if fh:
+                try:
+                    fh.close()
+                except Exception:
+                    pass
+        finally:
+            pass
+        return False
+
+
+def parse_qm_output(out):
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("Current Mode:"):
+            mode = line.split(":", 1)[1].strip()
+            ml = mode.lower()
+            if "g-mode" in ml or "gaming" in ml or ml == "gmode":
+                return "G-Mode"
+            if "quiet" in ml:
+                return "Quiet"
+            if "performance" in ml:
+                return "Performance"
+            if "battery" in ml:
+                return "Battery Saver"
+            if "balanced" in ml or "balance" in ml:
+                return "Balanced"
+            if "manual" in ml or "custom" in ml:
+                return "Custom"
+            return mode  # unknown raw, caller treats as invalid
+    return "Unknown"
+
+
+def read_platform_profile_mode():
+    """Read live Dell mode from kernel alienware-wmi sysfs without invoking pkexec/awcc."""
+    try:
+        for entry in sorted(PLATFORM_PROFILE_BASE.glob("platform-profile-*")):
+            try:
+                if (entry / "name").read_text().strip() != "alienware-wmi":
+                    continue
+                raw = (entry / "profile").read_text().strip().lower()
+                return PLATFORM_PROFILE_TO_DISPLAY.get(raw)
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def get_current_mode(prefer_sysfs=True):
+    """Query current thermal mode via alienware-wmi sysfs first, else awcc CLI."""
+    if prefer_sysfs:
+        sysfs_mode = read_platform_profile_mode()
+        if sysfs_mode is not None:
+            return sysfs_mode
+    r = run_awcc(["qm"])
+    if r["exit"] != 0 or r["timed_out"]:
+        return "Unknown"
+    return parse_qm_output(r["stdout"] + r["stderr"])
+
+
+def save_prev_mode(mode):
+    if mode != "G-Mode" and mode != "Custom" and mode != "Unknown" and mode in MODE_DISPLAY:
+        parent_dir = PREV_MODE_FILE.parent
+        parent_dir.mkdir(parents=True, exist_ok=True)
+        # atomic replace via temp file in same directory
+        fd, tmp = tempfile.mkstemp(dir=str(parent_dir), prefix=".prev_tmp_")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(mode.strip() + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, PREV_MODE_FILE)
+            directory_fd = os.open(parent_dir, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            try:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+            except Exception:
+                pass
+
+def load_prev_mode():
+    try:
+        if PREV_MODE_FILE.exists():
+            saved = PREV_MODE_FILE.read_text().strip()
+            if saved in MODE_DISPLAY and saved != "G-Mode" and saved != "Custom":
+                return saved
+    except Exception:
+        pass
+    return None
+
+
+
+
+def _verify_mode(expected_display):
+    actual = get_current_mode(prefer_sysfs=False)
+    return (actual == expected_display, actual)
+
+
+def ensure_fan_boost_zero(restore_mode):
+    """Reset verified physical fan offsets and restore a preset if AWCC enters Manual."""
+    values = (read_boost("cpu", prefer_sysfs=False), read_boost("gpu", prefer_sysfs=False))
+    if None in values:
+        print("Error: could not read current fan boost offsets", file=sys.stderr)
+        return False
+    for which, value, setter, getter in (("cpu", values[0], "scb", "cb"), ("gpu", values[1], "sgb", "gb")):
+        if value == 0:
+            continue
+        result = run_awcc([setter, "0"])
+        if result["exit"] != 0 or result["timed_out"]:
+            print(f"Error: AWCC {setter} reset failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
+            return False
+        check = run_awcc([getter])
+        actual = _parse_boost_get(check["stdout"] + check["stderr"]) if check["exit"] == 0 and not check["timed_out"] else None
+        if actual != 0:
+            print(f"Error: {which} fan boost reset read-back mismatch: expected 0, got {actual}", file=sys.stderr)
+            return False
+    # Only offset writes can have switched the verified preset into Manual.
+    if any(value != 0 for value in values) and get_current_mode(prefer_sysfs=False) == "Custom":
+        restore_cmd = VALID_MODES.get(restore_mode.lower())
+        if restore_cmd is None:
+            print(f"Error: cannot restore unknown preset '{restore_mode}' after fan reset", file=sys.stderr)
+            return False
+        result = run_awcc([restore_cmd])
+        if result["exit"] != 0 or result["timed_out"]:
+            print(f"Error: AWCC could not restore {restore_mode} after fan reset", file=sys.stderr)
+            return False
+        ok, actual = _verify_mode(restore_mode)
+        if not ok:
+            print(f"Error: fan reset restore mismatch: expected {restore_mode}, got {actual}", file=sys.stderr)
+            return False
+    return True
+
+
+def verify_gmode_fans():
+    """G-Mode owns its 100% firmware boost; normal-mode offset resets cancel it."""
+    cpu, gpu = read_boost("cpu", prefer_sysfs=False), read_boost("gpu", prefer_sysfs=False)
+    if cpu != 100 or gpu != 100:
+        print(f"Error: G-Mode fan read-back mismatch: expected 100/100%, got {cpu}/{gpu}", file=sys.stderr)
+        return False
+    return True
+
+
+def _rapl_constraint(domain, name):
+    for index in range(3):
+        try:
+            if (domain / f"constraint_{index}_name").read_text().strip() == name:
+                return domain / f"constraint_{index}_power_limit_uw"
+        except Exception:
+            continue
+    return None
+
+
+def _read_domain_limits(domain):
+    """Read exact watts; do not round an incorrect hardware value into a match."""
+    try:
+        return tuple(int(_rapl_constraint(domain, name).read_text().strip()) / 1_000_000
+                     for name in ("long_term", "short_term"))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def read_power_limits():
+    return _read_domain_limits(RAPL_PATHS[0])
+
+
+def set_power_limits(pl1, pl2):
+    """Set and verify every present package domain, under the caller's CliLock.
+
+    Lower PL1 before shrinking PL2; raise PL2 before increasing PL1. Otherwise a
+    flat-limit transition briefly makes PL1 > PL2 and some drivers reject it.
+    """
+    if not (isinstance(pl1, int) and isinstance(pl2, int) and 1 <= pl1 <= pl2 <= 115):
+        print("Error: invalid package power limits", file=sys.stderr)
+        return False
+    if not RAPL_PATHS[0].exists():
+        print("Error: primary RAPL domain unavailable", file=sys.stderr)
+        return False
+    for domain in RAPL_PATHS:
+        if not domain.exists():
+            continue
+        current = _read_domain_limits(domain)
+        if current is None:
+            print(f"Error: cannot read RAPL limits from {domain}", file=sys.stderr)
+            return False
+        # Both writes are monotonic in a safe order, even when the two old limits differ.
+        order = (("long_term", pl1), ("short_term", pl2)) if pl2 < current[0] else (
+            ("short_term", pl2), ("long_term", pl1))
+        try:
+            for name, watts in order:
+                path = _rapl_constraint(domain, name)
+                if int(path.read_text().strip()) != watts * 1_000_000:
+                    path.write_text(f"{watts * 1_000_000}\n")
+            if _read_domain_limits(domain) != (pl1, pl2):
+                raise OSError("write/read-back mismatch")
+        except (OSError, ValueError, AttributeError) as error:
+            print(f"Error: RAPL {domain}: {error}", file=sys.stderr)
+            return False
+    return True
+
+
+def safe_cpu_fallback(reason):
+    """Best-effort CPU-only fallback; never claim success if turbo cannot be disabled.
+
+    Caller holds CliLock. Retain a tighter existing cap; never raise power on failure.
+    No Dell mode, fan offsets, EPP or GPU setting is changed here.
+    """
+    global _session_deadline
+    print(f"CPU safety fallback: {reason}", file=sys.stderr, flush=True)
+    try:
+        _clear_custom()
+    except OSError as error:
+        print(f"Error clearing Custom activation: {error}", file=sys.stderr)
+    previous_deadline = _session_deadline
+    # Safety must still get a bounded chance after a normal action used up its budget.
+    _session_deadline = time.monotonic() + 8
+    try:
+        turbo = read_turbo()
+        if turbo is not False:
+            run_awcc(["setturbo", "0"])
+        disabled = read_turbo() is False
+        current = read_power_limits()
+        watts = max(1, int(min(35, *current))) if current else 28
+        capped = set_power_limits(watts, watts)
+        offset = tcc_target_offset(TURBO_TARGET_C["off"])
+        guarded = offset is not None and set_tcc_offset(offset)
+        print(f"CPU fallback read-back: turbo_off={disabled}, power_cap={capped}, thermal_guard={guarded}",
+              file=sys.stderr, flush=True)
+        return disabled and capped and guarded
+    finally:
+        _session_deadline = previous_deadline
+
+
+def startup_policy_status():
+    try:
+        if not STATE_DIR.exists():
+            return {"state": "awaiting", "boot_id": BOOT_ID_PATH.read_text().strip()}
+        boot_id, _, marker = _boot_context()
+        state = 'awaiting'
+        if marker and marker['boot_id'] == boot_id:
+            state = 'verified' if marker['status'] == 'complete' else 'incomplete'
+        return {'state': state, 'boot_id': boot_id}
+    except (OSError, ValueError, RuntimeError):
+        return {'state': 'unavailable', 'boot_id': None}
+
+
+def custom_capabilities():
+    device = find_tcc_cooling_device()
+    critical = read_cpu_package_critical_temp()
+    try:
+        maximum = int((device / 'max_state').read_text())
+        lower, upper = max(65, critical - maximum), min(95, critical)
+        if lower > upper or not _startup_cpu_ready(upper):
+            return None
+        return {'power_min_w': 15, 'power_max_w': 115,
+                'target_min_c': lower, 'target_max_c': upper}
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def _validate_custom(power_w, target_c):
+    limits = custom_capabilities()
+    if (type(power_w) is not int or type(target_c) is not int or not limits
+            or not limits['power_min_w'] <= power_w <= limits['power_max_w']
+            or not limits['target_min_c'] <= target_c <= limits['target_max_c']):
+        raise ValueError('Custom requires supported integer CPU watts and temperature target')
+    return {'power_w': power_w, 'target_c': target_c}
+
+
+def _read_custom_file(name):
+    path = STATE_DIR / name
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            return None
+        data = json.loads(path.read_text())
+        if not isinstance(data, dict) or data.get('schema') != 1:
+            return None
+        _validate_custom(data.get('power_w'), data.get('target_c'))
+        return data
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _write_custom_file(name, data):
+    _boot_context()  # Validate the owner and permissions of the parent directory.
+    fd, temporary = tempfile.mkstemp(dir=STATE_DIR, prefix='.custom-')
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump(dict(data, schema=1), stream)
+            stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+        os.replace(temporary, STATE_DIR / name)
+        directory = os.open(STATE_DIR, os.O_RDONLY | os.O_DIRECTORY)
+        try: os.fsync(directory)
+        finally: os.close(directory)
+    finally:
+        if os.path.exists(temporary): os.unlink(temporary)
+
+
+def load_custom_policy():
+    data = _read_custom_file('custom-policy.json')
+    return {key: data[key] for key in ('power_w', 'target_c')} if data else None
+
+
+def save_custom_policy(policy):
+    _write_custom_file('custom-policy.json', _validate_custom(**policy))
+
+
+def _active_custom():
+    data = _read_custom_file('custom-active.json')
+    try:
+        if data and data.get('boot_id') == BOOT_ID_PATH.read_text().strip():
+            return {key: data[key] for key in ('power_w', 'target_c')}
+    except OSError:
+        pass
+    return None
+
+
+def _clear_custom():
+    (STATE_DIR / 'custom-active.json').unlink(missing_ok=True)
+
+
+def custom_policy_status(current=None):
+    limits = custom_capabilities()
+    active = _active_custom()
+    if current is None and active:
+        current = get_current_mode()
+    offsets = custom_fan_offsets(prefer_sysfs=True) if current == 'Custom' else None
+    try:
+        boot_id, _, marker = _boot_context()
+        committed = bool(marker and marker['boot_id'] == boot_id and marker['status'] == 'complete' and marker.get('mode') == 'Custom')
+    except (OSError, ValueError, RuntimeError):
+        committed = False
+    managed = bool(offsets is not None and committed
+                   and limits and RAPL_PATHS[0].exists() and active and current == 'Custom' and read_turbo_mode() in ('off', 'efficient', 'full')
+                   and read_tcc_offset() == tcc_target_offset(active['target_c']))
+    if managed:
+        for domain in RAPL_PATHS:
+            if domain.exists():
+                values = _read_domain_limits(domain)
+                managed = managed and values == (active['power_w'], active['power_w'])
+    return {'available': limits is not None, 'managed': managed,
+            'saved': load_custom_policy(), 'active': active if managed else None, 'limits': limits,
+            'fan_offsets': offsets}
+
+
+def _apply_custom_controls(policy, turbo='full'):
+    if turbo not in ('off', 'efficient', 'full'):
+        return False
+    if read_turbo() is not False:
+        result = run_awcc(['setturbo', '0'])
+        if result['exit'] != 0 or result['timed_out'] or read_turbo() is not False:
+            return False
+    offset = tcc_target_offset(policy['target_c'])
+    if offset is None or not set_tcc_offset(offset):
+        return False
+    if not set_power_limits(policy['power_w'], policy['power_w']):
+        return False
+    max_perf = EFFICIENT_TURBO_PCT if turbo == 'efficient' else 100
+    if not set_max_perf(max_perf):
+        return False
+    if turbo != 'off':
+        result = run_awcc(['setturbo', '1'])
+        if result['exit'] != 0 or result['timed_out']:
+            return False
+    return (read_turbo() is (turbo != 'off') and read_max_perf() == max_perf
+            and read_turbo_mode() == turbo and read_tcc_offset() == offset
+            and all(_read_domain_limits(d) == (policy['power_w'], policy['power_w'])
+                    for d in RAPL_PATHS if d.exists()))
+
+
+def apply_custom_policy(power_w, target_c):
+    global _session_deadline
+    policy = _validate_custom(power_w, target_c)
+    started = time.monotonic()
+    with CliLock():
+        previous = load_custom_policy()
+        previous_deadline = _session_deadline
+        _session_deadline = started + 40
+        saving = False
+        try:
+            boot_id, marker, _ = _boot_context()
+            # Durable intent survives loss of activation, interruption and failed fallback.
+            _write_boot_marker(marker, boot_id, 'attempted', 'Custom')
+            _clear_custom()
+            if not _awcc_daemon_ready(): raise RuntimeError('AWCC daemon unavailable')
+            if read_turbo() is not False:
+                result = run_awcc(['setturbo', '0'])
+                if result['exit'] != 0 or result['timed_out'] or read_turbo() is not False: raise RuntimeError('cannot suspend turbo')
+            current = get_current_mode(prefer_sysfs=False)
+            if current in NORMAL_CYCLE: save_prev_mode(current)
+            result = run_awcc(['manual'])
+            if result['exit'] != 0 or result['timed_out'] or get_current_mode(prefer_sysfs=False) != 'Custom': raise RuntimeError('Custom firmware read-back failed')
+            if not _apply_custom_controls(policy, turbo='full'): raise RuntimeError('Custom CPU read-back failed')
+            if custom_fan_offsets(prefer_sysfs=False) is None: raise RuntimeError('Custom fan-offset read-back unavailable')
+            _set_epp('balance_performance')
+            saving = True
+            save_custom_policy(policy)
+            # Activation is the commit record. A crash before this leaves Custom unmanaged.
+            _write_custom_file('custom-active.json', dict(policy, boot_id=BOOT_ID_PATH.read_text().strip()))
+            remember_manual_policy('Custom')
+            return policy
+        except (OSError, ValueError, RuntimeError) as error:
+            if saving:
+                try:
+                    if previous: save_custom_policy(previous)
+                    else: (STATE_DIR / 'custom-policy.json').unlink(missing_ok=True)
+                except (OSError, ValueError, RuntimeError) as restore_error:
+                    print(f'Error restoring previous Custom values: {restore_error}', file=sys.stderr)
+            safe_cpu_fallback(str(error))
+            print(f'Error: {error}', file=sys.stderr)
+            return None
+        finally:
+            _session_deadline = previous_deadline
+
+
+def apply_turbo_policy(profile, mode=None):
+    """Apply turbo profile with hardware TCC guard and static power limits for the active mode."""
+    if profile not in TURBO_TARGET_C:
+        print(f"Error: invalid turbo policy '{profile}'", file=sys.stderr)
+        return False
+    power_limits = MODE_POWER_W.get(mode, TURBO_POWER_W[profile])
+    target_c = MODE_TARGET_C.get(mode, TURBO_TARGET_C[profile])
+    if not _apply_turbo_policy(profile, power_w=power_limits, target_c=target_c):
+        safe_cpu_fallback(f"failed to apply {profile}")
+        return False
+    return True
+
+
+def _apply_turbo_policy(profile, power_w=None, target_c=None):
+    caps = {"off": 100, "efficient": EFFICIENT_TURBO_PCT, "full": 100}
+    wanted_turbo = profile != "off"
+    power_limits = power_w if power_w is not None else TURBO_POWER_W[profile]
+    target_temp = target_c if target_c is not None else TURBO_TARGET_C[profile]
+    current = read_turbo()
+    if current is None:
+        print("Error: intel_pstate no_turbo unavailable", file=sys.stderr)
+        return False
+    # Don't leave an already-boosting CPU unrestricted while constructing a new policy.
+    if current:
+        result = run_awcc(["setturbo", "0"])
+        if result["exit"] != 0 or result["timed_out"] or read_turbo() is not False:
+            print("Error: cannot suspend turbo before applying policy", file=sys.stderr)
+            return False
+    offset = tcc_target_offset(target_temp)
+    if offset is None or not set_tcc_offset(offset):
+        print("Error: Intel TCC target write/read-back failed", file=sys.stderr)
+        return False
+    if not set_power_limits(*power_limits):
+        print("Error: package power-limit verification failed", file=sys.stderr)
+        return False
+    target = caps[profile]
+    if not set_max_perf(target):
+        print(f"Error: max_perf_pct write/read-back failed for {target}%", file=sys.stderr)
+        return False
+    if wanted_turbo:
+        result = run_awcc(["setturbo", "1"])
+        if result["exit"] != 0 or result["timed_out"]:
+            print("Error: AWCC could not enable turbo", file=sys.stderr)
+            return False
+    if read_turbo() is not wanted_turbo or read_max_perf() != target or read_tcc_offset() != offset:
+        print(f"Error: final turbo/clock/TCC verification failed for {profile}", file=sys.stderr)
+        return False
+    if read_turbo_mode() != profile:
+        print(f"Error: turbo policy read-back mismatch for {profile}", file=sys.stderr)
+        return False
+    return True
+
+
+def governor_loop():
+    """Backwards-compatible oneshot boot initialization (1s adaptive governor retired)."""
+    return boot_start()
+
+
+def resume_reapply():
+    """Re-apply verified hardware TCC Offset and static RAPL limits after suspend/hibernate."""
+    with CliLock():
+        boot_id, _, marker = _boot_context()
+        if not marker or marker["boot_id"] != boot_id or marker["status"] != "complete":
+            return "skipped: uninitialized"
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if _awcc_daemon_ready() and _startup_cpu_ready(80):
+                break
+            time.sleep(0.5)
+        current = get_current_mode(prefer_sysfs=False)
+        turbo = read_turbo_mode()
+        if turbo not in ("off", "efficient", "full"):
+            turbo = MODE_DEFAULT_TURBO.get(current, "efficient")
+        if current == "Custom":
+            active = _active_custom()
+            if not active or marker.get("mode") != "Custom":
+                return "skipped: unmanaged Custom"
+            if not _apply_custom_controls(active, turbo=turbo):
+                safe_cpu_fallback("resume Custom reapply failed")
+                raise RuntimeError("resume Custom reapply failed")
+            return "reapplied Custom"
+        if current in MODE_POWER_W:
+            if not apply_turbo_policy(turbo, mode=current):
+                raise RuntimeError(f"resume {current} reapply failed")
+            return f"reapplied {current}"
+        return f"skipped: unknown mode '{current}'"
+
+
+def _set_epp(value):
+    # On opted-in hosts, power-profiles-daemon owns this CPU preference.
+    if DESKTOP_POWER_PROFILES_MARKER.is_file():
+        return True
+    ok = True
+    for path in CPUFREQ_BASE.glob("cpu[0-9]*/cpufreq/energy_performance_preference"):
+        try:
+            path.write_text(value + "\n")
+        except Exception:
+            ok = False
+    first = CPUFREQ_BASE / "cpu0/cpufreq/energy_performance_preference"
+    try:
+        return ok and first.read_text().strip() == value
+    except Exception:
+        return False
+
+
+def apply_efficiency_policy(mode):
+    """Best-effort CPU energy preference. GPU policy is deliberately not managed."""
+    epp = EPP_BY_MODE.get(mode)
+    if epp and not _set_epp(epp):
+        print("Note: energy preference not writable (install the tmpfiles rule)", file=sys.stderr)
+        return False
+    return True
+
+
+def apply_mode_policy(mode):
+    _clear_custom()
+    if mode == "G-Mode" and not verify_gmode_fans():
+        safe_cpu_fallback("G-Mode fan boost verification failed")
+        return False
+    profile = MODE_DEFAULT_TURBO.get(mode)
+    return profile is not None and apply_turbo_policy(profile, mode=mode)
+
+
+def set_mode(target):
+    cmd = VALID_MODES.get(target.lower().strip())
+    if not cmd:
+        print(f"Error: Unknown mode '{target}'. Valid: quiet, balanced, performance, battery, gmode", file=sys.stderr)
+        return None
+    expected = CMD_TO_DISPLAY.get(cmd)
+    if expected is None:
+        print(f"Error: internal mapping missing for '{target}'", file=sys.stderr)
+        return None
+    with CliLock():
+        current = get_current_mode(prefer_sysfs=False)
+        stash = current if cmd == "gmode" and current in NORMAL_CYCLE else None
+        if cmd == "gmode" and current != "G-Mode" and stash is None:
+            print(f"Error: cannot engage G-Mode from unverified mode '{current}'", file=sys.stderr)
+            return None
+        if current != expected or expected == "G-Mode":
+            result = run_awcc([cmd])
+            if result["exit"] != 0 or result["timed_out"]:
+                print(f"Error: AWCC set '{cmd}' failed (exit {result['exit']}): {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
+                return None
+            ok, actual = _verify_mode(expected)
+            if not ok:
+                print(f"Error: read-back mismatch after set '{cmd}': expected '{expected}', got '{actual}'", file=sys.stderr)
+                return None
+        if stash:
+            save_prev_mode(stash)
+        if expected != "G-Mode" and not ensure_fan_boost_zero(expected):
+            return None
+        if not apply_mode_policy(expected):
+            return None
+        apply_efficiency_policy(expected)
+        if expected in NORMAL_CYCLE:
+            save_prev_mode(expected)
+        remember_manual_policy(expected)
+        return expected
+
+
+def _restore_saved_preset(current=None):
+    previous = load_prev_mode()
+    if previous not in NORMAL_CYCLE:
+        print("Error: previous preset missing/invalid; select a normal preset explicitly", file=sys.stderr)
+        return None
+    if current != previous:
+        command = VALID_MODES[previous.lower()]
+        result = run_awcc([command])
+        if result["exit"] != 0 or result["timed_out"]:
+            print(f"Error: AWCC could not restore {previous}", file=sys.stderr)
+            return None
+        ok, actual = _verify_mode(previous)
+        if not ok:
+            print(f"Error: read-back mismatch restoring {previous}: got {actual}", file=sys.stderr)
+            return None
+    if not ensure_fan_boost_zero(previous) or not apply_mode_policy(previous):
+        return None
+    apply_efficiency_policy(previous)
+    save_prev_mode(previous)
+    remember_manual_policy(previous)
+    return previous
+
+
+def session_start():
+    """Compatibility alias: login hooks share boot idempotence, never reset manual choices on relogin."""
+    boot_start()
+    return get_status_dict(include_telemetry=False)
+
+
+BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+BOOT_MARKER_NAME = "boot-policy.json"
+_boot_initializing = False
+
+
+def _boot_context():
+    boot_id = str(uuid.UUID(BOOT_ID_PATH.read_text().strip()))
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    info = STATE_DIR.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise RuntimeError("Dell state directory must be owned by this user and not writable by others")
+    marker = STATE_DIR / BOOT_MARKER_NAME
+    try:
+        info = marker.lstat()
+    except FileNotFoundError:
+        return boot_id, marker, None
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+        raise RuntimeError("boot policy marker must be an owned regular file with mode 0600")
+    data = json.loads(marker.read_text())
+    if (not isinstance(data, dict) or data.get("status") not in ("attempted", "complete")
+            or not isinstance(data.get("boot_id"), str)):
+        raise RuntimeError("invalid boot policy marker")
+    return boot_id, marker, data
+
+
+def _write_boot_marker(marker, boot_id, status, mode):
+    fd, temporary = tempfile.mkstemp(dir=marker.parent, prefix=".boot-policy-")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            json.dump({"boot_id": boot_id, "status": status, "mode": mode}, handle)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, marker)
+        directory_fd = os.open(marker.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def remember_manual_policy(mode):
+    """A verified explicit action counts as initialization; a delayed service must not undo it.
+
+    Also provides explicit recovery after a failed startup: select a normal preset,
+    then restart the governor. Called under the same CliLock as the verified action.
+    """
+    if _boot_initializing or mode not in NORMAL_CYCLE + ["G-Mode", "Custom"]:
+        return
+    boot_id, marker, _ = _boot_context()
+    _write_boot_marker(marker, boot_id, "complete", mode)
+
+
+def _awcc_daemon_ready():
+    """Wait for a listening daemon; AWCC's direct fallback can misreport Custom at login."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(0.5)
+            client.connect(str(AWCC_SOCKET))
+        return True
+    except OSError:
+        return False
+
+
+def _startup_cpu_ready(target_c=80):
+    """Read-only readiness for sysfs controls whose udev permissions may arrive late."""
+    if read_turbo() is None or read_max_perf() is None or tcc_target_offset(target_c) is None:
+        return False
+    device = find_tcc_cooling_device()
+    paths = [MAX_PERF_PATH, device / "cur_state"]
+    if not RAPL_PATHS[0].exists():
+        return False
+    for domain in RAPL_PATHS:
+        if domain.exists():
+            if _read_domain_limits(domain) is None:
+                return False
+            paths.extend(_rapl_constraint(domain, name) for name in ("long_term", "short_term"))
+    return all(path is not None and os.access(path, os.W_OK) for path in paths)
+
+
+def boot_start(ready_timeout=30, adopt_current=False):
+    """Balanced/Efficient once per boot, with bounded readiness and no silent mutation retries.
+
+    --current is for installation: preserve a verified current normal mode.
+    Normal new-boot startup always chooses Balanced; same-boot restarts preserve manual choices.
+    """
+    global _boot_initializing, _session_deadline
+    old_deadline = _session_deadline
+    _session_deadline = time.monotonic() + ready_timeout + 40
+    readiness_deadline = time.monotonic() + ready_timeout
+    try:
+        while True:
+            with CliLock(timeout=2):
+                boot_id, marker, data = _boot_context()
+                if data and data["boot_id"] == boot_id:
+                    if data["status"] == "complete":
+                        return "already initialized"
+                    raise RuntimeError("startup previously failed/interrupted: select a normal preset with 'set <mode>', then restart the governor")
+                current = get_current_mode(prefer_sysfs=False) if _awcc_daemon_ready() else "Unknown"
+                if current in NORMAL_CYCLE + ["G-Mode", "Custom"] and _startup_cpu_ready():
+                    if adopt_current and current not in NORMAL_CYCLE:
+                        raise RuntimeError("select a normal preset explicitly before startup initialization")
+                    target = current if adopt_current else "Balanced"
+                    _write_boot_marker(marker, boot_id, "attempted", target)
+                    _boot_initializing = True
+                    try:
+                        # Disable turbo before touching the firmware preset: boot may have left it
+                        # enabled with no guard. No G-Mode is enabled automatically.
+                        if read_turbo() is not False:
+                            result = run_awcc(["setturbo", "0"])
+                            if result["exit"] != 0 or result["timed_out"] or read_turbo() is not False:
+                                raise RuntimeError("could not disable boot turbo before restoring policy")
+                        restored = set_mode(target)
+                        if restored != target:
+                            raise RuntimeError("startup policy failed verification")
+                        _write_boot_marker(marker, boot_id, "complete", target)
+                    except Exception:
+                        safe_cpu_fallback("startup initialization failed")
+                        raise
+                    finally:
+                        _boot_initializing = False
+                    print(f"Boot policy verified: {target}, turbo={MODE_DEFAULT_TURBO[target]}, target={MODE_TARGET_C[target]} C", flush=True)
+                    return "initialized " + target
+                if time.monotonic() >= readiness_deadline:
+                    # AWCC/sysfs is unready: try CPU-only safety, never guess/set a firmware mode.
+                    safe_cpu_fallback("AWCC/CPU permission readiness timed out")
+                    raise RuntimeError("AWCC/CPU controls did not become ready; governor was not started")
+            time.sleep(1)
+    finally:
+        _session_deadline = old_deadline
+
+
+def toggle_g():
+    with CliLock():
+        current = get_current_mode(prefer_sysfs=False)
+        if current == "G-Mode":
+            return _restore_saved_preset(current)
+        if current not in NORMAL_CYCLE:
+            print(f"Error: cannot engage G-Mode from unverified mode '{current}'", file=sys.stderr)
+            return None
+        result = run_awcc(["gmode"])
+        if result["exit"] != 0 or result["timed_out"]:
+            print(f"Error: AWCC G-Mode engage failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
+            return None
+        ok, actual = _verify_mode("G-Mode")
+        if not ok:
+            print(f"Error: read-back mismatch engaging G-Mode: got '{actual}'", file=sys.stderr)
+            return None
+        save_prev_mode(current)
+        if not apply_mode_policy("G-Mode"):
+            return None
+        remember_manual_policy("G-Mode")
+        return actual
+
+
+def cycle_mode():
+    with CliLock():
+        current = get_current_mode(prefer_sysfs=False)
+        if current == "G-Mode":
+            return _restore_saved_preset(current)
+        if current not in NORMAL_CYCLE:
+            print(f"Error: current mode '{current}' unknown; refusing to cycle blindly", file=sys.stderr)
+            return None
+        target = NORMAL_CYCLE[(NORMAL_CYCLE.index(current) + 1) % len(NORMAL_CYCLE)]
+        result = run_awcc([VALID_MODES[target.lower()]])
+        if result["exit"] != 0 or result["timed_out"]:
+            print(f"Error: AWCC cycle to '{target}' failed", file=sys.stderr)
+            return None
+        ok, actual = _verify_mode(target)
+        if not ok:
+            print(f"Error: read-back mismatch cycling: expected '{target}', got '{actual}'", file=sys.stderr)
+            return None
+        if not ensure_fan_boost_zero(target) or not apply_mode_policy(target):
+            return None
+        apply_efficiency_policy(target)
+        save_prev_mode(target)
+        remember_manual_policy(target)
+        return actual
+
+
+
+def read_turbo():
+    """Returns True=turbo allowed, False=disabled, None=unavailable."""
+    try:
+        value = NO_TURBO_PATH.read_text().strip()
+    except Exception:
+        return None
+    return True if value == "0" else False if value == "1" else None
+
+
+def read_max_perf():
+    try:
+        value = int(MAX_PERF_PATH.read_text().strip())
+        return value if 1 <= value <= 100 else None
+    except Exception:
+        return None
+
+
+def set_max_perf(pct):
+    try:
+        MAX_PERF_PATH.write_text(f"{pct}\n")
+    except Exception as error:
+        print(f"Error: cannot write max_perf_pct: {error}", file=sys.stderr)
+        return False
+    return read_max_perf() == pct
+
+
+def find_tcc_cooling_device():
+    try:
+        for device in THERMAL_BASE.glob("cooling_device*"):
+            if (device / "type").read_text().strip() == "TCC Offset":
+                return device
+    except Exception:
+        pass
+    return None
+
+
+def read_tcc_offset():
+    device = find_tcc_cooling_device()
+    if device is None:
+        return None
+    try:
+        value = int((device / "cur_state").read_text().strip())
+        maximum = int((device / "max_state").read_text().strip())
+        return value if 0 <= value <= maximum else None
+    except Exception:
+        return None
+
+
+def set_tcc_offset(offset):
+    device = find_tcc_cooling_device()
+    if device is None:
+        print("Error: Intel TCC Offset cooling device unavailable", file=sys.stderr)
+        return False
+    try:
+        maximum = int((device / "max_state").read_text().strip())
+        if not 0 <= int(offset) <= maximum:
+            print(f"Error: TCC offset {offset} outside device range 0..{maximum}", file=sys.stderr)
+            return False
+        (device / "cur_state").write_text(f"{int(offset)}\n")
+    except Exception as error:
+        print(f"Error: cannot write Intel TCC offset: {error}", file=sys.stderr)
+        return False
+    return read_tcc_offset() == int(offset)
+
+
+def read_cpu_package_critical_temp():
+    """Read the coretemp Package critical/TjMax value, never an EC temperature."""
+    for hwmon in HWMON_BASE.glob("hwmon*"):
+        try:
+            if (hwmon / "name").read_text().strip() != "coretemp":
+                continue
+            for label in hwmon.glob("temp*_label"):
+                if label.read_text().strip() not in ("Package id 0", "Package"):
+                    continue
+                raw = _read_int_file(hwmon / (label.name[:-6] + "_crit"))
+                if raw is not None and 1000 <= raw <= 115000:
+                    return raw // 1000
+        except Exception:
+            continue
+    return None
+
+
+def tcc_target_offset(target_c=None):
+    critical = read_cpu_package_critical_temp()
+    if critical is None:
+        return None
+    offset = critical - (THERMAL_TARGET_C if target_c is None else target_c)
+    device = find_tcc_cooling_device()
+    if device is None:
+        return None
+    try:
+        maximum = int((device / "max_state").read_text().strip())
+    except Exception:
+        return None
+    return offset if 0 <= offset <= maximum else None
+
+
+
+def get_cpu_package_temp():
+    """Read Package id 0; only x86_pkg_temp is an acceptable fallback."""
+    try:
+        for hwmon in HWMON_BASE.glob("hwmon*"):
+            if (hwmon / "name").read_text().strip() != "coretemp":
+                continue
+            for label in hwmon.glob("temp*_label"):
+                if label.read_text().strip() not in ("Package id 0", "Package"):
+                    continue
+                raw = _read_int_file(hwmon / (label.name[:-6] + "_input"))
+                if raw is not None and 1000 <= raw <= 115000:
+                    return raw // 1000
+    except Exception:
+        pass
+    try:
+        for zone in THERMAL_BASE.glob("thermal_zone*"):
+            if (zone / "type").read_text().strip() != "x86_pkg_temp":
+                continue
+            raw = _read_int_file(zone / "temp")
+            if raw is not None and 1000 <= raw <= 115000:
+                return raw // 1000
+    except Exception:
+        pass
+    return None
+
+
+def read_turbo_mode():
+    """Infer profile only from physical no_turbo and max_perf_pct controls."""
+    turbo = read_turbo()
+    maximum = read_max_perf()
+    if turbo is None or maximum is None:
+        return None
+    if not turbo:
+        return "off"
+    if maximum == EFFICIENT_TURBO_PCT:
+        return "efficient"
+    if maximum == 100:
+        return "full"
+    return None
+
+
+def read_battery_limit():
+    try:
+        txt = BATTERY_LIMIT_PATH.read_text().strip()
+        v = int(txt)
+        if 0 < v <= 100:
+            return v
+        return None
+    except Exception:
+        return None
+
+
+def _discover_hwmon_by_name(target_name):
+    try:
+        for h in HWMON_BASE.glob("hwmon*"):
+            try:
+                name = (h / "name").read_text().strip()
+            except Exception:
+                continue
+            if name == target_name:
+                return h
+    except Exception:
+        pass
+    return None
+
+
+def discover_hwmon():
+    return _discover_hwmon_by_name("dell_ddv")
+
+
+def _read_int_file(p):
+    try:
+        if not p.exists():
+            return None
+        return int(p.read_text().strip())
+    except Exception:
+        return None
+
+
+def _read_valid_temp_c(p):
+    raw = _read_int_file(p)
+    if raw is None:
+        return None
+    temp_c = raw // 1000
+    return temp_c if 1 <= temp_c <= 115 else None
+
+
+def _read_labeled_temp_c(hwmon, target_label, fallback_input):
+    try:
+        for label_path in sorted(hwmon.glob("temp*_label")):
+            try:
+                if label_path.read_text().strip() == target_label:
+                    input_name = label_path.name[:-6] + "_input"
+                    temp_c = _read_valid_temp_c(hwmon / input_name)
+                    if temp_c is not None:
+                        return temp_c
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return _read_valid_temp_c(hwmon / fallback_input)
+
+
+def get_sensors():
+    now_ms = int(time.time() * 1000)
+    cpu_rpm = gpu_rpm = cpu_temp = gpu_temp = None
+    v_cpu_rpm = v_gpu_rpm = v_cpu_temp = v_gpu_temp = False
+
+    # 1. Read real on-die CPU Package temperature
+    pkg_temp = get_cpu_package_temp()
+    if pkg_temp is not None:
+        cpu_temp = pkg_temp
+        v_cpu_temp = True
+
+    # 2. Prefer alienware_wmi (~17 EC IRQs/poll) over dell_ddv (~130 gpe6E IRQs/poll)
+    aw_hwmon = _discover_hwmon_by_name("alienware_wmi")
+    if aw_hwmon is not None:
+        f1 = _read_int_file(aw_hwmon / "fan1_input")
+        if f1 is not None and f1 >= 0:
+            cpu_rpm = f1
+            v_cpu_rpm = True
+        f2 = _read_int_file(aw_hwmon / "fan2_input")
+        if f2 is not None and f2 >= 0:
+            gpu_rpm = f2
+            v_gpu_rpm = True
+        gt = _read_labeled_temp_c(aw_hwmon, "GPU", "temp2_input")
+        if gt is not None:
+            gpu_temp = gt
+            v_gpu_temp = True
+
+    # 3. Fall back to dell_ddv only for sensors missing from alienware_wmi
+    if cpu_rpm is None or gpu_rpm is None or gpu_temp is None:
+        ddv_hwmon = discover_hwmon()
+        if ddv_hwmon is not None:
+            if cpu_rpm is None:
+                f1 = _read_int_file(ddv_hwmon / "fan1_input")
+                if f1 is not None and f1 >= 0:
+                    cpu_rpm = f1
+                    v_cpu_rpm = True
+            if gpu_rpm is None:
+                f2 = _read_int_file(ddv_hwmon / "fan2_input")
+                if f2 is not None and f2 >= 0:
+                    gpu_rpm = f2
+                    v_gpu_rpm = True
+            if gpu_temp is None:
+                t7 = _read_valid_temp_c(ddv_hwmon / "temp7_input")
+                if t7 is not None:
+                    gpu_temp = t7
+                    v_gpu_temp = True
+
+    # 4. Fallback fan readings from dell_smm if still missing
+    if cpu_rpm is None or gpu_rpm is None:
+        smm_hwmon = _discover_hwmon_by_name("dell_smm")
+        if smm_hwmon is not None:
+            if cpu_rpm is None:
+                f1 = _read_int_file(smm_hwmon / "fan1_input")
+                if f1 is not None and f1 >= 0:
+                    cpu_rpm = f1
+                    v_cpu_rpm = True
+            if gpu_rpm is None:
+                f2 = _read_int_file(smm_hwmon / "fan2_input")
+                if f2 is not None and f2 >= 0:
+                    gpu_rpm = f2
+                    v_gpu_rpm = True
+
+
+    return {
+        "cpu_rpm": cpu_rpm,
+        "gpu_rpm": gpu_rpm,
+        "cpu_temp": cpu_temp,
+        "gpu_temp": gpu_temp,
+        "valid": {
+            "cpu_rpm": v_cpu_rpm,
+            "gpu_rpm": v_gpu_rpm,
+            "cpu_temp": v_cpu_temp,
+            "gpu_temp": v_gpu_temp,
+        },
+        "sampled_at_ms": now_ms,
+    }
+
+_cpu_util_memo = []
+
+
+def read_cpu_utilization():
+    """Whole-CPU busy percentage since the previous *invocation* (kept in a small cache). None if unknown.
+    Memoised per process: several status paths may ask, and a second look milliseconds later has no delta."""
+    if _cpu_util_memo:
+        return _cpu_util_memo[0]
+    value = _read_cpu_utilization()
+    _cpu_util_memo.append(value)
+    return value
+
+
+def _read_cpu_utilization():
+    try:
+        fields = [int(x) for x in PROC_STAT.read_text().splitlines()[0].split()[1:9]]
+        idle = fields[3] + fields[4]
+        total = sum(fields)
+        now = time.time()
+    except Exception:
+        return None
+    previous = None
+    try:
+        if CPU_STAT_CACHE_FILE.exists():
+            previous = json.loads(CPU_STAT_CACHE_FILE.read_text())
+    except Exception:
+        previous = None
+    try:
+        CPU_STAT_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CPU_STAT_CACHE_FILE.write_text(json.dumps({"t": now, "idle": idle, "total": total}))
+    except Exception:
+        pass
+    if not previous or now - previous.get("t", 0) > 30 or total <= previous.get("total", 0):
+        return None
+    busy = 1.0 - (idle - previous["idle"]) / (total - previous["total"])
+    return round(max(0.0, min(1.0, busy)) * 100.0, 1)
+
+
+def read_rapl_energy():
+    t = time.time()
+    pkg = None
+    sys = None
+    try:
+        pkg_path = RAPL_BASE / "intel-rapl:0" / "energy_uj"
+        if pkg_path.exists():
+            pkg = int(pkg_path.read_text().strip())
+    except Exception:
+        pass
+    try:
+        sys_path = RAPL_BASE / "intel-rapl:1" / "energy_uj"
+        if sys_path.exists():
+            sys = int(sys_path.read_text().strip())
+    except Exception:
+        pass
+    return t, pkg, sys
+
+
+def get_rapl_power():
+    """
+    Computes CPU (package-0) and Platform (psys) power in Watts using cached differential.
+    Reads instantaneously (~0.1ms) when cache exists, avoiding busy polling.
+    """
+    t, pkg, sys = read_rapl_energy()
+    if pkg is None:
+        return None, None
+    pkg_w = sys_w = None
+    try:
+        if RAPL_CACHE_FILE.exists():
+            c = json.loads(RAPL_CACHE_FILE.read_text())
+            dt = t - c.get("t", 0)
+            if 0.1 <= dt <= 10.0:
+                c_pkg = c.get("pkg")
+                c_sys = c.get("sys")
+                if c_pkg is not None and pkg >= c_pkg:
+                    pkg_w = round((pkg - c_pkg) / (dt * 1e6), 2)
+                if sys is not None and c_sys is not None and sys >= c_sys:
+                    sys_w = round((sys - c_sys) / (dt * 1e6), 2)
+    except Exception:
+        pass
+
+    if pkg_w is None:
+        time.sleep(0.05)
+        t2, pkg2, sys2 = read_rapl_energy()
+        dt = t2 - t
+        if dt > 0:
+            if pkg2 is not None and pkg2 >= pkg:
+                pkg_w = round((pkg2 - pkg) / (dt * 1e6), 2)
+            if sys is not None and sys2 is not None and sys2 >= sys:
+                sys_w = round((sys2 - sys) / (dt * 1e6), 2)
+        t, pkg, sys = t2, pkg2, sys2
+
+    try:
+        RAPL_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RAPL_CACHE_FILE.write_text(json.dumps({"t": t, "pkg": pkg, "sys": sys}))
+    except Exception:
+        pass
+    return pkg_w, sys_w
+
+
+def read_cpu_avg_mhz():
+    try:
+        mhz = []
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("cpu MHz"):
+                    mhz.append(float(line.split(":")[1]))
+        return round(sum(mhz) / len(mhz), 1) if mhz else None
+    except Exception:
+        return None
+
+
+def read_mem_stats():
+    mem_total = mem_avail = swap_total = swap_free = None
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                parts = line.split(":")
+                k = parts[0].strip()
+                v = int(parts[1].split()[0])
+                if k == "MemTotal":
+                    mem_total = v
+                elif k == "MemAvailable":
+                    mem_avail = v
+                elif k == "SwapTotal":
+                    swap_total = v
+                elif k == "SwapFree":
+                    swap_free = v
+        ram_total = round(mem_total / (1024 * 1024), 2) if mem_total else None
+        ram_used = round((mem_total - mem_avail) / (1024 * 1024), 2) if (mem_total and mem_avail) else None
+        swap_used = round((swap_total - swap_free) / (1024 * 1024), 2) if (swap_total is not None and swap_free is not None) else None
+        return ram_used, ram_total, swap_used
+    except Exception:
+        return None, None, None
+
+def _gpu_utilization(value):
+    """Unknown is None; only finite numeric percentages in range are usable."""
+    return value if type(value) in (int, float) and 0 <= value <= 100 else None
+
+
+def is_nvidia_gpu_suspended():
+    """Return True if the NVIDIA discrete GPU is currently in runtime D3cold/suspended state."""
+    try:
+        for dev in PCI_DEVICES_BASE.iterdir():
+            try:
+                if (dev / "vendor").read_text().strip().lower() != "0x10de":
+                    continue
+                if not (dev / "class").read_text().strip().lower().startswith("0x03"):
+                    continue
+                return (dev / "power" / "runtime_status").read_text().strip().lower() == "suspended"
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return False
+
+
+def read_gpu_stats():
+    """
+    Returns (gpu_pstate, gpu_power_w, gpu_vram_used_mb, gpu_vram_total_mb, gpu_utilization_pct).
+    Skips nvidia-smi if dGPU is runtime-suspended so battery/unplugged polling never wakes it.
+    Uses 1.5s cache when active and backs off to 15.0s when idle so RTD3 D3cold suspend can trigger.
+    """
+    probe = globals().get("is_nvidia_gpu_suspended")
+    if probe is not None and probe():
+        return None, None, None, None, None
+    now = time.time()
+    try:
+        if GPU_CACHE_FILE.exists():
+            c = json.loads(GPU_CACHE_FILE.read_text())
+            c_pstate = c.get("pstate")
+            c_util = _gpu_utilization(c.get("utilization_pct"))
+            c_vram = c.get("vram_used_mb")
+            idle_cached = (
+                c_pstate in ("P8", "P12")
+                and c_util == 0
+                and isinstance(c_vram, (int, float))
+                and c_vram <= 64
+            )
+            ttl = 15.0 if idle_cached else 1.5
+            if 0 <= now - c.get("t", 0) < ttl:
+                return c_pstate, c.get("power_w"), c_vram, c.get("vram_total_mb"), c_util
+    except Exception:
+        pass
+    pstate = power_w = vram_used = vram_total = util_pct = None
+    try:
+        proc = subprocess.run(
+            ["nvidia-smi", "--query-gpu=pstate,power.draw,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=0.6,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            parts = [x.strip() for x in proc.stdout.strip().splitlines()[0].split(",")]
+            if len(parts) >= 5:
+                pstate = parts[0] or None
+                try:
+                    power_w = round(float(parts[1]), 2)
+                except Exception:
+                    pass
+                try:
+                    vram_used = int(float(parts[2]))
+                except Exception:
+                    pass
+                try:
+                    vram_total = int(float(parts[3]))
+                except Exception:
+                    pass
+                try:
+                    util_pct = _gpu_utilization(float(parts[4]))
+                except Exception:
+                    pass
+        try:
+            GPU_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            GPU_CACHE_FILE.write_text(json.dumps({
+                "t": now,
+                "pstate": pstate,
+                "power_w": power_w,
+                "vram_used_mb": vram_used,
+                "vram_total_mb": vram_total,
+                "utilization_pct": util_pct,
+            }))
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return pstate, power_w, vram_used, vram_total, util_pct
+
+
+def get_telemetry_extra():
+    pkg_w, sys_w = get_rapl_power()
+    avg_mhz = read_cpu_avg_mhz()
+    gpu_suspended = is_nvidia_gpu_suspended()
+    gpu_pstate, gpu_w, vram_u, vram_t, gpu_util = read_gpu_stats()
+    cpu_util = read_cpu_utilization()
+    ram_u, ram_t, swap_u = read_mem_stats()
+    tcc = read_tcc_offset()
+    critical_c = read_cpu_package_critical_temp()
+    tcc_target_c = critical_c - tcc if critical_c is not None and tcc is not None else None
+    return {
+        "cpu_power_w": pkg_w,
+        "platform_power_w": sys_w,
+        "cpu_avg_mhz": avg_mhz,
+        "gpu_suspended": gpu_suspended,
+        "gpu_pstate": gpu_pstate,
+        "gpu_power_w": gpu_w,
+        "gpu_vram_used_mb": vram_u,
+        "gpu_vram_total_mb": vram_t,
+        "gpu_utilization_pct": gpu_util,
+        "cpu_utilization_pct": cpu_util,
+        "ram_used_gb": ram_u,
+        "ram_total_gb": ram_t,
+        "swap_used_gb": swap_u,
+        "tcc_offset": tcc,
+        "power_limits_w": read_power_limits(),
+        "cpu_critical_temp_c": critical_c,
+        "tcc_target_c": tcc_target_c,
+    }
+
+
+
+def get_status_dict(include_telemetry=True):
+    current = get_current_mode()
+    if current not in MODE_DISPLAY:
+        raise RuntimeError(f"unavailable status: unknown AWCC mode '{current}'")
+    turbo = read_turbo()
+    turbo_mode = read_turbo_mode()
+    max_p = read_max_perf()
+    is_gmode = (current == "G-Mode")
+    is_custom = (current == "Custom")
+    info = MODE_DISPLAY[current]
+    prev = load_prev_mode()
+    if is_gmode:
+        destination = f"Click to return to {prev} mode" if prev else "Previous preset unavailable; select a preset explicitly"
+        tooltip = f"Dell G15: G-Mode ACTIVE\n- {destination}\n- Fans at maximum boost"
+    elif is_custom:
+        tooltip = "Dell G15: Custom Mode (User CPU limits active)\n- Select a preset to exit"
+    else:
+        tooltip = f"Dell G15: {info['desc']}\n- Left-Click: Cycle mode\n- Right-Click: Toggle G-Mode (Max Fan)"
+    limits = read_power_limits()
+    data = {
+        "mode": current,
+        "is_gmode": is_gmode,
+        "is_custom": is_custom,
+        "label": info["label"],
+        "glyph": info["glyph"],
+        "color": info["color"],
+        "active_color": {"hex": info["color"], "role": info["role"]},
+        "desc": info["desc"],
+        "tooltip": tooltip,
+        "prev_mode": prev,
+        "turbo_boost": turbo,
+        "turbo_mode": turbo_mode,
+        "mode_sampled_at_ms": int(time.time() * 1000),
+        "max_perf_pct": max_p,
+        "custom_policy": custom_policy_status(current),
+        "startup_policy": startup_policy_status(),
+        "power_limit_w": limits[0] if limits else None,
+        "power_limit_short_w": limits[1] if limits else None,
+    }
+    if not include_telemetry:
+        return data
+    sensors = get_sensors()
+    batt = read_battery_limit()
+    extra = get_telemetry_extra()
+    data.update({
+        "sampled_at_ms": data["mode_sampled_at_ms"],
+        "cpu_critical_temp_c": extra["cpu_critical_temp_c"],
+        "tcc_target_c": extra["tcc_target_c"],
+        "tcc_offset": extra["tcc_offset"],
+        "battery_charge_limit": batt,
+        "sensors": sensors,
+        "cpu_power_w": extra["cpu_power_w"],
+        "platform_power_w": extra["platform_power_w"],
+        "cpu_avg_mhz": extra["cpu_avg_mhz"],
+        "gpu_suspended": extra["gpu_suspended"],
+        "gpu_pstate": extra["gpu_pstate"],
+        "gpu_power_w": extra["gpu_power_w"],
+        "gpu_vram_used_mb": extra["gpu_vram_used_mb"],
+        "gpu_vram_total_mb": extra["gpu_vram_total_mb"],
+        "gpu_utilization_pct": extra["gpu_utilization_pct"],
+        "cpu_utilization_pct": extra.get("cpu_utilization_pct"),
+        "ram_used_gb": extra["ram_used_gb"],
+        "ram_total_gb": extra["ram_total_gb"],
+        "swap_used_gb": extra["swap_used_gb"],
+        "telemetry_extra": extra,
+    })
+    return data
+
+
+def cmd_turbo(arg=None):
+    """Set one explicit policy; return None when physical writes/read-backs fail."""
+    if arg is None or arg == "toggle":
+        want = None
+    elif arg in ("off", "0", "false", "disable"):
+        want = "off"
+    elif arg in ("efficient", "eff", "balanced"):
+        want = "efficient"
+    elif arg in ("full", "on", "1", "true", "enable"):
+        want = "full"
+    else:
+        print(f"Error: turbo expects [off|efficient|full|toggle], got '{arg}'", file=sys.stderr)
+        return None
+    with CliLock():
+        if want is None:
+            current = read_turbo_mode()
+            if current is None:
+                print("Error: current turbo policy is unavailable", file=sys.stderr)
+                return None
+            want = {"off": "efficient", "efficient": "full", "full": "off"}[current]
+        current_mode = get_current_mode()
+        custom = _active_custom()
+        if custom and current_mode == "Custom":
+            if not _apply_custom_controls(custom, want):
+                safe_cpu_fallback("Custom turbo toggle failed")
+                return None
+        elif not apply_turbo_policy(want, mode=current_mode):
+            return None
+        remember_manual_policy(current_mode)
+        return want
+
+def _parse_boost_get(out):
+    # AWCC prints a labelled value (and sometimes an explanatory line).
+    # Never mistake a log timestamp, negative value or decimal for an offset.
+    values = re.findall(r'^\s*(?:(?:Cpu|Gpu)\s+Boost:\s*)?(\d{1,3})\s*%?\s*$', out, re.I | re.M)
+    if len(values) != 1:
+        return None
+    value = int(values[0])
+    return value if 0 <= value <= 100 else None
+
+
+def discover_alienware_hwmon():
+    try:
+        for h in HWMON_BASE.glob("hwmon*"):
+            try:
+                if (h / "name").read_text().strip() == "alienware_wmi":
+                    return h
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def read_sysfs_boost(which):
+    hwmon = discover_alienware_hwmon()
+    if hwmon is None:
+        return None
+    val = _read_int_file(hwmon / ("fan1_boost" if which == "cpu" else "fan2_boost"))
+    if val is None or not (0 <= val <= 100):
+        return None
+    return val
+
+
+def custom_fan_offsets(prefer_sysfs=True):
+    values = {device: read_boost(device, prefer_sysfs=prefer_sysfs) for device in ('cpu', 'gpu')}
+    return values if all(type(value) is int and 0 <= value <= 100 for value in values.values()) else None
+
+
+def read_boost(which, prefer_sysfs=True):
+    if prefer_sysfs:
+        sysfs_val = read_sysfs_boost(which)
+        if sysfs_val is not None:
+            return sysfs_val
+    cmd = "cb" if which == "cpu" else "gb"
+    r = run_awcc([cmd])
+    if r["exit"] != 0 or r["timed_out"]:
+        return None
+    return _parse_boost_get(r["stdout"])
+
+
+def set_boost(which, value):
+    if which not in ("cpu", "gpu"):
+        print(f"Error: fan-boost expects [cpu|gpu], got '{which}'", file=sys.stderr)
+        return None
+    try:
+        target = int(str(value).strip())
+    except Exception:
+        print(f"Error: fan-boost value must be one of 0,15,30,50, got '{value}'", file=sys.stderr)
+        return None
+    if target not in ALLOWED_BOOSTS:
+        print(f"Error: fan-boost value {target} rejected: allowed 0,15,30,50 (absolute %)", file=sys.stderr)
+        return None
+    setter = "scb" if which == "cpu" else "sgb"
+    getter = "cb" if which == "cpu" else "gb"
+    with CliLock():
+        actual = read_boost(which, prefer_sysfs=False)
+        if actual is None:
+            print(f"Error: could not read {which} fan boost", file=sys.stderr)
+            return None
+        if actual != target:
+            result = run_awcc([setter, str(target)])
+            if result["exit"] != 0 or result["timed_out"]:
+                print(f"Error: AWCC {setter} {target} failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
+                return None
+            check = run_awcc([getter])
+            actual = _parse_boost_get(check["stdout"] + check["stderr"]) if check["exit"] == 0 and not check["timed_out"] else None
+            if actual != target:
+                print(f"Error: fan-boost read-back mismatch: wanted {target}, got {actual}", file=sys.stderr)
+                return None
+        other = "gpu" if which == "cpu" else "cpu"
+        other_value = read_boost(other, prefer_sysfs=False)
+        if other_value is None:
+            print(f"Error: could not verify {other} fan boost", file=sys.stderr)
+            return None
+        cpu_value = target if which == "cpu" else other_value
+        gpu_value = other_value if which == "cpu" else target
+        if cpu_value == 0 and gpu_value == 0 and get_current_mode(prefer_sysfs=False) == "Custom":
+            previous = load_prev_mode()
+            if previous not in NORMAL_CYCLE:
+                print("Error: previous preset missing/invalid; fan reset left AWCC in Custom", file=sys.stderr)
+                return None
+            result = run_awcc([VALID_MODES[previous.lower()]])
+            if result["exit"] != 0 or result["timed_out"]:
+                print(f"Error: AWCC could not restore {previous} after fan reset", file=sys.stderr)
+                return None
+            ok, restored = _verify_mode(previous)
+            if not ok:
+                print(f"Error: fan reset restore mismatch: expected {previous}, got {restored}", file=sys.stderr)
+                return None
+            if not apply_mode_policy(previous):
+                return None
+        return target
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("get", "status") and len(sys.argv) == 2:
+        # get / no-arg plain text; status is JSON (handled below)
+        if len(sys.argv) >= 2 and sys.argv[1] == "status":
+            try:
+                d = get_status_dict()
+            except RuntimeError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(2)
+            print(json.dumps(d, separators=(",", ":")))
+            return
+        if len(sys.argv) == 1:
+            print(get_current_mode())
+            return
+        # get
+        if sys.argv[1] == "get":
+            if len(sys.argv) != 2:
+                print("Error: 'get' takes no arguments", file=sys.stderr)
+                sys.exit(2)
+            print(get_current_mode())
+            return
+    a = sys.argv[1] if len(sys.argv) > 1 else "get"
+    if a in ("json", "mode-json"):
+        if len(sys.argv) != 2:
+            print(f"Error: '{a}' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        try:
+            d = get_status_dict(include_telemetry=(a == "json"))
+        except RuntimeError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(2)
+        print(json.dumps(d, indent=2))
+    elif a == "custom":
+        try:
+            if len(sys.argv) != 4: raise ValueError('usage: custom <watts> <target_c>')
+            result = apply_custom_policy(int(sys.argv[2]), int(sys.argv[3]))
+        except ValueError as error:
+            print(f'Error: {error}', file=sys.stderr); sys.exit(2)
+        if result is None: sys.exit(1)
+        print(json.dumps(result))
+    elif a == "boot-start":
+        if sys.argv[2:] not in ([], ["--current"]):
+            print("Error: usage: boot-start [--current]", file=sys.stderr)
+            sys.exit(2)
+        try:
+            print(boot_start(adopt_current=(sys.argv[2:] == ["--current"])))
+        except (RuntimeError, OSError, ValueError, TimeoutError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(1)
+    elif a == "governor":
+        if len(sys.argv) != 2:
+            sys.exit("Error: governor takes no arguments")
+        try:
+            print(governor_loop())
+        except (RuntimeError, OSError, ValueError, TimeoutError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(1)
+    elif a == "resume-reapply":
+        if len(sys.argv) != 2:
+            print("Error: 'resume-reapply' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        try:
+            print(resume_reapply())
+        except (RuntimeError, OSError, ValueError, TimeoutError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(1)
+    elif a == "session-start":
+        if len(sys.argv) != 2:
+            print("Error: 'session-start' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        try:
+            data = session_start()
+        except (RuntimeError, OSError, ValueError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(1)
+        print(json.dumps(data, separators=(",", ":")))
+    elif a == "sensors":
+        if len(sys.argv) != 2:
+            print("Error: 'sensors' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        print(json.dumps(get_sensors(), separators=(",", ":")))
+    elif a in ("toggle-g", "toggle", "gt"):
+        if len(sys.argv) != 2:
+            print(f"Error: '{a}' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        new_mode = toggle_g()
+        if new_mode is None:
+            sys.exit(1)
+        print(f"Switched to: {new_mode}")
+    elif a in ("cycle", "next"):
+        if len(sys.argv) != 2:
+            print(f"Error: '{a}' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        new_mode = cycle_mode()
+        if new_mode is None:
+            sys.exit(1)
+        print(f"Switched to: {new_mode}")
+    elif a == "set":
+        if len(sys.argv) != 3:
+            print("Error: 'set' requires exactly one mode argument (quiet, balanced, performance, battery, gmode)", file=sys.stderr)
+            sys.exit(2)
+        res = set_mode(sys.argv[2])
+        if res is None:
+            sys.exit(1)
+        # read actual for display (already verified)
+        print(f"Switched to: {res}")
+    elif a in ("prev", "get-prev"):
+        if len(sys.argv) != 2:
+            print(f"Error: '{a}' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        print(load_prev_mode() or "Unknown")
+    elif a == "turbo":
+        if len(sys.argv) > 3:
+            print("Error: 'turbo' takes at most one argument [off|efficient|full|toggle]", file=sys.stderr)
+            sys.exit(2)
+        arg = sys.argv[2] if len(sys.argv) == 3 else "toggle"
+        res = cmd_turbo(arg)
+        if res is None:
+            sys.exit(1)
+        print(f"Turbo: {res}")
+    elif a == "fan-boost":
+        if len(sys.argv) == 3 and sys.argv[2] == "get":
+            c = read_boost("cpu")
+            g = read_boost("gpu")
+            if c is None or g is None:
+                print("Error: could not read fan boosts", file=sys.stderr)
+                sys.exit(1)
+            print(f"Cpu Boost: {c}\nGpu Boost: {g}")
+        elif len(sys.argv) == 4 and sys.argv[3] == "get" and sys.argv[2] in ("cpu", "gpu"):
+            which = sys.argv[2]
+            value = read_boost(which)
+            if value is None:
+                print(f"Error: could not read {which} fan boost", file=sys.stderr)
+                sys.exit(1)
+            print(f"{which.title()} Boost: {value}")
+        elif len(sys.argv) == 4:
+            res = set_boost(sys.argv[2], sys.argv[3])
+            if res is None:
+                sys.exit(1)
+            label = "Cpu" if sys.argv[2] == "cpu" else "Gpu"
+            print(f"{label} Boost: {res}")
+        else:
+            print("Error: usage: fan-boost get | fan-boost [cpu|gpu] get | fan-boost [cpu|gpu] [0|15|30|50]", file=sys.stderr)
+            sys.exit(2)
+    else:
+        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]]", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

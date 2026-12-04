@@ -1,0 +1,183 @@
+import QtQuick
+import qs.Common
+import qs.DCommon.Common as DC
+import qs.DCommon.Widgets
+import "../CustomPolicy.js" as Policy
+import "." as Local
+
+// Tuning for the active Custom profile. Inline Reset/Apply keep card height fixed (no layout jump).
+Rectangle {
+    id: root
+    required property var service
+    property var customPolicy: service?.customPolicy ?? null
+    property var limits: customPolicy?.limits ?? null
+    property var draft: Policy.draft(customPolicy?.saved, customPolicy?.limits ?? null)
+    property var savedDraft: Policy.draft(customPolicy?.saved, customPolicy?.limits ?? null)
+    readonly property bool dirty: Policy.dirty(draft, savedDraft)
+    readonly property bool pending: service?.pending ?? false
+    readonly property bool canApply: !!customPolicy?.available && Policy.valid(draft, limits) && !!service?.canAct
+    readonly property bool needsApply: !pending && (dirty || !customPolicy?.managed)
+    readonly property bool narrow: width < 460
+    readonly property real padX: Theme.spacingM
+    readonly property real padY: Theme.spacingS
+    readonly property string statusTag: {
+        if (pending) return "Applying…";
+        if (!customPolicy?.available) return customPolicy?.stale ? "Status stale · refresh" : "Controls unavailable";
+        if (!customPolicy?.managed) return "Unmanaged · click Apply";
+        if (dirty) return "Unsaved edits";
+        return "Active (0/0 auto fans)";
+    }
+    signal applyRequested(var policy)
+    function discard() {
+        var l = customPolicy?.limits ?? limits;
+        savedDraft = Policy.draft(customPolicy?.saved, l);
+        draft = Policy.draft(customPolicy?.saved, l);
+    }
+    function editPower(value) { draft={power_w:Math.round(value),target_c:draft.target_c}; }
+    function editTarget(value) { draft={power_w:draft.power_w,target_c:Math.round(value)}; }
+    onCustomPolicyChanged: {
+        if (!dirty || !Policy.dirty(draft,customPolicy?.saved)) discard();
+    }
+    readonly property bool motionOk: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
+    radius: DC.Style.cornerRadiusXL
+    color: Theme.secondaryContainer
+    Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+    implicitHeight: content.implicitHeight + padY * 2
+    height: implicitHeight
+    Column {
+        id: content
+        x: root.padX; y: root.padY
+        width: parent.width - root.padX * 2
+        spacing: Theme.spacingXS
+        Flow {
+            id: headerBar
+            width: parent.width
+            spacing: Theme.spacingS
+            Row {
+                id: titleRow
+                width: root.narrow ? parent.width : Math.max(0, parent.width - actionsRow.width - parent.spacing)
+                height: root.narrow ? implicitHeight : actionsRow.height
+                spacing: Theme.spacingS
+                Local.ModeGlyph { mode: "Custom"; filled: true; size: Theme.iconSizeSmall; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                StyledText { text: "Custom CPU"; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Bold; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                StyledText {
+                    objectName: "customStatus"
+                    width: Math.max(0, titleRow.width - x)
+                    text: root.statusTag
+                    font.pixelSize: Theme.fontSizeXSmall
+                    color: Theme.withAlpha(Theme.onSecondaryContainer, 0.78)
+                    elide: Text.ElideRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            Row {
+                id: actionsRow
+                spacing: Theme.spacingXS
+                readonly property int btnH: root.narrow ? 44 : 32
+                DButton {
+                    objectName: "resetCustom"
+                    text: "Reset"
+                    variant: "text"
+                    textColor: Theme.onSecondaryContainer
+                    buttonHeight: actionsRow.btnH
+                    enabled: root.dirty && !root.pending
+                    onClicked: root.discard()
+                }
+                DButton {
+                    objectName: "applyCustom"
+                    text: "Apply"
+                    variant: "filled"
+                    buttonHeight: actionsRow.btnH
+                    enabled: root.canApply && root.needsApply
+                    onClicked: if (root.canApply && root.needsApply) root.applyRequested({power_w:root.draft.power_w,target_c:root.draft.target_c})
+                }
+            }
+        }
+        // One-click draft presets clamped to verified hardware limits (still requires explicit Apply).
+        Flow {
+            width: parent.width
+            spacing: Theme.spacingXS
+            visible: !!root.limits && !!root.customPolicy?.available
+            Repeater {
+                model: [
+                    {label: "Cool · 35 W / 80°C", w: 35, c: 80},
+                    {label: "Balanced · 55 W / 88°C", w: 55, c: 88},
+                    {label: "Max · 95 W / 95°C", w: 95, c: 95}
+                ]
+                Rectangle {
+                    id: presetChip
+                    required property var modelData
+                    readonly property int targetW: root.limits ? Math.max(root.limits.power_min_w, Math.min(root.limits.power_max_w, modelData.w)) : modelData.w
+                    readonly property int targetC: root.limits ? Math.max(root.limits.target_min_c, Math.min(root.limits.target_max_c, modelData.c)) : modelData.c
+                    readonly property bool activeDraft: root.draft.power_w === targetW && root.draft.target_c === targetC
+                    height: 28
+                    width: presetLabel.implicitWidth + Theme.spacingM
+                    radius: height / 2
+                    color: activeDraft ? Theme.withAlpha(Theme.onSecondaryContainer, 0.22) : Theme.withAlpha(Theme.onSecondaryContainer, 0.09)
+                    Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+                    border.width: activeDraft ? 1 : 0
+                    border.color: Theme.withAlpha(Theme.onSecondaryContainer, 0.45)
+                    Behavior on border.color { enabled: root.motionOk; DC.DColorAnim {} }
+                    StyledText {
+                        id: presetLabel
+                        anchors.centerIn: parent
+                        text: presetChip.modelData.label
+                        font.pixelSize: Theme.fontSizeXSmall
+                        font.weight: presetChip.activeDraft ? Font.Bold : Font.Medium
+                        font.features: ({tnum: 1})
+                        color: Theme.onSecondaryContainer
+                        Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !root.pending
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.draft = {power_w: presetChip.targetW, target_c: presetChip.targetC}
+                    }
+                }
+            }
+        }
+        Grid {
+            id: values
+            width: parent.width
+            columns: root.narrow ? 1 : 2
+            spacing: Theme.spacingL
+            Column {
+                width: (values.width - values.spacing * (values.columns - 1)) / values.columns
+                spacing: Theme.spacingXXS
+                Item {
+                    width: parent.width; height: powerReadout.implicitHeight
+                    StyledText {anchors.left:parent.left;anchors.right:powerReadout.left;anchors.rightMargin:Theme.spacingS;anchors.baseline:powerReadout.baseline;text:"Power cap";font.pixelSize:Theme.fontSizeSmall;font.weight:Font.DemiBold;color:Theme.onSecondaryContainer;elide:Text.ElideRight}
+                    StyledText {id:powerReadout;objectName:"customPowerReadout";anchors.right:parent.right;text:Policy.powerText(root.draft.power_w);font.pixelSize:Theme.fontSizeLarge;font.weight:Font.Bold;font.features:({tnum:1});color:Theme.onSecondaryContainer}
+                }
+                DSlider {
+                    objectName:"customPowerSlider";width:parent.width;size:root.narrow?"m":"s";height:root.narrow?44:34
+                    minimum:root.limits?.power_min_w??15;maximum:root.limits?.power_max_w??115
+                    value:root.draft.power_w;unit:" W";wheelEnabled:false;trackColor:Theme.withAlpha(Theme.onSecondaryContainer,0.22)
+                    enabled:!!root.customPolicy?.available && !root.pending
+                    Accessible.name:"CPU power limit, watts"
+                    onSliderValueChanged: value=>root.editPower(value)
+                    onSliderDragFinished: value=>root.editPower(value)
+                }
+            }
+            Column {
+                width: (values.width - values.spacing * (values.columns - 1)) / values.columns
+                spacing: Theme.spacingXXS
+                Item {
+                    width: parent.width; height: targetReadout.implicitHeight
+                    StyledText {anchors.left:parent.left;anchors.right:targetReadout.left;anchors.rightMargin:Theme.spacingS;anchors.baseline:targetReadout.baseline;text:"Temp wall";font.pixelSize:Theme.fontSizeSmall;font.weight:Font.DemiBold;color:Theme.onSecondaryContainer;elide:Text.ElideRight}
+                    StyledText {id:targetReadout;objectName:"customTargetReadout";anchors.right:parent.right;text:root.draft.target_c+" °C";font.pixelSize:Theme.fontSizeLarge;font.weight:Font.Bold;font.features:({tnum:1});color:Theme.onSecondaryContainer}
+                }
+                DSlider {
+                    objectName:"customTargetSlider";width:parent.width;size:root.narrow?"m":"s";height:root.narrow?44:34
+                    minimum:root.limits?.target_min_c??65;maximum:root.limits?.target_max_c??95
+                    value:root.draft.target_c;unit:" °C";wheelEnabled:false;trackColor:Theme.withAlpha(Theme.onSecondaryContainer,0.22)
+                    enabled:!!root.customPolicy?.available && !root.pending
+                    Accessible.name:"CPU temperature target, degrees Celsius"
+                    onSliderValueChanged: value=>root.editTarget(value)
+                    onSliderDragFinished: value=>root.editTarget(value)
+                }
+            }
+        }
+    }
+}

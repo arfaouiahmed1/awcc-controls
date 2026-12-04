@@ -1,0 +1,11 @@
+[Unit]
+Description=Dell G15 boot CPU thermal policy (hardware TCC wall and static power limits)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.local/bin/dell-g15-mode boot-start
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target

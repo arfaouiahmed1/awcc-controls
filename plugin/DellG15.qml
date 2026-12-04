@@ -1,0 +1,210 @@
+import QtQuick
+import qs.Common
+import qs.Modules.Plugins
+import qs.DCommon.Common as DC
+import qs.DCommon.Widgets
+import "Presentation.js" as Presentation
+import "ui" as UI
+
+PluginComponent {
+    id: root
+    layerNamespacePlugin: "dellG15"
+    popoutWidth: Presentation.options(settingsData,false).panelWidth
+    popoutHeight: 690
+    property bool registered: false
+    property bool watchingPanel: false
+    property var leasedController: null
+    property var controller: pluginService?.pluginDaemonInstances[pluginId] ?? null
+    readonly property var settingsData: pluginData ?? {}
+    readonly property var appearance: Presentation.options(settingsData,false)
+    readonly property string barDisplay: appearance.barDisplay
+    readonly property bool showStatusBadge: appearance.showStatusBadge
+    readonly property real barTextScale: appearance.barPillTextSize / 100
+    // Each confirmed mode gets its own glyph, the same ones the panel's profile buttons use.
+    readonly property string modeGlyph: ({"Battery Saver":"battery_saver","Quiet":"volume_off","Balanced":"balance",
+        "Performance":"speed","G-Mode":"rocket_launch","Custom":"tune"})[controller?.displayIdentity?.mode] ?? "mode_fan"
+    readonly property string modeExtra: Presentation.modeExtra(settingsData, typeof controller?.metricNumber === "function" ? controller.metricNumber("power_limit_w") : null, controller?.displayIdentity?.turbo ?? null)
+    readonly property string modeText: (controller?.displayIdentity?.mode ?? "Reading…") + (modeExtra !== "" ? "  ·  " + modeExtra : "")
+    // Watts come from live telemetry, so the chip holds a telemetry lease only while it shows them.
+    readonly property bool wantsTelemetry: appearance.barModeExtra === "watts" || appearance.barModeExtra === "both"
+    property var leasedTelemetry: null
+    function syncTelemetry() {
+        if (!registered) return;
+        const next = wantsTelemetry && effectiveVisible ? controller : null;
+        if (leasedTelemetry === next) return;
+        if (leasedTelemetry) leasedTelemetry.telemetrySubscribers--;
+        leasedTelemetry = next;
+        if (next) next.telemetrySubscribers++;
+    }
+    onWantsTelemetryChanged: syncTelemetry()
+    onEffectiveVisibleChanged: syncTelemetry()
+    readonly property color accent: settingsData.accentRole === "secondary" ? Theme.secondary : settingsData.accentRole === "tertiary" ? Theme.tertiary : Theme.primary
+    readonly property bool colorAnimOk: appearance.motionMode !== "reduced" && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
+
+    function syncPanel() {
+        if (!registered) return;
+        const next = interactionActive ? controller : null;
+        if (leasedController === next) return;
+        if (leasedController) leasedController.expandedPanels--;
+        leasedController = next;
+        watchingPanel = !!next;
+        if (leasedController) leasedController.expandedPanels++;
+    }
+    onInteractionActiveChanged: syncPanel()
+    Component.onCompleted: {
+        registered = true;
+        syncPanel();
+        syncTelemetry();
+        // Older running shells retain manifest metadata on a component-only reload.
+        // Rescan once when upgrading from the widget-only plugin to its managed daemon.
+        if (pluginService && !pluginService.availablePlugins[pluginId]?.componentPaths?.daemon)
+            Qt.callLater(function() { pluginService.forceRescanPlugin(pluginId); });
+    }
+    Component.onDestruction: {
+        registered = false;
+        if (leasedController) leasedController.expandedPanels--;
+        leasedController = null;
+        if (leasedTelemetry) leasedTelemetry.telemetrySubscribers--;
+        leasedTelemetry = null;
+    }
+    horizontalBarPill: Component {
+        Row {
+            spacing: Theme.spacingXS
+            UI.ModeGlyph { objectName: "modeIcon"; visible: root.barDisplay !== "text_only"; mode: root.controller?.displayIdentity?.mode ?? ""; fallback: root.modeGlyph; filled: !!root.controller?.identity; color: root.accent; size: root.iconSize; anchors.verticalCenter: parent.verticalCenter }
+            StyledText {
+                objectName: "modeLabel"
+                visible: root.barDisplay !== "icon_only"
+                text: root.modeText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                Accessible.name: text + (root.controller?.stale ? ", last confirmed; status stale" : "")
+                font.pixelSize: root.textSize * root.barTextScale
+                font.weight: Font.DemiBold
+                color: Theme.surfaceText
+                Behavior on color { enabled: root.colorAnimOk; DC.DColorAnim {} }
+                anchors.verticalCenter: parent.verticalCenter
+                StateLayer {
+                    acceptedButtons: Qt.NoButton
+                    cursorShape: Qt.ArrowCursor
+                    stateColor: "transparent"
+                    enableRipple: false
+                    tooltipText: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
+                }
+            }
+            Item {
+                visible: root.showStatusBadge && !!(root.controller?.stale || root.controller?.pending)
+                width: Theme.iconSizeSmall
+                height: width
+                anchors.verticalCenter: parent.verticalCenter
+                DIcon {
+                    visible: !!root.controller?.stale
+                    anchors.centerIn: parent
+                    name: "warning"
+                    size: parent.width
+                    color: Theme.error
+                    Accessible.ignored: true
+                }
+                UI.PendingGlyph {
+                    objectName: "pendingGlyph"
+                    visible: !root.controller?.stale
+                    anchors.centerIn: parent
+                    size: parent.width
+                    color: Theme.primary
+                }
+            }
+        }
+    }
+    verticalBarPill: Component {
+        Column {
+            spacing: Theme.spacingXS
+            UI.ModeGlyph {
+                objectName: "modeIcon"
+                visible: root.barDisplay !== "text_only"
+                mode: root.controller?.displayIdentity?.mode ?? ""
+                fallback: root.modeGlyph
+                filled: !!root.controller?.identity
+                color: root.accent
+                size: root.iconSize
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+            Item {
+                visible: root.barDisplay !== "icon_only"
+                // Reserve the rotated word's real bounds, keeping normal glyph order.
+                implicitWidth: verticalLabel.implicitHeight
+                implicitHeight: verticalLabel.implicitWidth
+                anchors.horizontalCenter: parent.horizontalCenter
+                StyledText {
+                    id: verticalLabel
+                    objectName: "modeLabel"
+                    visible: root.barDisplay !== "icon_only"
+                    anchors.centerIn: parent
+                    rotation: -90
+                    text: root.controller?.displayIdentity?.mode ?? "Reading…"
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    Accessible.name: text + (root.controller?.stale ? ", last confirmed; status stale" : "")
+                    font.pixelSize: root.textSize * root.barTextScale
+                    font.weight: Font.DemiBold
+                    color: Theme.surfaceText
+                    Behavior on color { enabled: root.colorAnimOk; DC.DColorAnim {} }
+                    StateLayer {
+                        acceptedButtons: Qt.NoButton
+                        cursorShape: Qt.ArrowCursor
+                        stateColor: "transparent"
+                        enableRipple: false
+                        tooltipText: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
+                    }
+                }
+            }
+            Item {
+                objectName: "statusBadge"
+                visible: root.showStatusBadge && !!(root.controller?.stale || root.controller?.pending)
+                width: Theme.iconSizeSmall
+                height: width
+                anchors.horizontalCenter: parent.horizontalCenter
+                DIcon {
+                    objectName: "statusIcon"
+                    visible: !!root.controller?.stale
+                    anchors.centerIn: parent
+                    name: "warning"
+                    size: parent.width
+                    color: Theme.error
+                    Accessible.ignored: true
+                }
+                UI.PendingGlyph {
+                    objectName: "pendingGlyph"
+                    visible: !root.controller?.stale
+                    anchors.centerIn: parent
+                    size: parent.width
+                    color: Theme.primary
+                }
+            }
+        }
+    }
+    onControllerChanged: { syncPanel(); syncTelemetry(); }
+    popoutContent: Component {
+        Item {
+            id: panelHost
+            implicitWidth: panelLoader.item?.implicitWidth ?? 0
+            implicitHeight: panelLoader.item?.implicitHeight ?? 0
+            // Direct URL with a revision: the running shell caches QML types by URL,
+            // so a plugin-only reload cannot pick up an edited ui/ file by type name.
+            Loader {
+                id: panelLoader
+                anchors.fill: parent
+                Component.onCompleted: setSource("ui/DellPanel.qml?dms-rev=18", {
+                    service: Qt.binding(() => root.controller),
+                    panelOpen: Qt.binding(() => root.interactionActive),
+                    settings: Qt.binding(() => root.settingsData),
+                    pluginService: Qt.binding(() => root.pluginService),
+                    screenName: Qt.binding(() => root.parentScreen?.name ?? "")
+                })
+                onStatusChanged: {
+                    if (status === Loader.Error)
+                        console.error("dellG15 panel load failed: " + source);
+                }
+            }
+        }
+    }
+}

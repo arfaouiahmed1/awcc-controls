@@ -1,0 +1,2 @@
+# Let the wheel group set CPU package power limits (PL1/PL2) so Dell turbo profiles can cap power.
+SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0|intel-rapl-mmio:0", RUN+="/bin/sh -c 'chgrp wheel /sys%p/constraint_*_power_limit_uw; chmod 0664 /sys%p/constraint_*_power_limit_uw'"

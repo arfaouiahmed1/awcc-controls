@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""Inert CLI fixture. This script never invokes AWCC or writes device files."""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+directory = Path(os.environ["DELL_TEST_DIR"])
+args = sys.argv[1:]
+if (directory / "fail_reads").exists() and args in (["json"], ["mode-json"]):
+    print("fixture read failure", file=sys.stderr)
+    sys.exit(1)
+with (directory / "calls.jsonl").open("a") as trace:
+    trace.write(json.dumps(args) + "\n")
+state_file = directory / "fixture.json"
+state = json.loads(state_file.read_text()) if state_file.exists() else {"mode": "Quiet", "turbo_mode": "efficient"}
+if args[:1] == ["custom"]:
+    watts, target = map(int, args[1:])
+    if not 15 <= watts <= 115 or not 65 <= target <= 95:
+        sys.exit(2)
+    state.update(mode="Custom", turbo_mode="full", custom_saved={"power_w": watts, "target_c": target}, custom_active={"power_w": watts, "target_c": target})
+elif args[:1] == ["set"]:
+    state["custom_active"] = None
+    state["mode"] = {"battery": "Battery Saver", "quiet": "Quiet", "balanced": "Balanced", "performance": "Performance", "gmode": "G-Mode"}[args[1]]
+elif args[:1] == ["turbo"]:
+    state["turbo_mode"] = args[1]
+elif args[:1] == ["toggle-g"]:
+    state["custom_active"] = None
+    state["mode"] = "Quiet" if state["mode"] == "G-Mode" else "G-Mode"
+elif args[:1] == ["fan-boost"]:
+    state["mode"] = "Custom"
+elif args not in (["json"], ["mode-json"]):
+    sys.exit(2)
+if args not in (["json"], ["mode-json"]):
+    state_file.write_text(json.dumps(state))
+    print("Verified fixture action")
+    sys.exit(0)
+stamp = int(time.time() * 1000)
+defaults_w = {"Battery Saver": 20, "Quiet": 30, "Balanced": 45, "Performance": 55, "G-Mode": 65}
+defaults_c = {"Battery Saver": 80, "Quiet": 85, "Balanced": 90, "Performance": 92, "G-Mode": 92}
+result = dict(state, mode_sampled_at_ms=stamp)
+result.update(startup_policy={"state": "verified", "boot_id": "fixture"},
+    custom_policy={"available": True, "managed": state.get("custom_active") is not None, "saved": state.get("custom_saved"), "active": state.get("custom_active"),
+    "limits": {"power_min_w": 15, "power_max_w": 115, "target_min_c": 65, "target_max_c": 95}},
+    power_limit_w=(state.get("custom_active") or {}).get("power_w", defaults_w.get(state["mode"], 45)),
+    tcc_target_c=(state.get("custom_active") or {}).get("target_c", defaults_c.get(state["mode"], 90)))
+if args == ["json"]:
+    result.update(sampled_at_ms=stamp, cpu_power_w=0, gpu_power_w=8.5, gpu_vram_used_mb=512,
+                  sensors={"sampled_at_ms": stamp, "valid": {"cpu_temp": True, "gpu_temp": True, "cpu_rpm": True, "gpu_rpm": True},
+                           "cpu_temp": 60, "gpu_temp": 50, "cpu_rpm": 0, "gpu_rpm": 1200})
+result.update(gpu_utilization_pct=37, cpu_utilization_pct=22)
+override_file = directory / "sensors.json"
+if override_file.exists():
+    override = json.loads(override_file.read_text())
+    if "sensors" in result:
+        result["sensors"].update({k: v for k, v in override.items() if k in ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")})
+    if "tcc_target_c" in override:
+        result["tcc_target_c"] = override["tcc_target_c"]
+    for key in ("cpu_utilization_pct", "gpu_utilization_pct"):
+        if key in override:
+            result[key] = override[key]
+    if "power_limit_w" in override:
+        result["power_limit_w"] = override["power_limit_w"]
+print(json.dumps(result))

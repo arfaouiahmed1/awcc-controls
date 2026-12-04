@@ -1,0 +1,106 @@
+import QtQuick
+import Quickshell
+import qs.Common
+import qs.DCommon.Common as DC
+import "./Dell" as Dell
+import "./Dell/ui" as UI
+import "./CpuFan" as CpuFan
+import "./GpuFan" as GpuFan
+
+// Native screenshots only. All readings below are explicitly fixture data.
+ShellRoot {
+    id: root
+    property int scene: -1
+    property bool fans: false
+    property var cpuBar: null
+    property var gpuBar: null
+    property var modeBar: null
+    readonly property var scenes: [
+        {name:"controls-dark"}, {name:"controls-light",light:true},
+        {name:"controls-narrow",width:340,scale:1},
+        {name:"controls-large",scale:2},
+        {name:"controls-classic",classic:true},
+        {name:"controls-reduced",reduced:true},
+        {name:"fans-dark",fans:true}, {name:"fans-light",fans:true,light:true},
+        {name:"fans-large",fans:true,scale:2}
+    ]
+    function check(ok,message){if(!ok)throw new Error(message);}
+    function named(item,name){if(item?.objectName===name)return item;for(var child of item?.children??[]){var found=named(child,name);if(found)return found;}return null;}
+    function advance(){
+        scene++;
+        if(scene>=scenes.length){console.info("DELL_SMOKE_PASS: 9 inert native screenshots captured");Qt.quit();return;}
+        var next=scenes[scene];fans=!!next.fans;
+        Theme.isLightMode=!!next.light;Theme.fontScale=next.scale??Number(Quickshell.env("DELL_VISUAL_FONT_SCALE")||1.23);
+        SettingsData.interfaceStyle=next.classic?"classic":"expressive";SettingsData.reduceMotion=!!next.reduced;
+        panel.width=next.width??728;
+        named(panel,"panelViewport").contentY=0;
+        canvas.width=fans?(next.scale===2?940:728):panel.width+32;
+        canvas.height=fans?(next.scale===2?340:220):panel.height+32;
+        refreshSample();
+        capture.start();
+    }
+    function refreshSample(){
+        var stamp=Date.now();Dell.DellService.snapshot={mode:"Balanced",turbo_mode:"efficient",sampled_at_ms:stamp,mode_sampled_at_ms:stamp,tcc_target_c:85,cpu_power_w:12.4,gpu_power_w:18,gpu_vram_used_mb:512,gpu_utilization_pct:37,
+            sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:52,cpu_rpm:1800,gpu_rpm:2400}};
+        Dell.DellService.now=stamp;Dell.DellService.healthy=true;
+    }
+    // Declared before its first use: a PluginComponent completes while a later
+    // stub is still under construction, so getPluginVariants is missing then.
+    QtObject {
+        id:stub
+        property var pluginDaemonInstances:({dellG15:Dell.DellService})
+        property var availablePlugins:({dellG15:{permissions:["settings_read","settings_write"],componentPaths:{widget:"./DellG15.qml",daemon:"./runtime/DellRuntime.qml"}}})
+        signal pluginDataChanged(string pluginId)
+        function getPluginVariants(id){return [];}
+        function loadPluginData(id,key,fallback){return SettingsData.getPluginSetting(id,key,fallback);}
+        function savePluginData(id,key,value){SettingsData.setPluginSetting(id,key,value);pluginDataChanged(id);return true;}
+    }
+    FloatingWindow {
+        id:window
+        visible:true;implicitWidth:980;implicitHeight:760;color:Theme.surface
+        Rectangle {
+            id:canvas;color:Theme.surface;width:760;height:690
+            UI.DellPanel{id:panel;x:16;y:16;width:728;visible:!root.fans;service:Dell.DellService;pluginService:stub;settings:SettingsData.pluginSettings.dellG15??{}}
+            Item {
+                id:fanScene;anchors.fill:parent;visible:root.fans
+                Item{id:barRow;x:16;y:16}
+                Dell.DesktopFan{id:cpuFan;x:16;y:76;width:(canvas.width-48)/2;height:canvas.height-92;controller:fanReadings;instanceId:"preview-cpu";instanceData:({config:{sensor:"cpu"}})}
+                Dell.DesktopFan{id:gpuFan;x:cpuFan.x+cpuFan.width+16;y:76;width:cpuFan.width;height:cpuFan.height;controller:fanReadings;instanceId:"preview-gpu";instanceData:({config:{sensor:"gpu"}})}
+            }
+        }
+    }
+    Dell.DellG15{id:mode;pluginId:"dellG15";pluginService:stub;visible:false}
+    CpuFan.DellCpuFan{id:cpu;controller:fanReadings;visible:false}
+    GpuFan.DellGpuFan{id:gpu;controller:fanReadings;visible:false}
+    QtObject {
+        id:fanReadings
+        // Visual fixture adapter: retain real Model validation without acquiring a backend lease.
+        property int telemetrySubscribers:0
+        property var snapshot:null
+        function sensorNumber(key){return Dell.DellService.sensorNumber(key);}
+    }
+    Component.onCompleted:{
+        DC.Style.theme=Theme;DC.Style.settings=SettingsData;
+        Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");Dell.DellService.active=false;
+        SettingsData.setPluginSetting("dellG15","panelWidth",740);SettingsData.setPluginSetting("dellG15","compactDensity","compact");
+        cpuBar=cpu.horizontalBarPill.createObject(barRow);
+        modeBar=mode.horizontalBarPill.createObject(barRow,{x:300});
+        gpuBar=gpu.horizontalBarPill.createObject(barRow,{x:450});
+        Qt.callLater(advance);
+    }
+    Timer {
+        id:capture;interval:100;repeat:true
+        onTriggered:{try{
+            if(!window.visible)return;
+            stop();
+            if(!root.fans)canvas.height=panel.height+32;
+            check(canvas.grabToImage(result=>{
+                try {
+                    check(result.saveToFile("/tmp/opencode/dell-thermal-deck/"+scenes[scene].name+".png"),"native screenshot saved");
+                    console.info("DELL_NATIVE_CAPTURE: "+scenes[scene].name);advance();
+                } catch(error) { console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit(); }
+            }),"native capture request");
+        }catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit();}}
+    }
+    Timer{interval:20000;running:true;onTriggered:{console.error("DELL_SMOKE_FAIL: native gallery timeout");Qt.quit();}}
+}

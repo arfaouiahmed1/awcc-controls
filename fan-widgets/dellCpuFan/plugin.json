@@ -1,0 +1,16 @@
+{
+  "id": "dellCpuFan",
+  "name": "Dell G15 CPU Fan",
+  "description": "CPU fan RPM and temperature from the shared Dell G15 daemon. Click opens the Dell panel; right-click is inert. Requires Dell G15 Controls enabled.",
+  "version": "1.5.3",
+  "author": "Ahmed Arfaoui",
+  "icon": "mode_fan",
+  "type": "widget",
+  "component": "./DellCpuFan.qml",
+  "requires_dms": ">=2.1.0",
+  "settings": "./DellCpuFanSettings.qml",
+  "permissions": [
+    "settings_read",
+    "settings_write"
+  ]
+}
