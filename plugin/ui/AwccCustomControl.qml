@@ -27,6 +27,26 @@ Rectangle {
         if (dirty) return "Unsaved edits";
         return "Active";
     }
+    // Clamped to this machine's limits (never above the CPU's power cap); a preset that lands on the same values
+    // as the one before it is dropped, so a low-power CPU doesn't show three identical chips.
+    readonly property var presets: {
+        var list = [], all = [
+            {name: "Whisper", icon: "bedtime", w: 15, c: 70},
+            {name: "Eco", icon: "eco", w: 25, c: 75},
+            {name: "Cool", icon: "ac_unit", w: 35, c: 80},
+            {name: "Balanced", icon: "balance", w: 55, c: 88},
+            {name: "Turbo", icon: "speed", w: 75, c: 92},
+            {name: "Max", icon: "local_fire_department", w: 115, c: 95}];
+        if (!limits) return list;
+        for (var p of all) {
+            var w = Math.max(limits.power_min_w, Math.min(limits.power_max_w, p.w));
+            var c = Math.max(limits.target_min_c, Math.min(limits.target_max_c, p.c));
+            var last = list[list.length - 1];
+            if (last && last.w === w && last.c === c) list[list.length - 1] = {name: p.name, icon: p.icon, w: w, c: c};
+            else list.push({name: p.name, icon: p.icon, w: w, c: c});
+        }
+        return list;
+    }
     signal applyRequested(var policy)
     function discard() {
         var l = customPolicy?.limits ?? limits;
@@ -93,48 +113,53 @@ Rectangle {
                 }
             }
         }
-        // One-click draft presets clamped to verified hardware limits (still requires explicit Apply).
-        Flow {
+        // One click applies; values are clamped to this machine's limits, and the label shows what is really set.
+        Grid {
+            id: presetGrid
+            objectName: "customPresets"
             width: parent.width
+            columns: root.narrow ? 2 : Math.max(1, root.presets.length)
             spacing: Theme.spacingXS
             visible: !!root.limits && !!root.customPolicy?.available
             Repeater {
-                model: [
-                    {name: "Cool", w: 35, c: 80},
-                    {name: "Balanced", w: 55, c: 88},
-                    {name: "Max", w: 95, c: 95}
-                ]
+                model: root.presets
                 Rectangle {
                     id: presetChip
                     required property var modelData
-                    readonly property int targetW: root.limits ? Math.max(root.limits.power_min_w, Math.min(root.limits.power_max_w, modelData.w)) : modelData.w
-                    readonly property int targetC: root.limits ? Math.max(root.limits.target_min_c, Math.min(root.limits.target_max_c, modelData.c)) : modelData.c
-                    readonly property bool activeDraft: root.draft.power_w === targetW && root.draft.target_c === targetC
-                    height: 28
-                    width: presetLabel.implicitWidth + Theme.spacingM
-                    radius: height / 2
-                    color: activeDraft ? Theme.withAlpha(Theme.onSecondaryContainer, 0.22) : Theme.withAlpha(Theme.onSecondaryContainer, 0.09)
+                    readonly property int targetW: modelData.w
+                    readonly property int targetC: modelData.c
+                    readonly property bool on: root.draft.power_w === targetW && root.draft.target_c === targetC
+                    objectName: "preset" + modelData.name
+                    function apply() {
+                        root.draft = {power_w: targetW, target_c: targetC};
+                        if (root.canApply && root.needsApply) root.applyRequested({power_w: targetW, target_c: targetC});
+                    }
+                    width: (presetGrid.width - presetGrid.spacing * (presetGrid.columns - 1)) / presetGrid.columns
+                    height: 48
+                    radius: on ? height / 2 : DC.Style.cornerRadiusM
+                    Behavior on radius { enabled: root.motionOk; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+                    color: on ? Theme.primary : hover.containsMouse ? Theme.withAlpha(Theme.onSecondaryContainer, 0.14) : Theme.withAlpha(Theme.onSecondaryContainer, 0.08)
                     Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
-                    border.width: activeDraft ? 1 : 0
-                    border.color: Theme.withAlpha(Theme.onSecondaryContainer, 0.45)
-                    Behavior on border.color { enabled: root.motionOk; DC.DColorAnim {} }
-                    StyledText {
-                        id: presetLabel
+                    Row {
                         anchors.centerIn: parent
-                        // Shows the values a click really applies, after clamping to this machine's limits.
-                        text: presetChip.modelData.name + " · " + presetChip.targetW + " W / " + presetChip.targetC + "°C"
-                        font.pixelSize: Theme.fontSizeXSmall
-                        font.weight: presetChip.activeDraft ? Font.Bold : Font.Medium
-                        font.features: ({tnum: 1})
-                        color: Theme.onSecondaryContainer
-                        Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+                        spacing: Theme.spacingS
+                        DIcon { name: presetChip.modelData.icon; size: Theme.iconSizeSmall; filled: presetChip.on; color: presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { text: presetChip.modelData.name; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; color: presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer }
+                            StyledText { text: presetChip.targetW + " W · " + presetChip.targetC + " °C"; font.pixelSize: Theme.fontSizeXSmall; font.features: ({tnum: 1}); color: Theme.withAlpha(presetChip.on ? Theme.primaryText : Theme.onSecondaryContainer, 0.8) }
+                        }
                     }
                     MouseArea {
+                        id: hover
                         anchors.fill: parent
+                        hoverEnabled: true
                         enabled: !root.pending
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.draft = {power_w: presetChip.targetW, target_c: presetChip.targetC}
+                        onClicked: presetChip.apply()
                     }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.name + ", " + targetW + " watts, " + targetC + " degrees"
                 }
             }
         }

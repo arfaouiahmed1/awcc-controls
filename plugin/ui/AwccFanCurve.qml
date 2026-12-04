@@ -159,7 +159,7 @@ Column {
         visible: root.fanMode === "curve"
         width: parent.width
         height: 130
-        readonly property real padL: 34
+        readonly property real padL: 42
         readonly property real padB: 18
         readonly property real plotW: width - padL - 8
         readonly property real plotH: height - padB - 8

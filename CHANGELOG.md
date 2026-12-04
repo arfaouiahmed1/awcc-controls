@@ -1,29 +1,31 @@
 # Changelog
 
+## 1.1.1 – 2026-12-04
+
+- Six Custom presets: Whisper, Eco, Cool, Balanced, Turbo and Max. One click applies. None go above your CPU's power limit.
+- Sharper bar screenshots in the README.
+
 ## 1.1.0 – 2026-12-04
 
-- Custom mode has fan settings for the CPU and GPU fans: **Auto** (Dell's curve), **Offset** (a fixed boost, 0–100 %) or **Curve** (four points you drag on a graph). The boost adds to Dell's curve, so the fans never run slower than stock. Changes save on their own, with no Apply.
-- A user service, `awcc-controls-fan-curve`, applies them every 2 seconds while Custom is active, and hands the fans back to Dell's curve when it stops. `install-backend.sh` installs it; `uninstall.sh` removes it.
-- The panel grows to fit Custom's fan section instead of scrolling.
-- New command: `awcc-controls fan-curve get | set <json> | reset`.
-- Screenshots updated; the bar examples now share one width so they show at the same size.
+- Fan settings in Custom mode, per fan: Auto, Offset or Curve. The boost adds to Dell's curve, so fans never run slower than stock.
+- New command: `awcc-controls fan-curve get | set | reset`.
 
 ## 1.0.13 – 2026-12-04
 
-- `system/install.sh` reads the power ratings the CPU itself reports (its power-info register, read-only) and saves them in `/etc/awcc-controls/cpu-power.json`. CPU tuning's power limit is now the lowest of that, Intel's published limit for the model, the peak power the CPU reports and 115 W, so a wrong or missing value can only lower it. Run `sh system/install.sh` again to pick it up. `uninstall.sh` removes the file.
+- `install.sh` reads your CPU's own power rating, so tuning can never set a limit above it. Run `sh system/install.sh` again to get it.
 
 ## 1.0.12 – 2026-12-04
 
-- CPU tuning's power sliders stop at what the CPU supports: Intel's maximum turbo power for known models (95 W on an i5-12500H, 115 W on i7/i9 H chips; HX chips stay at 115 W), otherwise the peak power the CPU reports. Saved values above it are lowered when applied, and Custom uses the same limit.
+- Power sliders stop at what your CPU supports (95 W on an i5-12500H, 115 W on i7/i9).
 
 ## 1.0.11 – 2026-12-04
 
-- The curl installer asks before each step and can set up everything: it offers to install AWCC for Linux when it's missing (Arch-based distros: `awcc-bin` from the AUR with the kernel headers DKMS needs; Debian and Ubuntu: built from source), load `acpi_call`, start `awccd`, give CPU tuning permissions (Intel) and add the Alt+Q shortcut. Questions read from the terminal, so they work under `curl | sh`; with no terminal the sudo steps are skipped, and `sh -s -- --yes` accepts them all. It ends with the setup check.
+- The curl installer asks before each step and can install AWCC for Linux, CPU tuning permissions and the Alt+Q shortcut. Add `sh -s -- --yes` to accept everything.
 
 ## 1.0.10 – 2026-12-04
 
-- One-line install and update: `curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh`. It clones the repo into `~/.local/share/awcc-controls`, runs the setup check and `system/update.sh`.
-- A plugin installed without its backend (for example from DMS's plugin browser) says the backend isn't installed and where to get it, instead of a raw `timeout` error.
+- One-line install and update: `curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh`
+- A plugin without its backend says so, instead of a timeout error.
 
 ## 1.0.9 – 2026-12-04
 

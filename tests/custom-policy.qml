@@ -97,6 +97,14 @@ ShellRoot {
                     check(editor.draft.power_w===44&&root.actions.length===1,"poll keeps dirty draft");
                     named(editor,"resetCustom").clicked();
                     check(editor.draft.power_w===45&&editor.draft.target_c===90&&!editor.dirty,"Reset restores saved values without hardware writes");
+                    named(editor,"presetEco").apply();
+                    check(root.actions.length===2&&JSON.stringify(root.actions[1])===JSON.stringify({kind:"custom",value:{power_w:25,target_c:75}}),"a preset applies in one click");
+                    named(editor,"presetEco").apply();
+                    check(root.actions.length===2,"a preset is not sent twice while pending");
+                    root.actions=root.actions.slice(0,1);service.pending=false;
+                    named(editor,"presetMax").apply();
+                    check(JSON.stringify(root.actions[1].value)===JSON.stringify({power_w:115,target_c:95}),"Max stops at the machine's power limit");
+                    root.actions=root.actions.slice(0,1);service.pending=false;
                     editor.editPower(115);
                     check(named(editor,"customPowerReadout").text==="Auto (115 W)","115 W displays as Auto (115 W)");
                     panel.panelOpen=false;

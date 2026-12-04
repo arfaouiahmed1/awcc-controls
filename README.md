@@ -50,15 +50,26 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 
 The mode chip and both fan pills, in a few of the looks the settings allow:
 
-| | |
-|---|---|
-| Default | <img src="docs/screenshots/bar-default.png" alt="Default bar: Balanced, CPU and GPU fan speed and temperature"> |
-| G-Mode with turbo, power cap, load and trend lines | <img src="docs/screenshots/bar-gaming.png" alt="G-Mode in red with turbo and power cap, fan pills with load and trend lines"> |
-| Separate boxes | <img src="docs/screenshots/bar-boxes.png" alt="Performance with each fan reading in its own box"> |
-| Icons instead of labels | <img src="docs/screenshots/bar-icons.png" alt="Fan pills using icons instead of words"> |
-| Minimal | <img src="docs/screenshots/bar-minimal.png" alt="Icon-only mode chip and temperatures only"> |
-| Light theme | <img src="docs/screenshots/bar-light.png" alt="The default bar in a light theme"> |
-| GPU asleep | <img src="docs/screenshots/bar-asleep.png" alt="The GPU pill showing Asleep"> |
+Default<br>
+<img src="docs/screenshots/bar-default.png" alt="Default bar: Balanced, CPU and GPU fan speed and temperature" width="474">
+
+G-Mode with turbo, power cap, load and trend lines<br>
+<img src="docs/screenshots/bar-gaming.png" alt="G-Mode in red with turbo and power cap, fan pills with load and trend lines" width="756">
+
+Separate boxes<br>
+<img src="docs/screenshots/bar-boxes.png" alt="Performance with each fan reading in its own box" width="633">
+
+Icons instead of labels<br>
+<img src="docs/screenshots/bar-icons.png" alt="Fan pills using icons instead of words" width="413">
+
+Minimal<br>
+<img src="docs/screenshots/bar-minimal.png" alt="Icon-only mode chip and temperatures only" width="212">
+
+Light theme<br>
+<img src="docs/screenshots/bar-light.png" alt="The default bar in a light theme" width="474">
+
+GPU asleep<br>
+<img src="docs/screenshots/bar-asleep.png" alt="The GPU pill showing Asleep" width="388">
 
 ### Mode pop-up
 
@@ -78,10 +89,12 @@ The mode chip and both fan pills, in a few of the looks the settings allow:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings-panel.png" alt="Panel settings"></td>
-    <td width="50%"><img src="docs/screenshots/settings-tuning.png" alt="CPU tuning settings"></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/settings-tuning.png" alt="CPU tuning settings"></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/settings-bar.png" alt="Bar settings"></td>
   </tr>
 </table>
+
+<details><summary>Panel settings</summary><img src="docs/screenshots/settings-panel.png" alt="Panel settings" width="480"></details>
 
 ## Quick start
 
