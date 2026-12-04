@@ -736,8 +736,10 @@ def _apply_turbo_policy(profile, power_w=None, target_c=None):
     if current is None:
         print("Error: intel_pstate no_turbo unavailable", file=sys.stderr)
         return False
-    # Don't leave an already-boosting CPU unrestricted while constructing a new policy.
-    if current:
+    # Toggle turbo only when the profile changes it: an off/on pulse stalls every core, which shows as a
+    # hitch on each mode switch. Limits written while turbo stays on are each read back, and a failure
+    # falls back to the safe CPU state.
+    if current and not wanted_turbo:
         result = run_awcc(["setturbo", "0"])
         if result["exit"] != 0 or result["timed_out"] or read_turbo() is not False:
             print("Error: cannot suspend turbo before applying policy", file=sys.stderr)
@@ -753,7 +755,7 @@ def _apply_turbo_policy(profile, power_w=None, target_c=None):
     if not set_max_perf(target):
         print(f"Error: max_perf_pct write/read-back failed for {target}%", file=sys.stderr)
         return False
-    if wanted_turbo:
+    if wanted_turbo and not current:
         result = run_awcc(["setturbo", "1"])
         if result["exit"] != 0 or result["timed_out"]:
             print("Error: AWCC could not enable turbo", file=sys.stderr)

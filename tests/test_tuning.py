@@ -117,6 +117,18 @@ class StockModeTests(fixtures.CpuPolicyTests):
 
 
 class ModeTuningTests(fixtures.CpuPolicyTests):
+    def test_switching_between_turbo_modes_never_pulses_turbo(self):
+        # An off/on pulse stalls every core; it's the hitch users felt on each switch.
+        self.assertEqual(self.m.set_mode("quiet"), "Quiet")
+        self.calls.clear()
+        self.assertEqual(self.m.set_mode("balanced"), "Balanced")
+        self.assertFalse([c for c in self.calls if c[0] == "setturbo"], self.calls)
+        self.assertEqual(self.m.read_power_limits(), (45, 65))
+        self.assertEqual(self.m.set_mode("battery"), "Battery Saver")
+        self.assertIs(self.m.read_turbo(), False, "Battery Saver still turns turbo off")
+        self.assertEqual(self.m.set_mode("performance"), "Performance")
+        self.assertIs(self.m.read_turbo(), True)
+
     def test_custom_values_apply_to_the_active_mode_and_persist(self):
         entry = {"pl1": 40, "pl2": 60, "tcc": 85, "turbo": "full", "epp": "balance_power"}
         self.assertEqual(self.m.set_mode_tuning("balanced", entry), entry)
