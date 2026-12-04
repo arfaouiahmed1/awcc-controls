@@ -284,7 +284,7 @@ ShellRoot {
                 root.settle(root.view);
                 root.checkContrast();
                 root.check(content.grabToImage(function(result) {
-                        root.check(result.saveToFile("/tmp/opencode/dell-qml-light.png"), "light screenshot save");
+                        root.check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-qml-light.png"), "light screenshot save");
                         console.info("DELL_CONTRAST_PASS: dark and light roles, hero tint surfaces");
                         console.info("DELL_SMOKE_PASS: state, geometry, focus and visual fixture");
                         Qt.quit();

@@ -103,7 +103,7 @@ ShellRoot {
                     if (root.visual && !root.captured) {
                         watcher.stop();
                         root.check(content.grabToImage(result=>{
-                            root.check(result.saveToFile("/tmp/opencode/dell-fans-dark.png"),"dark fan screenshot");
+                            root.check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-fans-dark.png"),"dark fan screenshot");
                             Theme.isLightMode=true;lightCapture.start();
                         }),"fan screenshot request");
                         return;
@@ -205,7 +205,7 @@ ShellRoot {
         id: lightCapture
         interval: 400
         onTriggered: content.grabToImage(result=>{
-            root.check(result.saveToFile("/tmp/opencode/dell-fans-light.png"),"light fan screenshot");
+            root.check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-fans-light.png"),"light fan screenshot");
             Theme.isLightMode=false;root.captured=true;watcher.start();
         })
     }

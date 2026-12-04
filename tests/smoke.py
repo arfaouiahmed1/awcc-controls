@@ -33,15 +33,13 @@ settings_matrix = "--settings-matrix" in sys.argv
 review_edges = "--review-edges" in sys.argv
 ambient_showcase = "--ambient-showcase" in sys.argv
 visual_audit = "--visual-audit" in sys.argv
-# The shell's runtime copy under /run/user can disappear on restart; fall back to the canonical shell source.
-candidates = (Path("/run/user/1000/dms-shell/13e2e34644f9af14"),
-              Path.home() / ".local/share/dux-shell/shell")
-source = next((candidate for candidate in candidates if candidate.is_dir()), candidates[-1])
-Path("/tmp/opencode").mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory(prefix="dell-smoke-", dir="/tmp/opencode") as temporary:
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shell_env import shell_source, shot_dir
+
+source = shell_source()
+shots = shot_dir()
+with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     root = Path(temporary)
-    if gallery:
-        Path("/tmp/opencode/dell-thermal-deck").mkdir(parents=True, exist_ok=True)
     for directory in source.iterdir():
         if directory.is_dir():
             (root / directory.name).symlink_to(directory, target_is_directory=True)
@@ -106,12 +104,12 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-", dir="/tmp/opencode") as t
     (root / "state/dms/session.json").write_text(json.dumps({"wallpaperPath": str(wallpaper)}))
     env = dict(os.environ, QT_QPA_PLATFORM="wayland", QT_QPA_PLATFORMTHEME="", QT_QPA_PLATFORMTHEME_QT6="", QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), XDG_STATE_HOME=str(root / "state"), DMS_DISABLE_MATUGEN="1",
-                 DELL_TEST_DIR=str(root), DELL_TEST_BACKEND=str(backend), DELL_TEST_WALLPAPER=str(wallpaper), XDG_CURRENT_DESKTOP="DellOffscreenTest")
+                 DELL_TEST_DIR=str(root), DELL_TEST_BACKEND=str(backend), DELL_TEST_WALLPAPER=str(wallpaper), DELL_SHOT_DIR=str(shots), XDG_CURRENT_DESKTOP="DellOffscreenTest")
     if upgrade:
         env.update(DELL_UPGRADE_SCRIPT=str(project / "tests/upgrade_fixture.py"), DELL_UPGRADE_SOURCE=str(plugin_source), DELL_UPGRADE_DEST=str(root / "Dell"))
     if visual:
         env["DELL_TEST_VISUAL"] = "1"
-        env["DELL_TEST_SCREENSHOT"] = "/tmp/opencode/dell-qml-dark.png"
+        env["DELL_TEST_SCREENSHOT"] = str(shots / "dell-qml-dark.png")
         env["DELL_VISUAL_FONT_SCALE"] = str(live_settings.get("fontScale", 1))
         env.pop("QT_QUICK_BACKEND", None)
         palette = Path.home() / ".cache/dms/dms-colors.json"

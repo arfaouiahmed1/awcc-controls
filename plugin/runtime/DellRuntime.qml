@@ -25,6 +25,9 @@ Item {
     property var confirmedIdentity: null
     property bool busy: false
     property bool pending: false
+    // [applying, ...upcoming] preset names for the OSD; rejectedAt marks a press refused by a full queue.
+    property var queueTargets: []
+    property double rejectedAt: 0
     property bool healthy: false
     property string error: ""
     property bool active: pluginService !== null || subscribers > 0 || telemetrySubscribers > 0
@@ -59,12 +62,12 @@ Item {
     function publish() {
         snapshot = state.telemetry ? Object.assign({}, state.telemetry, state.snapshot) : state.snapshot;
         confirmedIdentity = state.display;
-        busy=state.busy; pending=state.pending; healthy=state.healthy; error=state.error; now=Date.now();
+        busy=state.busy; pending=state.pending; queueTargets=State.project(state); healthy=state.healthy; error=state.error; now=Date.now();
     }
     function launch(args) {
         if(!args)return;
         output=""; errors=""; requestId++;
-        worker.command=["timeout","--signal=TERM","--kill-after=2s",state.kind==="action"?"60s":"12s",executable].concat(args);
+        worker.command=["/usr/bin/timeout","--signal=TERM","--kill-after=2s",state.kind==="action"?"60s":"12s",executable].concat(args);
         worker.running=true; startupWatch.restart();publish();
     }
     function finish(id,code,text) {
@@ -73,7 +76,7 @@ Item {
         var next=State.finish(state,code,text,Date.now());publish();detectEvents();if(next)launch(next);
     }
     function refresh() {launch(State.poll(state,expandedPanels>0 || telemetrySubscribers>0));}
-    function act(kind,value) {var next=State.request(state,kind,value,Date.now());publish();launch(next);}
+    function act(kind,value) {var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}
     function sensorNumber(key) {
         var data=snapshot?.sensors;
         return healthy && data ? Model.sensor(data,key,now) : null;
@@ -100,17 +103,17 @@ Item {
         target: "dell-g15"
         function set(mode:string):string {
             if(["battery","quiet","balanced","performance"].indexOf(mode)<0)return "ERROR: invalid preset";
-            root.act("mode",mode);return "ACCEPTED: "+mode;
+            return root.act("mode",mode)?"ACCEPTED: "+mode:"REJECTED: queue full";
         }
         function custom(powerW:int,targetC:int):string {
             var value={power_w:powerW,target_c:targetC};
             if (!State.args("custom",value)) return "ERROR: invalid Custom limits";
-            root.act("custom",value);return "ACCEPTED: custom";
+            return root.act("custom",value)?"ACCEPTED: custom":"REJECTED: queue full";
         }
         function cycle(direction:string):string {
             if(direction!=="next"&&direction!=="previous")return "ERROR: invalid direction";
-            root.act("cycle",direction==="next"?1:-1);return "ACCEPTED: "+direction;
+            return root.act("cycle",direction==="next"?1:-1)?"ACCEPTED: "+direction:"REJECTED: queue full";
         }
-        function status():string {return JSON.stringify({mode:root.displayIdentity?.mode??null,stale:root.stale,busy:root.busy,pending:root.pending,error:root.error,revision:"stable-refresh-1"});}
+        function status():string {return JSON.stringify({mode:root.displayIdentity?.mode??null,stale:root.stale,busy:root.busy,pending:root.pending,queued:root.state.queue.length,error:root.error,revision:"stable-refresh-1"});}
     }
 }

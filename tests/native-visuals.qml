@@ -96,7 +96,7 @@ ShellRoot {
             if(!root.fans)canvas.height=panel.height+32;
             check(canvas.grabToImage(result=>{
                 try {
-                    check(result.saveToFile("/tmp/opencode/dell-thermal-deck/"+scenes[scene].name+".png"),"native screenshot saved");
+                    check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/"+scenes[scene].name+".png"),"native screenshot saved");
                     console.info("DELL_NATIVE_CAPTURE: "+scenes[scene].name);advance();
                 } catch(error) { console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit(); }
             }),"native capture request");

@@ -9,13 +9,12 @@ import tempfile
 import time
 
 project = Path(__file__).resolve().parents[1]
-shell_candidates = (Path("/run/user/1000/dms-shell/13e2e34644f9af14"),
-                    Path.home() / ".local/share/dux-shell/shell")
-shell_source = next((candidate for candidate in shell_candidates if candidate.is_dir()), shell_candidates[-1])
-if not shell_source.is_dir():
-    raise RuntimeError("Dux shell sources are unavailable for the IPC fixture")
-Path("/tmp/opencode").mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory(prefix="dell-ipc-", dir="/tmp/opencode") as directory:
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shell_env import shell_source as find_shell
+
+shell_source = find_shell()
+with tempfile.TemporaryDirectory(prefix="dell-ipc-") as directory:
     root = Path(directory)
     for item in shell_source.iterdir():
         if item.is_dir():
@@ -100,7 +99,20 @@ ShellRoot {
         assert call("set", "gmode").startswith("ERROR:")
         assert call("cycle", "bogus").startswith("ERROR:")
         assert (root / "calls.jsonl").read_text() == before
-        print("PASS: six shortcut IPC routes and Custom, exact Custom transaction/read-back, invalid requests rejected")
+        # Strict FIFO: slow the inert writes so four quick presses overlap; three queue, the fourth is refused.
+        (root / "action_delay").write_text("0.8")
+        assert call("set", "balanced").startswith("ACCEPTED:")
+        replies = [call("cycle", "next") for _ in range(4)]
+        assert [r.split(":")[0] for r in replies] == ["ACCEPTED", "ACCEPTED", "ACCEPTED", "REJECTED"], replies
+        assert json.loads(call("status"))["queued"] >= 1
+        end = time.monotonic() + 15
+        while time.monotonic() < end and json.loads(call("status"))["pending"]:
+            time.sleep(0.1)
+        status = json.loads(call("status"))
+        assert not status["pending"] and not status["error"] and status["mode"] == "Quiet", status
+        sets = [c for c in (json.loads(l) for l in (root / "calls.jsonl").read_text().splitlines()) if c[:1] == ["set"]][-4:]
+        assert sets == [["set", "balanced"], ["set", "performance"], ["set", "battery"], ["set", "quiet"]], sets
+        print("PASS: shortcut IPC routes and Custom, exact Custom read-back, invalid requests rejected, FIFO queue of three with rejection")
     finally:
         if process.poll() is None:
             process.terminate()

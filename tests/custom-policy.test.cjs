@@ -40,17 +40,17 @@ test('Custom rejects malformed capability and stale or impossible confirmation',
   s.finish(state,0,JSON.stringify(data),1200);assert.match(state.error,/Custom read-back/);
  }
 });
-test('queued Custom intents coalesce, serialize with presets, and never retry failed actions',()=>{
+test('queued Custom intents apply in order, serialize with presets, and never retry failed actions',()=>{
  const s=source('plugin/runtime/State.js');const state=s.create();
  const limits={power_min_w:15,power_max_w:115,target_min_c:65,target_max_c:95};
  const normal={mode:'Balanced',turbo_mode:'full',mode_sampled_at_ms:1000,custom_policy:{available:true,limits}};
  s.request(state,'custom',{power_w:30,target_c:75},1000);
  s.request(state,'custom',{power_w:115,target_c:95},1000);
- assert.equal(JSON.stringify(s.finish(state,0,JSON.stringify(normal),1000)),JSON.stringify(['custom','115','95']));
+ assert.equal(JSON.stringify(s.finish(state,0,JSON.stringify(normal),1000)),JSON.stringify(['custom','30','75']));
  s.request(state,'mode','quiet',1010);
  assert.equal(JSON.stringify(s.finish(state,1,'injected failure',1100)),JSON.stringify(['json']));
  assert.equal(s.finish(state,0,JSON.stringify({...normal,mode_sampled_at_ms:1200}),1200),null);
- assert.match(state.error,/Action failed/);assert.equal(state.queued,null);assert.equal(state.pending,false);
+ assert.match(state.error,/Action failed/);assert.equal(state.queue.length,0);assert.equal(state.pending,false);
 });
 test('stale or malformed policy keeps saved draft but cannot claim current verification',()=>{
  const p=source('plugin/CustomPolicy.js');const limits={power_min_w:15,power_max_w:115,target_min_c:65,target_max_c:95};

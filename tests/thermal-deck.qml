@@ -102,7 +102,7 @@ ShellRoot {
                     check(!dial.animating,"a hidden panel stops the rotor animation");window.visible=root.visual;
                     if(visual){
                         console.info("DELL_TYPE_GEOMETRY: "+JSON.stringify({width:value.width,implicit:value.implicitWidth,size:value.font.pixelSize,style:value.font.styleName,axes:value.font.variableAxes}));
-                        check(content.grabToImage(result=>{check(result.saveToFile("/tmp/opencode/dell-deck-native-light.png"),"native screenshot save");console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");Qt.quit();}),"native screenshot request");stop();return;
+                        check(content.grabToImage(result=>{check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-deck-native-light.png"),"native screenshot save");console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");Qt.quit();}),"native screenshot request");stop();return;
                     }
                     console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");stop();Qt.quit();
                 }

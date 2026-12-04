@@ -11,6 +11,9 @@ args = sys.argv[1:]
 if (directory / "fail_reads").exists() and args in (["json"], ["mode-json"]):
     print("fixture read failure", file=sys.stderr)
     sys.exit(1)
+delay_file = directory / "action_delay"
+if delay_file.exists() and args not in (["json"], ["mode-json"]):
+    time.sleep(float(delay_file.read_text()))
 with (directory / "calls.jsonl").open("a") as trace:
     trace.write(json.dumps(args) + "\n")
 state_file = directory / "fixture.json"

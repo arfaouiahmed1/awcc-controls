@@ -1,12 +1,14 @@
 // One owner for reads, writes and bounded user intent. No hardware access.
 var modes = ["Battery Saver", "Quiet", "Balanced", "Performance"];
 var keys = ["battery", "quiet", "balanced", "performance"];
+// Strict FIFO: each accepted press is its own verified step. Four cycle steps would be a full lap.
+var QUEUE_MAX = 3;
 function customLimits(limits) {
     return limits && ["power_min_w","power_max_w","target_min_c","target_max_c"].every(function(key) { return Number.isInteger(limits[key]); })
         && limits.power_min_w >= 15 && limits.power_max_w <= 115 && limits.power_min_w <= limits.power_max_w
         && limits.target_min_c >= 65 && limits.target_max_c <= 95 && limits.target_min_c <= limits.target_max_c;
 }
-function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queued:null,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0,requestedAt:0,refreshedForFull:false}; }
+function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0,requestedAt:0,refreshedForFull:false}; }
 function valid(data, now) {
     return data && modes.concat(["Custom","G-Mode"]).indexOf(data.mode)>=0 && typeof data.mode_sampled_at_ms === "number" && data.mode_sampled_at_ms>0 && data.mode_sampled_at_ms<=now && now-data.mode_sampled_at_ms<=15000;
 }
@@ -23,27 +25,38 @@ function args(kind,value) {
     return null;
 }
 function request(s,kind,value,now) {
-    if(kind!=="cycle" && !args(kind,value))return null;
-    if(kind==="cycle" && value!==1 && value!==-1)return null;
+    s.rejected=false;
+    if(kind==="cycle" ? (value!==1 && value!==-1) : !args(kind,value))return null;
+    var last=s.queue[s.queue.length-1];
+    if(kind!=="cycle" && last && last.kind===kind && JSON.stringify(last.value)===JSON.stringify(value))return null;
+    if(s.queue.length>=QUEUE_MAX){s.rejected=true;return null;}
     if(!s.pending){s.actionError="";s.error="";}
     s.requestedAt=0;
     s.refreshedForFull=false;
-    if(kind==="cycle") {
-        if(value!==1 && value!==-1)return null;
-        if(s.queued?.kind==="mode") {
-            s.queued.value=keys[(keys.indexOf(s.queued.value)+value+4)%4];
-        } else if(s.queued?.kind==="cycle") s.queued.steps=(s.queued.steps+value)%4;
-        else if(s.activeTarget && modes.indexOf(s.activeTarget)>=0) s.queued={kind:"mode",value:keys[(modes.indexOf(s.activeTarget)+value+4)%4]};
-        else s.queued={kind:"cycle",steps:value};
-    } else {
-        if(!args(kind,value))return null;
-        s.queued={kind:kind,value:value};
-    }
+    s.queue.push(kind==="cycle"?{kind:"cycle",steps:value}:{kind:kind,value:value});
     s.pending=true;
-    if(!s.busy){s.actionError="";s.error="";return poll(s,false);}
+    if(!s.busy)return poll(s,false);
     return null;
 }
-function fail(s,message) {s.queued=null;s.activeTarget=null;s.activeCustom=null;s.pending=false;s.busy=false;s.error=message;return null;}
+// Cycle target from a confirmed mode: normal presets step and wrap; Custom/G-Mode restore the previous preset.
+function cycleTarget(mode,prev,step) {
+    var index=modes.indexOf(mode);
+    if(index>=0)return keys[(index+step+4)%4];
+    index=modes.indexOf(prev);
+    return index>=0?keys[index]:null;
+}
+// Display-only forecast for the OSD: [applying, ...upcoming] mode names. Never used to dispatch.
+function project(s) {
+    var mode=s.activeTarget||s.display?.mode||null, prev=s.snapshot?.prev_mode, out=s.activeTarget?[s.activeTarget]:[];
+    for(var item of s.queue) {
+        var key=item.kind==="cycle"?cycleTarget(mode,prev,item.steps):item.kind==="mode"?item.value:null;
+        if(!key)continue;
+        if(modes.indexOf(mode)>=0)prev=mode;
+        mode=modes[keys.indexOf(key)];out.push(mode);
+    }
+    return out;
+}
+function fail(s,message) {s.queue=[];s.activeTarget=null;s.activeCustom=null;s.pending=false;s.busy=false;s.error=message;return null;}
 function finish(s,code,output,now) {
     if(!s.busy)return null;
     if(s.kind==="action") {
@@ -68,7 +81,7 @@ function finish(s,code,output,now) {
         s.activeCustom=null;
     }
     s.activeTarget=null;
-    var intent=s.queued;s.queued=null;
+    var intent=s.queue.shift();
     if(intent) {
         if (intent.kind === "custom") {
             var cap = data.custom_policy;
@@ -77,19 +90,12 @@ function finish(s,code,output,now) {
                     || intent.value.target_c < limits.target_min_c || intent.value.target_c > limits.target_max_c)
                 return fail(s,"Custom CPU controls unavailable or outside hardware limits.");
         }
-        var command;
         if(intent.kind==="cycle") {
-            if(intent.steps===0){s.busy=false;s.pending=false;s.error="";return null;}
-            var index=modes.indexOf(data.mode);
-            if(index<0){
-                index=modes.indexOf(data.prev_mode);
-                if(index<0)return fail(s,"Previous normal preset unavailable; select a preset directly.");
-                index+=intent.steps>0?intent.steps-1:intent.steps+1;
-            } else index+=intent.steps;
-            index=(index+4)%4;
-            intent={kind:"mode",value:keys[index]};
+            var key=cycleTarget(data.mode,data.prev_mode,intent.steps);
+            if(!key)return fail(s,"Previous normal preset unavailable; select a preset directly.");
+            intent={kind:"mode",value:key};
         }
-        command=args(intent.kind,intent.value);
+        var command=args(intent.kind,intent.value);
         if(command){s.customStartedAt=now;s.activeCustom=intent.kind==="custom"?intent.value:null;s.kind="action";s.activeTarget=intent.kind==="mode"?modes[keys.indexOf(intent.value)]:null;s.error="";return command;}
     }
     s.busy=false;s.pending=false;s.error="";return null;

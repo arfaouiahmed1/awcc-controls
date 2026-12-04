@@ -3,7 +3,8 @@ import Quickshell
 import "./Dell" as Dell
 ShellRoot {
     Component.onCompleted: {
-        Dell.DellService.executable = Quickshell.env("DELL_TEST_BACKEND");
+        // A missing executable stands in for a launcher that cannot start.
+        Dell.DellService.executable = "/nonexistent-dell-startup-fixture/dell-g15-mode";
         Dell.DellService.subscribers++;
     }
     Timer {

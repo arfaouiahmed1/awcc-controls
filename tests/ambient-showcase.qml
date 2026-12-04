@@ -168,14 +168,14 @@ ShellRoot {
             try {
                 if (step === 0) {
                     check(canvas.grabToImage(result => {
-                        check(result.saveToFile("/tmp/opencode/dell-ambient-showcase-dark.png"), "dark showcase save");
+                        check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-ambient-showcase-dark.png"), "dark showcase save");
                         console.info("DELL_SHOWCASE_CAPTURE: dark");
                         Theme.isLightMode = true;
                         showcaseDeck.selectedSensor = "gpu";
                     }), "dark showcase request");
                 } else if (step === 1) {
                     check(canvas.grabToImage(result => {
-                        check(result.saveToFile("/tmp/opencode/dell-ambient-showcase-light.png"), "light showcase save");
+                        check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-ambient-showcase-light.png"), "light showcase save");
                         console.info("DELL_SHOWCASE_CAPTURE: light");
                         console.info("DELL_SMOKE_PASS: ambient shader, desktop widgets and deck showcase captured");
                         Qt.quit();

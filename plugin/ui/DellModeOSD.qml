@@ -5,7 +5,7 @@ import qs.DCommon.Common as DC
 import "../Presentation.js" as Presentation
 import "." as Local
 
-// Dux on-screen display for confirmed thermal-mode changes, drawn with the same animated glyphs.
+// Dux on-screen display for thermal-mode changes: the queued preset being applied, then the confirmed one.
 DOSD {
     id: root
     osdKind: "dellThermal"
@@ -16,7 +16,13 @@ DOSD {
     property var alertInfo: null
     readonly property bool alertActive: alertInfo !== null
     Timer { id: alertTimer; interval: 3800; onTriggered: root.alertInfo = null }
-    readonly property string shownText: alertActive ? alertInfo.text : mode
+    // Alt+Q presses queue in order; the head is the preset being applied now.
+    readonly property var queue: controller?.queueTargets ?? []
+    readonly property bool queueActive: !alertActive && queue.length > 0
+    property bool queueFull: false
+    Timer { id: fullTimer; interval: 1500; onTriggered: root.queueFull = false }
+    readonly property string shownMode: queueActive ? queue[0] : mode
+    readonly property string shownText: alertActive ? alertInfo.text : shownMode
     readonly property var modeSubtitles: ({
         "Battery Saver": "Extended runtime",
         "Quiet": "Low-noise acoustics",
@@ -31,7 +37,10 @@ DOSD {
         "cooled": "Back in normal range",
         "fan": "Peak airflow active"
     })
-    readonly property string shownSubtitle: alertActive ? (alertSubtitles[alertInfo.kind] ?? "") : (modeSubtitles[mode] ?? "")
+    readonly property string shownSubtitle: alertActive ? (alertSubtitles[alertInfo.kind] ?? "")
+        : queueFull ? "Queue full, wait for the current change"
+        : queueActive ? "Applying" + (queue.length > 1 ? " · then " + queue.slice(1).join(", ") : "")
+        : (modeSubtitles[mode] ?? "")
     readonly property var tones: ({"Battery Saver": Theme.tertiary, "Quiet": Theme.primary, "Balanced": Theme.primary,
         "Performance": Theme.secondary, "Custom": Theme.secondary, "G-Mode": Theme.error})
 
@@ -66,11 +75,14 @@ DOSD {
         mode = confirmed;
         // The first confirmed read after startup only primes the display.
         if (!primed) { primed = true; return; }
-        if (changed && (SettingsData.pluginSettings.dellG15?.osdEnabled ?? true)) root.show();
+        if (changed && osdOn()) root.show();
     }
+    function osdOn() { return SettingsData.pluginSettings.dellG15?.osdEnabled ?? true; }
     Connections {
         target: root.controller
         function onDisplayIdentityChanged() { root.observe(); }
+        function onQueueTargetsChanged() { if (root.primed && root.queue.length > 0 && root.osdOn()) root.show(); }
+        function onRejectedAtChanged() { root.queueFull = true; fullTimer.restart(); if (root.osdOn()) root.show(); }
     }
     Connections {
         target: root.controller
@@ -87,9 +99,9 @@ DOSD {
     Component.onCompleted: observe()
 
     onOsdShown: contentLoader.item?.replay()
-    onModeChanged: if (shouldBeVisible) contentLoader.item?.replay()
+    onShownModeChanged: if (shouldBeVisible) contentLoader.item?.replay()
     readonly property color tone: alertActive ? (alertInfo.kind === "limit" ? Theme.error : alertInfo.kind === "cooled" ? Theme.tertiary : Theme.warning)
-        : (tones[mode] ?? Theme.primary)
+        : (tones[shownMode] ?? Theme.primary)
 
     content: Item {
         id: stage
@@ -170,7 +182,7 @@ DOSD {
                     id: glyph
                     visible: !root.alertActive
                     anchors.centerIn: parent
-                    mode: root.mode
+                    mode: root.shownMode
                     filled: true
                     size: 26
                     color: root.tone

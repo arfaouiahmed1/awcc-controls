@@ -35,7 +35,7 @@ ShellRoot {
             view.instanceMotionMode="reduced";check(!view.desktopMotionOk,"explicit instance pause wins");
         }
         if(testCase==="miniature"&&Quickshell.env("DELL_TEST_VISUAL")==="1"){
-            check(fan.grabToImage(result=>{check(result.saveToFile("/tmp/opencode/dell-thermal-deck/minimum-fan-200-fallback.png"),"minimum fan screenshot");console.info("DELL_SMOKE_PASS: review regression miniature rendered");Qt.quit();}),"minimum fan capture");return;
+            check(fan.grabToImage(result=>{check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/minimum-fan-200-fallback.png"),"minimum fan screenshot");console.info("DELL_SMOKE_PASS: review regression miniature rendered");Qt.quit();}),"minimum fan capture");return;
         }
         console.info("DELL_SMOKE_PASS: review regression "+testCase);Qt.quit();
     }catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit();}}}

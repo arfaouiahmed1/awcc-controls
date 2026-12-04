@@ -29,8 +29,8 @@ test('Full turbo serializes behind an in-flight read without losing intent', () 
   subject.busy = true;
   subject.kind = 'read';
   assert.equal(s.request(subject, 'turbo', 'full', 5000), null);
-  assert.equal(subject.queued.kind, 'turbo');
-  assert.equal(subject.queued.value, 'full');
+  assert.equal(subject.queue[0].kind, 'turbo');
+  assert.equal(subject.queue[0].value, 'full');
   const next = s.finish(subject, 0, read('Balanced', 5100), 5100);
   assert.deepEqual(Array.from(next), ['turbo', 'full']);
 });

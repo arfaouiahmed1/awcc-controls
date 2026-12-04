@@ -129,7 +129,7 @@ ShellRoot {
                     if(root.visual) {
                         ticker.stop();
                         check(editor.grabToImage(function(result){
-                            try {check(result.saveToFile("/tmp/opencode/dell-custom-narrow.png"),"narrow capture");root.step=6;ticker.start();}
+                            try {check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-custom-narrow.png"),"narrow capture");root.step=6;ticker.start();}
                             catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit();}
                         }),"capture request");
                         return;
@@ -143,7 +143,7 @@ ShellRoot {
                     if(root.visual) {
                         ticker.stop();
                         check(panel.grabToImage(function(result){
-                            try {check(result.saveToFile("/tmp/opencode/dell-custom-editor.png"),"editor capture");root.step=8;ticker.start();}
+                            try {check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-custom-editor.png"),"editor capture");root.step=8;ticker.start();}
                             catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);Qt.quit();}
                         }),"editor capture request");
                         return;

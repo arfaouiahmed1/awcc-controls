@@ -325,27 +325,27 @@ ShellRoot {
             try {
                 if (sheet === 0) {
                     check(sheetDesktop.grabToImage(r => {
-                        check(r.saveToFile("/tmp/opencode/audit-desktop-widgets.png"), "save sheet 0");
+                        check(r.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/audit-desktop-widgets.png"), "save sheet 0");
                         console.info("AUDIT_CAPTURED: desktop");
                         root.sheet = 1;
                     }), "grab sheet 0");
                 } else if (sheet === 1) {
                     check(sheetBar.grabToImage(r => {
-                        check(r.saveToFile("/tmp/opencode/audit-bar-pills.png"), "save sheet 1");
+                        check(r.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/audit-bar-pills.png"), "save sheet 1");
                         console.info("AUDIT_CAPTURED: bar");
                         svc.modeName = "Custom";
                         root.sheet = 2;
                     }), "grab sheet 1");
                 } else if (sheet === 2) {
                     check(sheetPanel.grabToImage(r => {
-                        check(r.saveToFile("/tmp/opencode/audit-panel-custom.png"), "save sheet 2");
+                        check(r.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/audit-panel-custom.png"), "save sheet 2");
                         console.info("AUDIT_CAPTURED: panel");
                         Theme.isLightMode = true;
                         root.sheet = 3;
                     }), "grab sheet 2");
                 } else if (sheet === 3) {
                     check(sheetLight.grabToImage(r => {
-                        check(r.saveToFile("/tmp/opencode/audit-light-and-alerts.png"), "save sheet 3");
+                        check(r.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/audit-light-and-alerts.png"), "save sheet 3");
                         console.info("AUDIT_CAPTURED: light");
                         Theme.isLightMode = false;
                         console.info("DELL_SMOKE_PASS: visual audit matrix captured");
