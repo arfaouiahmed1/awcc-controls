@@ -35,6 +35,14 @@ python3 system/check.py                               # from the repo: everythin
 
 If you use `power-profiles-daemon` or TLP and plan to turn on CPU tuning, read the warnings in the [README](../README.md#compatibility-and-warnings) first.
 
+## The short way
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh
+```
+
+This does steps 1 and 2 below: it clones the repo into `~/.local/share/awcc-controls` (set `AWCC_CONTROLS_DIR` for another folder), runs `system/check.py`, then `system/update.sh`. Run it again to update. Steps 3 and 4 are still yours, from that folder.
+
 ## 1. The backend
 
 ```sh

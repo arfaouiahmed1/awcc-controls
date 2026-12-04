@@ -82,6 +82,8 @@ function finish(s,code,output,now) {
         s.kind="read";return ["json"];
     }
     var data=null;try{data=JSON.parse(output);}catch(_){}
+    // timeout exits 127 when the program isn't there: the plugin was installed without its backend.
+    if(code===127 && /No such file|not found/.test(String(output))) {s.healthy=false;s.actionError="";return fail(s,"The awcc-controls backend isn't installed. Install it with the one-line command in the README at github.com/arfaouiahmed1/awcc-controls.");}
     if(code!==0 || !valid(data,now)) {s.healthy=false;return fail(s,(s.actionError?s.actionError+"\n":"")+"Status unavailable. "+String(output).trim().slice(0,240));}
     s.healthy=true;s.lastRead=now;s.snapshot=data;
     var display={mode:data.mode,turbo:["off","efficient","full"].indexOf(data.turbo_mode)>=0?data.turbo_mode:null};

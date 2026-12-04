@@ -163,3 +163,12 @@ test('Alt+Q steps over presets the laptop lacks, and offers all of them for an u
   assert.equal(s.cycleTarget('Battery Saver',null,1,null),'quiet');
   assert.equal(s.cycleTarget('Performance',null,1,noQuiet),'battery','wraps');
 });
+
+test('a plugin installed without its backend says so instead of a raw error',()=>{
+ const c=core(),s=c.create();c.poll(s,true);
+ c.finish(s,127,"/usr/bin/timeout: failed to run command '/home/x/.local/bin/awcc-controls': No such file or directory",1000);
+ assert.match(s.error,/backend isn't installed/);
+ assert.doesNotMatch(s.error,/timeout/);
+ const d=core(),t=d.create();d.poll(t,true);d.finish(t,127,"Command launcher failed to start",1000);
+ assert.match(t.error,/Status unavailable/,'a launcher failure keeps its own message');
+});

@@ -88,11 +88,19 @@ The mode chip and both fan pills, in a few of the looks the settings allow:
 You need DankMaterialShell 2.1 or newer, Python 3, and [AWCC for Linux](https://github.com/tr1xem/AWCC) with its daemon running (`awcc qm` should print the current mode). AWCC isn't installed by these scripts: it needs the `acpi_call` kernel module and a root daemon, so you set it up once yourself ([CachyOS/Arch steps](docs/INSTALL.md#setting-up-awcc-on-cachyos-or-another-arch-based-distro)).
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh
+```
+
+It clones the repo into `~/.local/share/awcc-controls`, runs the setup check, installs the `awcc-controls` command and the plugin, and restarts DMS. No sudo. Run the same command again to update. To read [the script](get.sh) first, or do it by hand:
+
+```sh
 git clone https://github.com/arfaouiahmed1/awcc-controls
 cd awcc-controls
 python3 system/check.py    # what this machine has and what's missing; changes nothing
-sh system/update.sh    # installs the awcc-controls command and the plugin, then restarts DMS; no sudo
+sh system/update.sh        # installs the awcc-controls command and the plugin, then restarts DMS
 ```
+
+Installed from DMS's plugin browser instead? That gets the plugin but not its backend: run the curl command too.
 
 Then:
 
@@ -100,7 +108,7 @@ Then:
 2. Add **Thermal mode**, **CPU fan** and **GPU fan** to your bar in Settings → Bar.
 3. Optional: run `sh system/setup-shortcuts.sh` for Alt+Q. It shows the commands and asks first.
 
-To update later, from the same folder:
+To update later, run the curl command again, or from the repo folder:
 
 ```sh
 sh system/update.sh

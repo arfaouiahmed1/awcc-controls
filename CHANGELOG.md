@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10 – 2026-12-04
+
+- One-line install and update: `curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh`. It clones the repo into `~/.local/share/awcc-controls`, runs the setup check and `system/update.sh`.
+- A plugin installed without its backend (for example from DMS's plugin browser) says the backend isn't installed and where to get it, instead of a raw `timeout` error.
+
 ## 1.0.9 – 2026-12-04
 
 - CPU tuning permissions go to the admin group you're already in (`wheel`, `sudo` or `admin`) instead of a separate `awcc-controls` group, so `install.sh` never needs a logout or reboot. A new group didn't reach services started before the login, such as a DMS running under a lingering systemd user manager. Running `install.sh` again switches over and removes the old group.

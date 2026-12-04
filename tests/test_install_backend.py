@@ -247,6 +247,39 @@ class LifecycleTests(unittest.TestCase):
         self.assertNotIn("dellG15", plugins)
         self.assertEqual(plugins["awccControls"]["barDisplay"], "icon_only")
 
+    def test_curl_installer_clones_then_installs_and_updates_on_a_second_run(self):
+        shutil.copy2(PROJECT / "get.sh", self.repo / "get.sh")
+        # git clone copies this test's repo; git pull is only recorded.
+        (self.bin / "git").write_text(f'''#!/bin/sh
+printf '%s\\n' "git $*" >> "{self.root}/git.log"
+if [ "$1" = clone ]; then for last; do :; done; cp -r "{self.repo}" "$last"; mkdir "$last/.git"; fi
+''')
+        target = self.root / "share/awcc-controls"
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace),
+                   AWCC_CONTROLS_DIR=str(target))
+        env.pop("XDG_CONFIG_HOME", None)
+        script = (self.repo / "get.sh").read_text()
+        first = subprocess.run(["sh"], input=script, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertIn("git clone --depth 1 https://github.com/arfaouiahmed1/awcc-controls " + str(target), (self.root / "git.log").read_text())
+        self.assertTrue(os.access(self.home / ".local/bin/awcc-controls", os.X_OK))
+        self.assertTrue((self.plugin() / "plugin.json").is_file())
+        self.assertNotIn("sudo", [c[0] for c in self.calls()])
+        second = subprocess.run(["sh"], input=script, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn(f"git -C {target} pull --ff-only", (self.root / "git.log").read_text())
+
+    def test_curl_installer_leaves_an_unrelated_folder_alone(self):
+        target = self.root / "taken"
+        target.mkdir()
+        (target / "mine.txt").write_text("keep")
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace),
+                   AWCC_CONTROLS_DIR=str(target))
+        result = subprocess.run(["sh", str(PROJECT / "get.sh")], env=env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("isn't a clone", result.stderr)
+        self.assertEqual([p.name for p in target.iterdir()], ["mine.txt"])
+
     def test_uninstall_restores_stock_cpu_values_before_removing_anything(self):
         self.assertEqual(self.run_script("update.sh", "--no-pull").returncode, 0)
         self.trace.unlink()
