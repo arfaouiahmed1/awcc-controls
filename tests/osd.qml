@@ -9,6 +9,7 @@ ShellRoot {
     id: root
     property int step: 0
     property var osd: null
+    property string centre: ""
     readonly property var modes: ["Quiet", "Balanced", "Performance", "Battery Saver", "Custom", "G-Mode", "Balanced"]
     function check(ok, text) { if (!ok) throw new Error(text); }
     function all(item, name, out) {
@@ -38,6 +39,10 @@ ShellRoot {
         onTriggered: {
             try {
                 var stage = root.osd.contentLoader.item;
+                if (root.centre) {
+                    check(stage.presets[stage.position % 4] === root.centre, "the strip centres " + root.centre + " (position " + stage.position + ", target " + stage.target + ")");
+                    root.centre = "";
+                }
                 if (step === 0) {
                     if (SessionData.suppressOSD) return;
                     check(root.osd.mode === "Balanced" && !root.osd.shouldBeVisible, "the first read only primes the pop-up");
@@ -57,7 +62,8 @@ ShellRoot {
                     check(all(stage, "liquid").every(l => l.height === l.parent.height || !l.parent.visible), "every icon is full once confirmed");
                     var special = mode === "Custom" || mode === "G-Mode";
                     check(named(stage, "specialMode").visible === special && named(stage, "modeStrip").visible === !special, "Custom and G-Mode stand apart from the strip: " + mode);
-                    if (!special) check(stage.presets[stage.position % 4] === mode, "the strip centres " + mode + " (position " + stage.position + ", target " + stage.target + ", shown " + root.osd.shownMode + ")");
+                    // The strip moves at the end of the event loop; checked on the next step.
+                    root.centre = special ? "" : mode;
                 } else if (step === 2 + root.modes.length) {
                     fake.rejectedAt = Date.now();
                     check(named(stage, "modeSubtitle") === null, "no description text anywhere");

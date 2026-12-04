@@ -15,10 +15,11 @@ Item {
     // Unconfirmed modes are drawn quieter rather than presented as current.
     opacity: filled ? 1 : 0.6
     readonly property var paths: ({
-        // Bold vertical battery silhouette with crisp top terminal and centered '+' saver cutout (OddEvenFill).
+        // Battery with a short cap and a '+' cutout (OddEvenFill), sized so the plus stays open at 16 px.
         "Battery Saver": [
-            "M9.4 2.4H14.6A0.9 0.9 0 0 1 15.5 3.3V4.6H16.6A2.2 2.2 0 0 1 18.8 6.8V19.6A2.2 2.2 0 0 1 16.6 21.8H7.4A2.2 2.2 0 0 1 5.2 19.6V6.8A2.2 2.2 0 0 1 7.4 4.6H8.5V3.3A0.9 0.9 0 0 1 9.4 2.4Z",
-            "M10.9 9.8H13.1V12.1H15.4V14.3H13.1V16.6H10.9V14.3H8.6V12.1H10.9Z"
+            "M9.9 2.4H14.1A0.9 0.9 0 0 1 15 3.3V5H16A2.6 2.6 0 0 1 18.6 7.6V19.2A2.6 2.6 0 0 1 16 21.8H8A2.6 2.6 0 0 1 5.4 19.2V7.6A2.6 2.6 0 0 1 8 5H9V3.3A0.9 0.9 0 0 1 9.9 2.4Z",
+            // Wide arms: the rounded outline eats 0.6 units off each cutout edge.
+            "M10.4 9.6H13.6V11.9H16V15.1H13.6V17.4H10.4V15.1H8V11.9H10.4Z"
         ],
         "Quiet": ["M20.4 14.6A8.8 8.8 0 0 1 9.4 3.6a8.8 8.8 0 1 0 11 11z"],
         "Balanced": ["M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zm0 2a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15z", "M12 7.2a4.8 4.8 0 0 1 0 9.6z"],

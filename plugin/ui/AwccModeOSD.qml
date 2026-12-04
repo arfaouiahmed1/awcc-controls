@@ -56,28 +56,33 @@ DOSD {
         readonly property var presets: ["Battery Saver", "Quiet", "Balanced", "Performance"]
         readonly property int target: presets.indexOf(root.shownMode)
         readonly property bool special: target < 0
-        // Three copies of the presets; the strip lives in the middle copy and wraps by snapping back unseen.
-        // Set once on creation, then moved one notch at a time (a binding here would move it twice).
-        property int position: 4
+        // Six copies of the presets. This content is created each time the pop-up opens, so the strip starts
+        // in the middle on the mode being left and slides one notch per change; it never needs to snap back
+        // while on screen, so the current cell (and its fill animation) is never handed to another copy.
+        readonly property int copies: 6
+        readonly property int base: 4 * (copies / 2)
+        property int position: base
         property bool ready: false
-        Component.onCompleted: { position = 4 + Math.max(0, target); ready = true; }
         property bool snapping: false
-        onTargetChanged: {
+        function step() {
             if (!ready || target < 0) return;
             var delta = ((target - position % 4) + 4) % 4;
             position += delta === 3 ? -1 : delta;
-            wrap.restart();
+            // shortcut: more than ~8 presses one way in one opening runs off the strip; snap back then.
+            if (position < 4 || position >= 4 * (copies - 1)) { snapping = true; position = base + target; snapping = false; }
         }
-        Timer {
-            id: wrap
-            interval: 320
-            onTriggered: {
-                if (stage.position >= 4 && stage.position < 8) return;
-                stage.snapping = true;
-                stage.position = 4 + ((stage.position % 4) + 4) % 4;
-                stage.snapping = false;
-            }
+        Component.onCompleted: {
+            var from = presets.indexOf(root.mode);
+            // The first placement isn't a move: no slide in from the base copy.
+            snapping = true;
+            position = base + (from >= 0 ? from : Math.max(0, target));
+            snapping = false;
+            ready = true;
+            // Opened by a press: slide from the mode being left to the one being applied.
+            if (target >= 0 && target !== from) Qt.callLater(step);
         }
+        // Deferred and coalesced: a one-frame flip of the target (queue and confirmation landing apart) is a no-op.
+        onTargetChanged: Qt.callLater(step)
         function refuse() { if (animated) shake.restart(); }
 
         Item {
@@ -94,7 +99,7 @@ DOSD {
                 x: (window.width - root.slot) / 2 - stage.position * root.slot
                 Behavior on x { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 Repeater {
-                    model: 12
+                    model: 4 * stage.copies
                     Item {
                         id: cell
                         required property int index
@@ -104,23 +109,36 @@ DOSD {
                         height: window.height
                         opacity: current ? 1 : 0.32
                         Behavior on opacity { enabled: stage.animated; NumberAnimation { duration: 200 } }
-                        Column {
+                        // Only cells near the window exist; an empty cell still holds its slot in the Row.
+                        Loader {
                             anchors.centerIn: parent
-                            spacing: 4
-                            Local.LiquidGlyph {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                mode: cell.name
-                                applying: cell.current && stage.applying
-                                animated: stage.animated
-                                size: cell.current ? 26 : 20
-                                color: cell.current ? Presentation.modeTone(cell.name, Theme) : Theme.surfaceText
-                            }
-                            StyledText {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: cell.name
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.weight: cell.current ? Font.Bold : Font.Medium
-                                color: Theme.surfaceText
+                            active: Math.abs(cell.index - stage.position) <= 2
+                            sourceComponent: Column {
+                                spacing: 4
+                                // Scale, not size: it eases with the slide and doesn't redraw the glyph. It sits
+                                // on a wrapper because the glyph's own scale belongs to its confirm pop.
+                                Item {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 26; height: 26
+                                    scale: cell.current ? 1 : 0.77
+                                    Behavior on scale { enabled: stage.animated && !stage.snapping; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                                    Local.LiquidGlyph {
+                                        mode: cell.name
+                                        applying: cell.current && stage.applying && cell.name === root.shownMode
+                                        animated: stage.animated
+                                        size: 26
+                                        color: cell.current ? Presentation.modeTone(cell.name, Theme) : Theme.surfaceText
+                                        Behavior on color { enabled: stage.animated; ColorAnimation { duration: 200 } }
+                                    }
+                                }
+                                StyledText {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: cell.name
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    // One weight for every cell, so labels don't reflow as they pass the centre.
+                                    font.weight: Font.DemiBold
+                                    color: Theme.surfaceText
+                                }
                             }
                         }
                     }
@@ -196,6 +214,9 @@ DOSD {
                 "Custom":        {amp: 3, cycles: 4, period: 800, form: "step"}
             })[root.shownMode] ?? {amp: 3, cycles: 3, period: 900, form: "sine"}
             property real amplitude: stage.applying ? style.amp : 0
+            // Fades to the new mode's colour while the strip slides, instead of switching before it moves.
+            property color lineTone: root.tone
+            Behavior on lineTone { enabled: stage.animated; ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
             Behavior on amplitude { enabled: stage.animated; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
             anchors.horizontalCenter: parent.horizontalCenter
             y: window.y + window.height - 2
@@ -228,7 +249,7 @@ DOSD {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
-                    strokeColor: root.tone
+                    strokeColor: wave.lineTone
                     strokeWidth: 2
                     capStyle: ShapePath.RoundCap
                     joinStyle: ShapePath.RoundJoin
