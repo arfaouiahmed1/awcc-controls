@@ -280,6 +280,60 @@ if [ "$1" = clone ]; then for last; do :; done; cp -r "{self.repo}" "$last"; mkd
         self.assertIn("isn't a clone", result.stderr)
         self.assertEqual([p.name for p in target.iterdir()], ["mine.txt"])
 
+    def run_get(self, *args, hide=("awcc", "pacman", "apt-get", "paru", "yay")):
+        """Runs get.sh as "curl | sh" with no terminal, on a PATH where AWCC and the package tools are only what the test adds."""
+        shutil.copy2(PROJECT / "get.sh", self.repo / "get.sh")
+        (self.repo / ".git").mkdir(exist_ok=True)
+        system = self.root / "system-bin"
+        system.mkdir(exist_ok=True)
+        for tool in Path("/usr/bin").iterdir():
+            if tool.name not in hide and not (system / tool.name).exists():
+                (system / tool.name).symlink_to(tool)
+        env = dict(os.environ, HOME=str(self.home), PATH=f"{self.bin}:{system}", TEST_TRACE=str(self.trace),
+                   AWCC_CONTROLS_DIR=str(self.repo))
+        env.pop("XDG_CONFIG_HOME", None)
+        return subprocess.run(["sh", "-s", "--", *args], input=(self.repo / "get.sh").read_text(), env=env,
+                              capture_output=True, text=True, timeout=60, start_new_session=True)
+
+    def stub(self, name, body):
+        (self.bin / name).write_text("#!/bin/sh\n" + body)
+        (self.bin / name).chmod(0o755)
+
+    def test_curl_installer_without_a_terminal_skips_every_sudo_step_but_still_installs(self):
+        self.stub("pacman", "exit 0\n")
+        result = self.run_get()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Skipped: no terminal to answer in", result.stdout)
+        self.assertIn("AWCC isn't installed, so thermal modes won't work yet.", result.stdout)
+        self.assertNotIn("sudo", [c[0] for c in self.calls()])
+        self.assertTrue((self.plugin() / "plugin.json").is_file())
+
+    def test_curl_installer_with_yes_installs_awcc_from_the_aur_and_starts_its_daemon(self):
+        self.stub("pacman", "exit 0\n")
+        # yay "installs" AWCC by putting an awcc command on the PATH.
+        self.stub("yay", f'echo "yay $*" >> "{self.root}/yay.log"\nprintf "#!/bin/sh\\n" > "{self.bin}/awcc"; chmod +x "{self.bin}/awcc"\n')
+        self.stub("systemctl", f'echo "systemctl $*" >> "{self.root}/systemctl.log"\ncase "$*" in *is-active*awccd*) exit 3;; esac\n')
+        result = self.run_get("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        sudo = [c[1:] for c in self.calls() if c[0] == "sudo"]
+        self.assertEqual(sudo[0][:3], ["pacman", "-S", "--needed"])
+        self.assertEqual(sudo[0][-2:], ["base-devel", "git"])
+        self.assertEqual((self.root / "yay.log").read_text(), "yay -S --needed awcc-bin\n")
+        self.assertIn(["systemctl", "enable", "--now", "awccd.service"], sudo)
+        self.assertTrue((self.plugin() / "plugin.json").is_file())
+
+    def test_curl_installer_points_other_distros_to_the_awcc_instructions(self):
+        result = self.run_get("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Installing AWCC isn't automated on this distro", result.stdout)
+        installs = [c for c in self.calls() if c[0] == "sudo" and c[1] in ("pacman", "apt-get", "ninja")]
+        self.assertEqual(installs, [])
+
+    def test_curl_installer_rejects_unknown_options(self):
+        result = self.run_get("--force")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Unknown option: --force", result.stderr)
+
     def test_uninstall_restores_stock_cpu_values_before_removing_anything(self):
         self.assertEqual(self.run_script("update.sh", "--no-pull").returncode, 0)
         self.trace.unlink()

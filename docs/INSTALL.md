@@ -41,7 +41,20 @@ If you use `power-profiles-daemon` or TLP and plan to turn on CPU tuning, read t
 curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh
 ```
 
-This does steps 1 and 2 below: it clones the repo into `~/.local/share/awcc-controls` (set `AWCC_CONTROLS_DIR` for another folder), runs `system/check.py`, then `system/update.sh`. Run it again to update. Steps 3 and 4 are still yours, from that folder.
+It clones the repo into `~/.local/share/awcc-controls` (set `AWCC_CONTROLS_DIR` for another folder), or updates it. Then:
+
+- If AWCC isn't set up, it offers to install it: from the AUR on Arch-based distros (`awcc-bin`, with the kernel headers DKMS needs), or built from source on Debian and Ubuntu. It also offers to load `acpi_call` and start `awccd`. Other distros get a link to AWCC's own steps.
+- It installs the backend and the plugin (steps 1 and 2 below) and restarts DMS.
+- On Intel laptops without tuning permissions, it offers to run `system/install.sh` (step 4).
+- It offers the Alt+Q shortcut, then runs `system/check.py`.
+
+Every step that uses sudo asks first. With no terminal to answer in, those steps are skipped. To say yes to all of them:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh -s -- --yes
+```
+
+Run it again to update.
 
 ## 1. The backend
 

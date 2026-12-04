@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.11 – 2026-12-04
+
+- The curl installer asks before each step and can set up everything: it offers to install AWCC for Linux when it's missing (Arch-based distros: `awcc-bin` from the AUR with the kernel headers DKMS needs; Debian and Ubuntu: built from source), load `acpi_call`, start `awccd`, give CPU tuning permissions (Intel) and add the Alt+Q shortcut. Questions read from the terminal, so they work under `curl | sh`; with no terminal the sudo steps are skipped, and `sh -s -- --yes` accepts them all. It ends with the setup check.
+
 ## 1.0.10 – 2026-12-04
 
 - One-line install and update: `curl -fsSL https://raw.githubusercontent.com/arfaouiahmed1/awcc-controls/main/get.sh | sh`. It clones the repo into `~/.local/share/awcc-controls`, runs the setup check and `system/update.sh`.
