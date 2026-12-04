@@ -11,11 +11,19 @@ PluginComponent {
     layerNamespacePlugin: "dellG15"
     popoutWidth: Presentation.options(settingsData,false).panelWidth
     popoutHeight: 690
+    // One plugin, three bar widgets. DMS sets variantId after creation for "dellG15:cpu" / "dellG15:gpu";
+    // a bare "dellG15" entry (no variant) is the thermal-mode chip.
+    property string variantId: ""
+    property var variantData: null
+    readonly property string device: variantId === "cpu" || variantId === "gpu" ? variantId : "mode"
     property bool registered: false
     property bool watchingPanel: false
     property var leasedController: null
     property var controller: pluginService?.pluginDaemonInstances[pluginId] ?? null
-    readonly property var settingsData: pluginData ?? {}
+    // Settings previews and test fixtures can render a widget with settings other than the stored ones.
+    property var settingsOverride: null
+    readonly property var settingsData: settingsOverride ?? pluginData ?? {}
+    property alias fan: fanBar
     readonly property var appearance: Presentation.options(settingsData,false)
     readonly property string barDisplay: appearance.barDisplay
     readonly property bool showStatusBadge: appearance.showStatusBadge
@@ -26,7 +34,7 @@ PluginComponent {
     readonly property string modeExtra: Presentation.modeExtra(settingsData, typeof controller?.metricNumber === "function" ? controller.metricNumber("power_limit_w") : null, controller?.displayIdentity?.turbo ?? null)
     readonly property string modeText: (controller?.displayIdentity?.mode ?? "Reading…") + (modeExtra !== "" ? "  ·  " + modeExtra : "")
     // Watts come from live telemetry, so the chip holds a telemetry lease only while it shows them.
-    readonly property bool wantsTelemetry: appearance.barModeExtra === "watts" || appearance.barModeExtra === "both"
+    readonly property bool wantsTelemetry: device === "mode" && (appearance.barModeExtra === "watts" || appearance.barModeExtra === "both")
     property var leasedTelemetry: null
     function syncTelemetry() {
         if (!registered) return;
@@ -39,7 +47,7 @@ PluginComponent {
     onWantsTelemetryChanged: syncTelemetry()
     onEffectiveVisibleChanged: syncTelemetry()
     readonly property color accent: settingsData.accentRole === "secondary" ? Theme.secondary : settingsData.accentRole === "tertiary" ? Theme.tertiary : Theme.primary
-    readonly property bool colorAnimOk: appearance.motionMode !== "reduced" && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
+    readonly property bool colorAnimOk: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
 
     function syncPanel() {
         if (!registered) return;
@@ -55,10 +63,6 @@ PluginComponent {
         registered = true;
         syncPanel();
         syncTelemetry();
-        // Older running shells retain manifest metadata on a component-only reload.
-        // Rescan once when upgrading from the widget-only plugin to its managed daemon.
-        if (pluginService && !pluginService.availablePlugins[pluginId]?.componentPaths?.daemon)
-            Qt.callLater(function() { pluginService.forceRescanPlugin(pluginId); });
     }
     Component.onDestruction: {
         registered = false;
@@ -67,7 +71,22 @@ PluginComponent {
         if (leasedTelemetry) leasedTelemetry.telemetrySubscribers--;
         leasedTelemetry = null;
     }
+    UI.FanBar {
+        id: fanBar
+        host: root
+        settingsOverride: root.settingsOverride
+        device: root.device === "gpu" ? "gpu" : "cpu"
+        active: root.registered && root.device !== "mode"
+    }
+    // Fan pills only open the panel; right-click does nothing.
+    pillRightClickAction: device === "mode" ? null : () => {}
     horizontalBarPill: Component {
+        Loader { sourceComponent: root.device === "mode" ? modeHorizontal : fanBar.horizontalPill }
+    }
+    verticalBarPill: Component {
+        Loader { sourceComponent: root.device === "mode" ? modeVertical : fanBar.verticalPill }
+    }
+    property Component modeHorizontal: Component {
         Row {
             spacing: Theme.spacingXS
             UI.ModeGlyph { objectName: "modeIcon"; visible: root.barDisplay !== "text_only"; mode: root.controller?.displayIdentity?.mode ?? ""; fallback: root.modeGlyph; filled: !!root.controller?.identity; color: root.accent; size: root.iconSize; anchors.verticalCenter: parent.verticalCenter }
@@ -114,7 +133,7 @@ PluginComponent {
             }
         }
     }
-    verticalBarPill: Component {
+    property Component modeVertical: Component {
         Column {
             spacing: Theme.spacingXS
             UI.ModeGlyph {
@@ -188,12 +207,11 @@ PluginComponent {
             id: panelHost
             implicitWidth: panelLoader.item?.implicitWidth ?? 0
             implicitHeight: panelLoader.item?.implicitHeight ?? 0
-            // Direct URL with a revision: the running shell caches QML types by URL,
-            // so a plugin-only reload cannot pick up an edited ui/ file by type name.
+            // Loaded by URL so each installed release directory gets its own panel type.
             Loader {
                 id: panelLoader
                 anchors.fill: parent
-                Component.onCompleted: setSource("ui/DellPanel.qml?dms-rev=18", {
+                Component.onCompleted: setSource("ui/DellPanel.qml", {
                     service: Qt.binding(() => root.controller),
                     panelOpen: Qt.binding(() => root.interactionActive),
                     settings: Qt.binding(() => root.settingsData),

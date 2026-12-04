@@ -37,19 +37,10 @@ DesktopPluginComponent {
         : accentRole === "tertiary" ? Theme.tertiaryContainer : rawPrimaryBox
     readonly property color contentColor: accentRole === "secondary" ? Theme.onSecondaryContainer
         : accentRole === "tertiary" ? Theme.onTertiaryContainer : (Theme.currentThemeData?.onPrimaryContainer ?? Theme.onPrimaryContainer)
-    readonly property color accent: accentRole === "tertiary" ? Theme.tertiary : accentRole === "secondary" ? Theme.secondary : Theme.primary
     readonly property bool showTemperature: appearance.desktopShowTemperature
-    readonly property bool onBattery: typeof BatteryService !== "undefined" && BatteryService && BatteryService.batteryAvailable === true && BatteryService.isPluggedIn === false
-    readonly property string hostScreenName: root.Window.window?.screen?.name ?? ""
-    readonly property bool desktopOccluded: typeof CompositorService !== "undefined" && CompositorService && typeof CompositorService.filterCurrentWorkspace === "function" && Array.isArray(CompositorService.sortedToplevels) ? CompositorService.filterCurrentWorkspace(CompositorService.sortedToplevels, hostScreenName).length > 0 : false
-    readonly property string motionPreference: Presentation.desktopMotion(appearance, isInstance ? pluginData.motionMode : null)
-    readonly property bool motionOk: motionPreference !== "reduced" && !DC.Style.reduceMotion && !onBattery && !desktopOccluded
-    readonly property bool colorAnimOk: motionOk && telemetryActive && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property bool telemetryActive: visible && !lockScreen
-    readonly property string desktopEffect: Presentation.resolvedDesktopEffect(mergedSettings)
-    readonly property bool windOn: Presentation.effectHasWind(desktopEffect)
-    readonly property bool lavaOn: Presentation.effectHasLava(desktopEffect)
-    readonly property bool fireOn: Presentation.effectHasFire(desktopEffect)
+    // Static card: the fan glyph does not spin on the desktop. Colour changes still respect reduced motion.
+    readonly property bool colorAnimOk: telemetryActive && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property real bgOpacity: appearance.desktopBackgroundOpacity / 100
     readonly property real pad: Math.min(Theme.spacingM, width * 0.05)
 
@@ -67,15 +58,6 @@ DesktopPluginComponent {
         var copy = Object.assign({}, histories); copy[dev] = arr; histories = copy;
     }
 
-    // Transient alert pulse & ambient surge when a thermal alert hits this widget's sensor.
-    property real cpuSurge: 0
-    property real gpuSurge: 0
-    property color cpuAlertTone: Theme.warning
-    property color gpuAlertTone: Theme.warning
-    Behavior on cpuSurge { enabled: root.motionOk; NumberAnimation { duration: 650; easing.type: Easing.InOutSine } }
-    Behavior on gpuSurge { enabled: root.motionOk; NumberAnimation { duration: 650; easing.type: Easing.InOutSine } }
-    Timer { id: cpuSurgeTimer; interval: 4200; onTriggered: root.cpuSurge = 0 }
-    Timer { id: gpuSurgeTimer; interval: 4200; onTriggered: root.gpuSurge = 0 }
     Connections {
         target: root.controller
         ignoreUnknownSignals: true
@@ -83,20 +65,6 @@ DesktopPluginComponent {
             if (!root.telemetryActive) return;
             if (root.combined) { root.recordSensor("cpu"); root.recordSensor("gpu"); }
             else root.recordSensor(root.sensor);
-        }
-        function onThermalAlert(info) {
-            if (!info || !root.telemetryActive) return;
-            var tone = info.kind === "limit" ? Theme.error : info.kind === "cooled" ? Theme.tertiary : Theme.warning;
-            var hot = info.kind === "hot" || info.kind === "limit" || info.kind === "fan";
-            if (info.device === "cpu" && (root.combined || root.sensor === "cpu")) {
-                root.cpuAlertTone = tone;
-                root.cpuSurge = hot ? 1 : 0.45;
-                cpuSurgeTimer.restart();
-            } else if (info.device === "gpu" && (root.combined || root.sensor === "gpu")) {
-                root.gpuAlertTone = tone;
-                root.gpuSurge = hot ? 1 : 0.45;
-                gpuSurgeTimer.restart();
-            }
         }
     }
 
@@ -144,22 +112,12 @@ DesktopPluginComponent {
         typeEmphasis: root.appearance.typeEmphasis
         accentRole: root.accentRole
         backgroundOpacity: root.bgOpacity
-        motionEnabled: root.motionOk && root.telemetryActive
+        motionEnabled: false
         showDialArc: true
         showUsageChip: root.appearance.desktopShowChip
         usageLabel: root.usageChipFor(sensor)
         showTrend: root.appearance.desktopShowTrend
         trend: root.histories[sensor] ?? []
-        ambientWind: root.windOn
-        ambientLava: root.lavaOn
-        ambientFire: root.fireOn
-        windStrength: Presentation.effectiveWindLevel(root.mergedSettings, root.rpm)
-        lavaStrength: Presentation.effectiveLavaLevel(root.mergedSettings, root.temperature, root.wallC)
-        ambientSurge: root.sensor === "gpu" ? root.gpuSurge : root.cpuSurge
-        ambientIntensity: 0.78
-        thermalFactor: root.appearance.desktopThermalTint ? Presentation.signalFactor(root.temperature, root.wallC, root.rpm) : 0
-        alertPulse: root.sensor === "gpu" ? root.gpuSurge : root.cpuSurge
-        alertToneColor: root.sensor === "gpu" ? root.gpuAlertTone : root.cpuAlertTone
     }
 
     // ---- Combined CPU + GPU dual desktop card ----
@@ -169,11 +127,6 @@ DesktopPluginComponent {
         anchors.fill: parent
         visible: root.combined
         readonly property bool vertical: width < 380
-        readonly property real combinedThermal: root.appearance.desktopThermalTint
-            ? Math.max(Presentation.signalFactor(root.cpuTemp, root.wallC, root.cpuRpm),
-                       Presentation.signalFactor(root.gpuTemp, root.wallC, root.gpuRpm))
-            : 0
-        readonly property real combinedPulse: Math.max(root.cpuSurge, root.gpuSurge)
         readonly property string modeLabel: root.controller?.displayIdentity?.mode ?? ""
         implicitHeight: vertical ? (cpuHalf.implicitHeight + gpuHalf.implicitHeight + 1) : Math.max(120, Math.max(cpuHalf.implicitHeight, gpuHalf.implicitHeight))
 
@@ -188,15 +141,11 @@ DesktopPluginComponent {
         Rectangle {
             anchors.fill: parent
             visible: opacity > 0.01
-            opacity: Math.max(root.bgOpacity, combinedBody.combinedPulse * 0.85)
+            opacity: root.bgOpacity
             color: "transparent"
             radius: DC.Style.cornerRadiusXL
-            border.width: combinedBody.combinedPulse > 0.02 ? 1.5 : 1
-            border.color: combinedBody.combinedPulse > 0.02
-                ? Theme.withAlpha(root.cpuSurge >= root.gpuSurge ? root.cpuAlertTone : root.gpuAlertTone, 0.30 + 0.50 * combinedBody.combinedPulse)
-                : combinedBody.combinedThermal > 0.01
-                    ? Theme.withAlpha(combinedBody.combinedThermal < 0.5 ? Theme.warning : Theme.error, 0.22 + 0.35 * combinedBody.combinedThermal)
-                    : Theme.withAlpha(root.contentColor, 0.14)
+            border.width: 1
+            border.color: Theme.withAlpha(root.contentColor, 0.14)
             Behavior on border.color { enabled: root.colorAnimOk; DC.DColorAnim {} }
         }
         DellUI.DellInstrument {
@@ -219,7 +168,7 @@ DesktopPluginComponent {
             temperatureUnit: root.appearance.temperatureUnit
             typeEmphasis: root.appearance.typeEmphasis
             accentRole: root.accentRole
-            motionEnabled: root.motionOk && root.telemetryActive
+            motionEnabled: false
             showDialArc: true
             showUsageChip: root.appearance.desktopShowChip
             usageLabel: root.usageChipFor("cpu")
@@ -228,16 +177,6 @@ DesktopPluginComponent {
             flatBottomEdge: combinedBody.vertical
             showTrend: root.appearance.desktopShowTrend
             trend: root.histories.cpu ?? []
-            ambientWind: root.windOn
-            ambientLava: root.lavaOn
-            ambientFire: root.fireOn
-            windStrength: Presentation.effectiveWindLevel(root.mergedSettings, root.cpuRpm)
-            lavaStrength: Presentation.effectiveLavaLevel(root.mergedSettings, root.cpuTemp, root.wallC)
-            ambientSurge: root.cpuSurge
-            ambientIntensity: 0.72
-            thermalFactor: root.appearance.desktopThermalTint ? Presentation.signalFactor(root.cpuTemp, root.wallC, root.cpuRpm) : 0
-            alertPulse: root.cpuSurge
-            alertToneColor: root.cpuAlertTone
         }
         Rectangle {
             visible: opacity > 0.01
@@ -269,7 +208,7 @@ DesktopPluginComponent {
             temperatureUnit: root.appearance.temperatureUnit
             typeEmphasis: root.appearance.typeEmphasis
             accentRole: root.accentRole
-            motionEnabled: root.motionOk && root.telemetryActive
+            motionEnabled: false
             showDialArc: true
             showUsageChip: root.appearance.desktopShowChip
             usageLabel: root.usageChipFor("gpu")
@@ -278,16 +217,6 @@ DesktopPluginComponent {
             flatTopEdge: combinedBody.vertical
             showTrend: root.appearance.desktopShowTrend
             trend: root.histories.gpu ?? []
-            ambientWind: root.windOn
-            ambientLava: root.lavaOn
-            ambientFire: root.fireOn
-            windStrength: Presentation.effectiveWindLevel(root.mergedSettings, root.gpuRpm)
-            lavaStrength: Presentation.effectiveLavaLevel(root.mergedSettings, root.gpuTemp, root.wallC)
-            ambientSurge: root.gpuSurge
-            ambientIntensity: 0.72
-            thermalFactor: root.appearance.desktopThermalTint ? Presentation.signalFactor(root.gpuTemp, root.wallC, root.gpuRpm) : 0
-            alertPulse: root.gpuSurge
-            alertToneColor: root.gpuAlertTone
         }
         // Subtle confirmed thermal mode badge centered above the two halves with full clearance.
         Rectangle {

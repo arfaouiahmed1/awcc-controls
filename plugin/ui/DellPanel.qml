@@ -63,7 +63,7 @@ FocusScope {
         gmodeAfterCustom=false;
         if((service?.canAct??false)&&!service.error&&service.identity?.mode==="Balanced")service.act("gmode",true);
     }
-    readonly property bool motionOk: panelOpen && (root.Window.window?.visible ?? true) && !paused && options.motionMode !== "reduced"
+    readonly property bool motionOk: panelOpen && (root.Window.window?.visible ?? true) && !paused
         && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     Keys.onPressed: event => {
         if (event.key === Qt.Key_R && event.modifiers === Qt.NoModifier && !(service?.pending ?? true)) {

@@ -42,17 +42,6 @@ Item {
     property bool flatRightEdge: false
     property bool flatTopEdge: false
     property bool flatBottomEdge: false
-    property bool ambientWind: false
-    property bool ambientLava: false
-    property bool ambientFire: false
-    property real windStrength: 0
-    property real lavaStrength: 0
-    property real ambientSurge: 0
-    property real ambientIntensity: 0.78
-    property int ambientDirection: mirrored ? -1 : 1
-    property real thermalFactor: 0
-    property real alertPulse: 0
-    property color alertToneColor: Theme.warning
     property alias phase: fan.phase
     // The concept's "box" roles are the scheme's own containers, not the shell's softened tint.
     readonly property color rawPrimaryBox: Theme.currentThemeData?.primaryContainer ?? Theme.primaryContainer
@@ -60,12 +49,7 @@ Item {
         : accentRole === "tertiary" ? Theme.tertiaryContainer : rawPrimaryBox
     readonly property color contentColor: accentRole === "secondary" ? Theme.onSecondaryContainer
         : accentRole === "tertiary" ? Theme.onTertiaryContainer : (Theme.currentThemeData?.onPrimaryContainer ?? Theme.onPrimaryContainer)
-    property real shownThermal: Math.max(0, Math.min(1, thermalFactor))
     readonly property bool animOk: root.motionEnabled && root.visible && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
-    Behavior on shownThermal {
-        enabled: root.animOk
-        NumberAnimation { duration: 1000; easing.type: Easing.InOutCubic }
-    }
     onSensorChanged: {
         if (root.deck && root.animOk) sensorSwap.restart();
     }
@@ -75,17 +59,7 @@ Item {
         NumberAnimation { target: words; property: "opacity"; from: 0.62; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
         NumberAnimation { target: wordsShift; property: "x"; from: root.sensor === "gpu" ? 8 : -8; to: 0; duration: 220; easing.type: Easing.OutCubic }
     }
-    function thermalTone(base) {
-        var f = shownThermal;
-        if (f <= 0.005) return base;
-        return f < 0.5 ? Theme.blend(base, Theme.warning, f * 2) : Theme.blend(Theme.warning, Theme.error, (f - 0.5) * 2);
-    }
-    readonly property color dialAccent: shownThermal > 0.005 ? thermalTone(contentColor) : contentColor
-    readonly property color rimColor: alertPulse > 0.02
-        ? Theme.withAlpha(alertToneColor, 0.28 + 0.52 * alertPulse)
-        : shownThermal > 0.005
-            ? Theme.withAlpha(thermalTone(contentColor), 0.18 + 0.34 * shownThermal)
-            : Theme.withAlpha(contentColor, 0.14)
+    readonly property color dialAccent: contentColor
     readonly property real pad: miniature ? Theme.spacingS : compact ? Theme.spacingS : deck ? 14 : Theme.spacingM
     readonly property real gap: miniature ? Theme.spacingS + 2 : Theme.spacingM
     readonly property string uiFont: DC.Style.fontFor("ui")
@@ -125,39 +99,19 @@ Item {
         bottomLeftRadius: root.bottomCornerRadius
         bottomRightRadius: bottomLeftRadius
     }
-    Local.PillAmbient {
-        id: ambient
-        objectName: "instrumentAmbient"
-        anchors.fill: parent
-        wind: root.ambientWind
-        lava: root.ambientLava
-        fire: root.ambientFire
-        heat: root.lavaStrength
-        speed: root.windStrength
-        rpm: typeof root.rpm === "number" && isFinite(root.rpm) ? Math.max(0, root.rpm) : 0
-        direction: root.ambientDirection
-        surge: root.ambientSurge
-        intensity: root.ambientIntensity
-        running: root.motionEnabled && root.visible && opacity > 0.01
-        opacity: root.effectiveBackgroundOpacity <= 0.01 ? 0 : Math.min(1, 0.25 + root.effectiveBackgroundOpacity * 0.75)
-        topLeftRadius: root.flatLeftEdge || root.flatTopEdge ? 0 : root.topCornerRadius
-        topRightRadius: root.flatRightEdge || root.flatTopEdge ? 0 : root.topCornerRadius
-        bottomLeftRadius: root.flatLeftEdge || root.flatBottomEdge ? 0 : root.bottomCornerRadius
-        bottomRightRadius: root.flatRightEdge || root.flatBottomEdge ? 0 : root.bottomCornerRadius
-    }
     // Crisp hairline framing on desktop instruments; fades out completely at 0% opacity so no ghost wireframe appears.
     Rectangle {
         objectName: "instrumentRim"
         anchors.fill: parent
         visible: root.miniature && root.showBackground && opacity > 0.01
-        opacity: Math.max(root.effectiveBackgroundOpacity, root.alertPulse * 0.85)
+        opacity: root.effectiveBackgroundOpacity
         color: "transparent"
         topLeftRadius: root.topCornerRadius
         topRightRadius: topLeftRadius
         bottomLeftRadius: root.bottomCornerRadius
         bottomRightRadius: bottomLeftRadius
-        border.width: root.alertPulse > 0.02 ? 1.5 : 1
-        border.color: root.rimColor
+        border.width: 1
+        border.color: Theme.withAlpha(root.contentColor, 0.14)
         Behavior on border.color { enabled: root.animOk; DC.DColorAnim {} }
     }
     // Only as much backing as legibility needs: the background plus this layer add up to about 90% cover,
@@ -415,26 +369,6 @@ Item {
             x: last[0] - width / 2; y: last[1] - height / 2
             width: 12; height: 12; radius: 6
             color: root.contentColor
-            Rectangle {
-                id: liveRing
-                anchors.centerIn: parent
-                width: 22; height: 22; radius: 11
-                color: "transparent"
-                border.width: 2
-                border.color: Theme.withAlpha(root.contentColor, 0.35)
-                SequentialAnimation {
-                    running: spark.visible && root.animOk
-                    loops: Animation.Infinite
-                    ParallelAnimation {
-                        NumberAnimation { target: liveRing; property: "scale"; from: 0.92; to: 1.24; duration: 1150; easing.type: Easing.InOutSine }
-                        NumberAnimation { target: liveRing; property: "opacity"; from: 0.85; to: 0.25; duration: 1150; easing.type: Easing.InOutSine }
-                    }
-                    ParallelAnimation {
-                        NumberAnimation { target: liveRing; property: "scale"; from: 1.24; to: 0.92; duration: 1150; easing.type: Easing.InOutSine }
-                        NumberAnimation { target: liveRing; property: "opacity"; from: 0.25; to: 0.85; duration: 1150; easing.type: Easing.InOutSine }
-                    }
-                }
-            }
         }
     }
     // Match Qt Quick's rendered variable-font metrics, not QFontMetrics' differing advance.

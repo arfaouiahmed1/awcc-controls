@@ -12,6 +12,8 @@ ShellRoot {
     property var gpu: null
     property var cpuPill: null
     property var gpuPill: null
+    property var late: null
+    property var latePill: null
     property int step: 0
     property var runtime: null
     function named(item, name) {
@@ -40,7 +42,7 @@ ShellRoot {
     QtObject {
         id: stub
         property var pluginDaemonInstances: ({})
-        property var availablePlugins: ({dellCpuFan: {componentPaths: {widget: "./DellCpuFan.qml"}}, dellGpuFan: {componentPaths: {widget: "./DellGpuFan.qml"}}})
+        property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return [] }
         function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
@@ -48,8 +50,8 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme;
         runtime = runtimeComponent.createObject(root, {executable: Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId: "dellCpuFan",controller:runtime});
-        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId: "dellGpuFan",controller:runtime});
+        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
+        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
         cpuPill = cpu.horizontalBarPill.createObject(content);
         gpuPill = gpu.horizontalBarPill.createObject(content);
         console.info("DELL_FANCHIPS_START");
@@ -62,10 +64,10 @@ ShellRoot {
         onTriggered: {
             try {
                 if (step === 0) {
-                    if (cpu.rpm < 0) return;
-                    check(cpu.rpm === 0, "CPU fan fixture reports zero RPM");
-                    check(gpu.rpm === 1200, "GPU fan fixture reports 1200 RPM");
-                    check(cpu.temperature === 60 && gpu.temperature === 50, "fixture temperatures are read");
+                    if (cpu.fan.rpm < 0) return;
+                    check(cpu.fan.rpm === 0, "CPU fan fixture reports zero RPM");
+                    check(gpu.fan.rpm === 1200, "GPU fan fixture reports 1200 RPM");
+                    check(cpu.fan.temperature === 60 && gpu.fan.temperature === 50, "fixture temperatures are read");
                     console.info("DELL_FANCHIPS_PASS: rpm, temperatures and zero reading");
                     step = 1;
                 } else if (step === 1) {
@@ -76,7 +78,7 @@ ShellRoot {
                     check(named(gpuPill, "tempValue").mapToItem(gpuPill, 0, 0).x < named(gpuPill, "rpmValue").mapToItem(gpuPill, 0, 0).x, "GPU chip reverses the whole token order");
                     check(named(gpuPill, "chipLabel").mapToItem(gpuPill, 0, 0).x < named(gpuPill, "rotorGlyph").mapToItem(gpuPill, 0, 0).x, "GPU chip ends with the rotor");
                     check(named(gpuPill, "chipTokens").layoutDirection === Qt.LeftToRight, "GPU chip keeps a left-to-right reading direction");
-                    check(named(gpuPill, "tempValue").text === gpu.temperature + "°C", "GPU temperature reads naturally");
+                    check(named(gpuPill, "tempValue").text === gpu.fan.temperature + "°C", "GPU temperature reads naturally");
                     var gDot = named(gpuPill, "chipDot"), cDot = named(cpuPill, "chipDot");
                     check(gDot !== null && cDot !== null, "each pill separates speed and temperature with one dot");
                     check(named(gpuPill, "tempValue").mapToItem(gpuPill, 0, 0).x < gDot.mapToItem(gpuPill, 0, 0).x && gDot.mapToItem(gpuPill, 0, 0).x < named(gpuPill, "rpmValue").mapToItem(gpuPill, 0, 0).x, "GPU dot sits between temperature and speed");
@@ -88,14 +90,28 @@ ShellRoot {
                     console.info("DELL_FANCHIPS_PASS: injected read failure");
                     step = 3;
                 } else if (step === 3) {
-                    if (cpu.rpm !== -1 || gpu.rpm !== -1) return;
+                    if (cpu.fan.rpm !== -1 || gpu.fan.rpm !== -1) return;
                     check(named(cpuPill, "rpmValue").text === "–" && named(gpuPill, "rpmValue").text === "–", "failed read renders an honest dash");
                     console.info("DELL_FANCHIPS_PASS: failed read shows –");
                     Quickshell.execDetached(["rm", "-f", Quickshell.env("DELL_TEST_DIR") + "/fail_reads"]);
                     step = 4;
                 } else if (step === 4) {
-                    if (cpu.rpm !== 0 || gpu.rpm !== 1200) return;
-                    console.info("DELL_SMOKE_PASS: fan chips read, fail honestly and recover");
+                    if (cpu.fan.rpm !== 0 || gpu.fan.rpm !== 1200) return;
+                    // DMS assigns variantId after creating the widget; a bare entry starts as the mode chip.
+                    late = Qt.createComponent("./Dell/DellG15.qml").createObject(content, {pluginService: stub, pluginId: "dellG15", controller: runtime});
+                    latePill = late.horizontalBarPill.createObject(content);
+                    check(late.device === "mode" && named(latePill, "modeLabel") !== null && named(latePill, "rpmValue") === null, "a widget without a variant is the mode chip");
+                    check(!late.fan.active && late.fan.leasedController === null, "the mode chip holds no fan telemetry lease");
+                    late.variantId = "gpu";
+                    step = 5;
+                } else if (step === 5) {
+                    check(late.device === "gpu" && named(latePill, "rpmValue") !== null && named(latePill, "modeLabel") === null, "a variant set after creation turns the same widget into the GPU fan");
+                    check(late.fan.active && late.fan.leasedController === runtime, "the GPU variant takes its telemetry lease");
+                    late.variantId = "bogus";
+                    step = 6;
+                } else if (step === 6) {
+                    check(late.device === "mode" && !late.fan.active && late.fan.leasedController === null, "an unknown variant falls back to the mode chip and releases the lease");
+                    console.info("DELL_SMOKE_PASS: fan chips read, fail honestly and recover; variants switch after creation");
                     stop();
                     Qt.quit();
                 }

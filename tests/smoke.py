@@ -10,29 +10,21 @@ from smoke_checks import assert_runtime_clean, assert_calls
 
 project = Path(__file__).resolve().parents[1]
 package = Path(os.environ['DELL_TEST_PACKAGE']) if os.environ.get('DELL_TEST_PACKAGE') else None
-plugin_source = package / 'Dell' if package else project / 'plugin'
-fan_source = package / 'fans' if package else project / 'fan-widgets'
-package_warm = "--package-warm" in sys.argv
-custom_lifecycle = "--custom-lifecycle" in sys.argv
-custom_policy = "--custom-policy" in sys.argv
-startup = "--startup" in sys.argv
-presentation = "--presentation" in sys.argv
-runtime = "--runtime" in sys.argv
+plugin_source = package if package else project / 'plugin'
+# One flag per fixture; --visual adds screenshots to any of them.
+FIXTURES = {
+    "--startup": "startup", "--runtime": "runtime", "--presentation": "presentation", "--custom-policy": "custom-policy",
+    "--custom-lifecycle": "custom-lifecycle", "--followups": "followups", "--fans": "fan-surfaces",
+    "--fanchips": "fanchips", "--fan-options": "fan-options", "--thermal-deck": "thermal-deck",
+    "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
+    "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
+}
+chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
+assert len(chosen) <= 1, "pick one fixture flag per run"
+fixture = chosen[0] if chosen else "smoke"
 visual = "--visual" in sys.argv
-upgrade = "--upgrade" in sys.argv
-fan_options = "--fan-options" in sys.argv
-fanchips = "--fanchips" in sys.argv or fan_options
-followups = "--followups" in sys.argv
-fans = "--fans" in sys.argv
-thermal_deck = "--thermal-deck" in sys.argv
-settings_deck = "--settings-deck" in sys.argv
-interaction = "--interaction" in sys.argv
-gallery = "--gallery" in sys.argv
-vertical_bar = "--vertical-bar" in sys.argv
-settings_matrix = "--settings-matrix" in sys.argv
-review_edges = "--review-edges" in sys.argv
-ambient_showcase = "--ambient-showcase" in sys.argv
-visual_audit = "--visual-audit" in sys.argv
+startup = fixture == "startup"
+fan_options = fixture == "fan-options"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shell_env import shell_source, shot_dir
 
@@ -43,43 +35,12 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     for directory in source.iterdir():
         if directory.is_dir():
             (root / directory.name).symlink_to(directory, target_is_directory=True)
-    if upgrade:
-        shutil.copytree(plugin_source, root / "Dell", ignore=shutil.ignore_patterns("DellPanel.qml", "DellMetricCard.qml"))
-        (root / "Dell/DellG15.qml").write_text('import QtQuick\nimport "." as Local\nItem { property var shared: Local.DellService }\n')
-    else:
-        (root / "Dell").symlink_to(plugin_source, target_is_directory=True)
-    if fanchips or fans or gallery or package_warm or custom_lifecycle or visual_audit:
-        (root / "CpuFan").symlink_to(fan_source / "dellCpuFan", target_is_directory=True)
-        (root / "GpuFan").symlink_to(fan_source / "dellGpuFan", target_is_directory=True)
-        if custom_lifecycle:
-            # Give the retained fan panel its own real import directory, matching installed bundles.
-            shutil.copytree(fan_source / "dellFanCommon", root / "dellFanCommon")
-            if not (root / "dellFanCommon/CustomPolicy.js").exists():
-                shutil.copy2(plugin_source / "CustomPolicy.js",root / "dellFanCommon/CustomPolicy.js")
-        else:
-            (root / "dellFanCommon").symlink_to(fan_source / "dellFanCommon", target_is_directory=True)
-        (root / "dellCpuFan").symlink_to(fan_source / "dellCpuFan", target_is_directory=True)
-    qml = "tests/vertical-bar.qml" if vertical_bar else "tests/native-visuals.qml" if gallery else "tests/interaction.qml" if interaction else "tests/thermal-deck.qml" if thermal_deck else "tests/settings-deck.qml" if settings_deck else "tests/fan-surfaces.qml" if fans else "tests/followups.qml" if followups else "tests/fanchips.qml" if fanchips else "tests/startup.qml" if startup else "tests/upgrade.qml" if upgrade else "tests/runtime.qml" if runtime else "tests/presentation.qml" if presentation else "tests/smoke.qml"
-    if package_warm:
-        installed = next(path for path in (Path.home()/'.config/dms/plugins').glob('*/plugin.json')
-                         if json.loads(path.read_text()).get('id') == 'dellG15')
-        daemon = json.loads(installed.read_text())['components']['daemon']
-        shutil.copytree((installed.parent/daemon).resolve().parent.parent,root/'Old')
-        qml = "tests/package-warm.qml"
-    if custom_lifecycle:
-        qml = "tests/custom-lifecycle.qml"
-    if custom_policy:
-        qml = "tests/custom-policy.qml"
-    if fan_options:
-        qml = "tests/fan-options.qml"
-    if settings_matrix:
-        qml = "tests/settings-matrix.qml"
-    if review_edges:
-        qml = "tests/review-edges.qml"
-    if ambient_showcase:
-        qml = "tests/ambient-showcase.qml"
-    if visual_audit:
-        qml = "tests/visual-audit-matrix.qml"
+    (root / "Dell").symlink_to(plugin_source, target_is_directory=True)
+    # The CPU and GPU bar fans are variants of the one Dell G15 widget; fixtures import them by these names.
+    for folder, name, variant in (("CpuFan", "DellCpuFan", "cpu"), ("GpuFan", "DellGpuFan", "gpu")):
+        (root / folder).mkdir()
+        (root / folder / f"{name}.qml").write_text(f'import QtQuick\nimport "../Dell" as Dell\nDell.DellG15 {{ variantId: "{variant}" }}\n')
+    qml = f"tests/{fixture}.qml"
     shutil.copyfile(project / qml, root / "shell.qml")
     backend = root / "fake-backend"
     shutil.copyfile(project / "tests/fake_backend.py", backend)
@@ -87,15 +48,17 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     config = root / "config/dms"
     config.mkdir(parents=True)
     settings = {"generateThemeAtStartup": False, "runDmsMatugenTemplates": False, "runUserMatugenTemplates": False}
-    if visual:
+    # Screenshots use the stock theme and a generated wallpaper unless DELL_SMOKE_LIVE_THEME=1 asks for yours.
+    live_theme = visual and os.environ.get("DELL_SMOKE_LIVE_THEME") == "1"
+    live_settings = {}
+    if live_theme:
         live_settings = json.loads((Path.home() / ".config/dms/settings.json").read_text())
         for key in ("currentThemeName", "currentThemeCategory", "interfaceStyle", "fontFamily", "displayFontFamily"):
             if key in live_settings:
                 settings[key] = live_settings[key]
     (config / "settings.json").write_text(json.dumps(settings))
-    # A real local image, not a synthetic hardware reading. Keep all session writes isolated.
-    wallpaper = project / "plugin/assets/dell-g15.png"
-    if visual:
+    wallpaper = project / "tests/fixtures/wallpaper.png"
+    if live_theme:
         session = json.loads((Path.home() / ".local/state/dms/session.json").read_text())
         current_wallpaper = Path(session.get("wallpaperPath", ""))
         if current_wallpaper.is_file():
@@ -105,16 +68,15 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     env = dict(os.environ, QT_QPA_PLATFORM="wayland", QT_QPA_PLATFORMTHEME="", QT_QPA_PLATFORMTHEME_QT6="", QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), XDG_STATE_HOME=str(root / "state"), DMS_DISABLE_MATUGEN="1",
                  DELL_TEST_DIR=str(root), DELL_TEST_BACKEND=str(backend), DELL_TEST_WALLPAPER=str(wallpaper), DELL_SHOT_DIR=str(shots), XDG_CURRENT_DESKTOP="DellOffscreenTest")
-    if upgrade:
-        env.update(DELL_UPGRADE_SCRIPT=str(project / "tests/upgrade_fixture.py"), DELL_UPGRADE_SOURCE=str(plugin_source), DELL_UPGRADE_DEST=str(root / "Dell"))
     if visual:
         env["DELL_TEST_VISUAL"] = "1"
         env["DELL_TEST_SCREENSHOT"] = str(shots / "dell-qml-dark.png")
         env["DELL_VISUAL_FONT_SCALE"] = str(live_settings.get("fontScale", 1))
         env.pop("QT_QUICK_BACKEND", None)
         palette = Path.home() / ".cache/dms/dms-colors.json"
-        (root / "cache/dms").mkdir(parents=True)
-        shutil.copyfile(palette, root / "cache/dms/dms-colors.json")
+        if live_theme and palette.is_file():
+            (root / "cache/dms").mkdir(parents=True)
+            shutil.copyfile(palette, root / "cache/dms/dms-colors.json")
     for key in ("HYPRLAND_INSTANCE_SIGNATURE", "NIRI_SOCKET", "DISPLAY"):
         env.pop(key, None)
     if startup:
@@ -128,23 +90,17 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     assert result.returncode == 0 and "DELL_SMOKE_PASS" in output, "QML smoke test did not complete"
     assert "DELL_SMOKE_FAIL" not in output
     assert_runtime_clean(output)
-    if custom_lifecycle or package_warm or custom_policy or presentation or upgrade or runtime or fanchips or followups or fans or thermal_deck or settings_deck or interaction or gallery or vertical_bar or settings_matrix or review_edges or ambient_showcase or visual_audit:
+    if fixture != "smoke" and not startup:
         calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()] if (root / "calls.jsonl").exists() else []
-        if package_warm:
-            mutations=[call for call in calls if call not in (["json"],["mode-json"])]
-            assert mutations == [["custom","35","80"],["set","balanced"]], mutations
-            for index,call in enumerate(calls):
-                if call in mutations:
-                    assert calls[index+1] == ["json"], "package action lacks read-back"
-        elif custom_lifecycle or custom_policy or presentation or followups or vertical_bar or settings_matrix or review_edges or thermal_deck or settings_deck or interaction or gallery or ambient_showcase or visual_audit:
-            assert_calls(calls)
-        elif runtime:
+        if fixture == "runtime":
             assert calls and all(call in (["json"], ["mode-json"]) for call in calls), "runtime fixture dispatched a mutation"
-        elif fanchips:
+        elif fixture == "fanchips":
             assert all(call in (["json"], ["mode-json"]) for call in calls), "fan chips dispatched a mutation"
+        elif fixture == "fan-surfaces":
+            assert_calls(calls, allow_reads=True)
         else:
-            assert_calls(calls,allow_reads=True)
-    elif not startup:
+            assert_calls(calls)
+    elif fixture == "smoke":
         calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
         mutations = [call for call in calls if call not in (["json"], ["mode-json"])]
         expected = [["set", mode] for mode in ("battery", "quiet", "balanced", "performance")]

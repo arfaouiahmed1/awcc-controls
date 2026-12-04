@@ -12,6 +12,22 @@ Item {
     id: root
     property string pluginId: "dellG15"
     property var pluginService: null
+    // The bar widget variants this plugin offers. Missing ones are added; existing ones (and renames) are kept.
+    readonly property var barVariants: [
+        {id: "mode", name: "Thermal mode", icon: "mode_fan", description: "Confirmed thermal mode; click for the panel."},
+        {id: "cpu", name: "CPU fan", icon: "mode_fan", description: "CPU fan speed and temperature."},
+        {id: "gpu", name: "GPU fan", icon: "mode_fan", description: "GPU fan speed and temperature, or Asleep."}
+    ]
+    function seedVariants() {
+        if (!pluginService || typeof SettingsData.getPluginSetting !== "function") return;
+        var current = SettingsData.getPluginSetting(pluginId, "variants", []) || [];
+        var missing = barVariants.filter(want => !current.some(have => have?.id === want.id));
+        if (missing.length === 0) return;
+        SettingsData.setPluginSetting(pluginId, "variants", current.concat(missing));
+        if (typeof pluginService.pluginDataChanged === "function") pluginService.pluginDataChanged(pluginId);
+    }
+    onPluginServiceChanged: seedVariants()
+    Component.onCompleted: seedVariants()
 
     property string executable: Quickshell.env("HOME") + "/.local/bin/dell-g15-mode"
     property int subscribers: 0

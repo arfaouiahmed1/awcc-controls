@@ -3,7 +3,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common as DC
 import "./Dell/ui" as UI
-import "./dellFanCommon/ui" as FanUI
+import "./Dell/ui" as FanUI
 import "./Dell" as Dell
 import "./CpuFan" as Cpu
 import "./GpuFan" as Gpu

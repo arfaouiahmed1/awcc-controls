@@ -4,6 +4,7 @@ import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Services
 import "ui" as DellUI
+import "Presentation.js" as Presentation
 import "." as Local
 
 PluginSettings {
@@ -16,11 +17,7 @@ PluginSettings {
 
     function reloadSettings() {
         var data = root.instanceId ? Object.assign({}, SettingsData.pluginSettings.dellG15 ?? {}) : {};
-        for (var key of ["panelWidth","compactDensity","densityMode","mainReading","typeEmphasis","motionMode","desktopMotionMode",
-            "showTurboChip","showTurboControls","showTccChip","showGpuUtilization","showPowerLine","showEyebrow","panelAmbient",
-            "barDisplay","showStatusBadge","barPillTextSize","accentRole","desktopShowTemperature","desktopFanAccent",
-            "desktopMainReading","desktopAmbient","desktopShowTrend","desktopShowChip","desktopThermalTint","desktopClickAction",
-            "fanPillAccent","fanPillTemperature","fanPillMirrorCpu","fanPillMirrorGpu","fanPillMirrorStyle","fanPillShowIcon","fanPillShowLabel","fanPillShowRpm","fanPillShowUnit","fanPillShowSeparator","fanPillSeparator","fanPillIcons","temperatureUnit","fanPillHeat","fanPillSpeedColor","fanPillHeatTarget","fanPillAutoHide","fanPillHideBelow","fanPillTrend","fanPillTrendMetric","fanPillShowUsage","fanPillEffect","ambientMode","barModeExtra","fanPillSpin","fanPillSpinDirection","osdEnabled","desktopBackgroundOpacity","sensor"]) {
+        for (var key of Presentation.keys.concat(["sensor"])) {
             var value = root.loadValue(key,null);
             if (value !== null && value !== undefined) data[key] = value;
         }
@@ -72,7 +69,6 @@ PluginSettings {
             settings: root.viewSettings
             service: root.controller
             instanceId: root.instanceId
-            instanceMotionMode: root.instanceData?.config?.motionMode ?? null
             editingEnabled: root.pluginService !== null && root.hasPermission
             onSettingEdited: (key,value) => root.saveValue(key,value)
             onAddFanPairRequested: root.addFanPair()

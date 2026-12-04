@@ -11,9 +11,10 @@ ShellRoot {
     property int saves:0
     property int step:0
     property int settledSaves:0
-    readonly property var categories:["panel","desktop","bar","motion"]
+    readonly property var categories:["panel","bar","fan","desktop"]
     function check(ok,message){if(!ok)throw new Error(message);}
     function setting(item,key){if(item?.settingKey===key)return item;for(var child of item?.children??[]){var found=setting(child,key);if(found)return found;}return null;}
+    function chip(item,key){if(item?.modelData?.key===key&&typeof item.flip==="function")return item;for(var child of item?.children??[]){var found=chip(child,key);if(found)return found;}return null;}
     function button(item,label){if(item?.Accessible.name===label&&typeof item.click==="function")return item;for(var child of item?.children??[]){var found=button(child,label);if(found)return found;}return null;}
     function edited(row,control,value,activate){
         var old=row.value,before=saves;activate();
@@ -32,6 +33,17 @@ ShellRoot {
         onTriggered:{try{
             check(saves===settledSaves,"category construction has zero unsolicited writes");
             for(var field of view.fields){
+                if(field.kind==="header")continue;
+                if(field.kind==="chips"){
+                    for(var c of field.chips){
+                        var target=chip(view,c.key);check(target!==null,"chip is shown: "+c.key);
+                        var was=view.options[c.key],before=saves;target.flip();
+                        check(saves===before+1&&root.data[c.key]===!was,"one chip tap writes exactly its own key: "+c.key);
+                        chip(view,c.key).flip();check(saves===before+2&&root.data[c.key]===was,"a second tap restores it: "+c.key);
+                        console.info("DELL_SETTING_ACTIVATED: "+c.key);
+                    }
+                    continue;
+                }
                 var row=setting(view,field.key),control=row.control;
                 check(row.description.length>0&&row.label.length>0,"every field has a label and explanation: "+field.key);
                 if(field.kind==="select"){
@@ -43,9 +55,7 @@ ShellRoot {
             }
             settledSaves=saves;
             if(step===categories.length-1){
-                var selection=button(view,"Preview selection");check(selection!==null,"motion preview is actionable");selection.click();
-                check(selection.checked&&saves===settledSaves,"motion sample changes selection, not settings or hardware");
-                console.info("DELL_SMOKE_PASS: every global appearance control and motion preview activated");stop();Qt.quit();return;
+                console.info("DELL_SMOKE_PASS: every settings control on every page activated");stop();Qt.quit();return;
             }
             view.category=categories[++step];
         }catch(error){console.error("DELL_SMOKE_FAIL: "+error.message);stop();Qt.quit();}}

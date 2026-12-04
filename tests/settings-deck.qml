@@ -16,8 +16,8 @@ ShellRoot {
     property int saves: 0
     function check(ok,message){if(!ok)throw new Error(message);}
     function named(item,name){if(item?.objectName===name)return item;for(var child of item?.children??[]){var found=named(child,name);if(found)return found;}return null;}
-    function setting(item,key){if(item?.settingKey===key)return item;for(var child of item?.children??[]){var found=setting(child,key);if(found)return found;}return null;}
-    function categoryLabels(item){if(item?.visible&&["Panel","Desktop","Bar","Motion"].indexOf(item.text)>=0)check(!item.truncated,"category labels stay readable at large text: "+item.text);for(var child of item?.children??[])categoryLabels(child);}
+    function setting(item,key){if(item?.settingKey===key&&item.visible)return item;for(var child of item?.children??[]){var found=setting(child,key);if(found)return found;}return null;}
+    function categoryLabels(item){if(item?.visible&&["Panel","Bar","Bar fans","Desktop"].indexOf(item.text)>=0)check(!item.truncated,"category labels stay readable at large text: "+item.text);for(var child of item?.children??[])categoryLabels(child);}
     function visibleText(item,text){if(item?.visible&&item.text===text)return true;return (item?.children??[]).some(child=>visibleText(child,text));}
     FloatingWindow {visible:false;implicitWidth:1000;implicitHeight:800;Item{id:content;anchors.fill:parent}}
     QtObject {
@@ -54,9 +54,9 @@ ShellRoot {
             var view=named(page,"settingsView");
             if(step===0){
                 check(view!==null,"native grouped settings view exists");check(saves===0,"opening settings never saves defaults");
-                for(var category of ["desktop","bar","motion","panel"]){view.category=category;}
+                for(var category of ["desktop","bar","fan","panel"]){view.category=category;}
                 check(saves===0,"category navigation does not write settings");
-                check(setting(page,"mainReading")&&setting(page,"typeEmphasis")===null,"panel fields are real and scoped to the active category");
+                check(setting(page,"mainReading")&&setting(page,"fanPillSeparator")===null,"panel fields are real and scoped to the active category");
                 check(visibleText(setting(page,"accentRole").control,"Primary"),"dropdown trigger displays its current selection");
                 check(visibleText(setting(page,"mainReading").control,"Temperature"),"selector displays its current value, not only an arrow");
                 var toggle=setting(page,"showGpuUtilization");check(toggle.control.Accessible.name===toggle.label,"native toggle has its visible name");toggle.control.handleClick();
@@ -76,7 +76,7 @@ ShellRoot {
                 check(saves===dragBefore,"a drag step does not write settings");
                 slider.sliderDragFinished(900);
                 check(saves===dragBefore+1,"the finished drag writes exactly once");
-                var before=saves;view.category="motion";check(saves===before,"loading motion fields does not save defaults");
+                var before=saves;view.category="fan";check(saves===before,"loading bar fan fields does not save defaults");view.category="panel";
                 var emphasis=setting(page,"typeEmphasis").control;emphasis.selectedIndex=1;emphasis.selectCurrent();
             }else if(step===4){
                 check(named(host,"thermalInstrument").typeEmphasis==="restrained","type emphasis reaches real panel");
@@ -113,27 +113,22 @@ ShellRoot {
             }else if(step===10){
                 check(named(fan,"desktopInstrument").containerColor===Theme.secondaryContainer,"global defaults reach existing instance fans");
                 check(named(instancePage,"settingsView").options.desktopFanAccent==="secondary","global defaults reach already-open instance settings");
-                view.category="desktop";stub.savePluginData("dellG15","motionMode","reduced");stub.savePluginData("dellG15","desktopMotionMode","normal");
+                view.category="desktop";stub.savePluginData("dellG15","motionMode","normal");stub.savePluginData("dellG15","desktopMotionMode","normal");
             }else if(step===11){
                 view.category="fan";
-                check(visibleText(view,"Layout")&&visibleText(view,"What to show")&&visibleText(view,"Colour and motion")&&visibleText(view,"Alerts and visibility"),"the fan page is grouped into four sections");
+                check(visibleText(view,"Layout")&&visibleText(view,"What to show")&&visibleText(view,"Alerts and visibility"),"the fan page is grouped into three sections");
+                for(var gone of ["fanPillEffect","ambientMode","fanPillRotation","fanPillHeatTarget"])check(setting(view,gone)===null,"removed setting is not offered: "+gone);
                 check(setting(view,"fanPillAutoHide")!==null&&setting(view,"fanPillHideBelow")===null,"the cool threshold is hidden until auto-hide is on 'while cool'");
                 check(visibleText(view,"Fan icon")&&visibleText(view,"Temperature")&&visibleText(view,"Trend line"),"what-to-show options are chips in one row");
-                view.edited("fanPillRotation","cw","");
-                check(SettingsData.getPluginSetting("dellG15","fanPillSpin",null)===true&&SettingsData.getPluginSetting("dellG15","fanPillSpinDirection",null)==="clockwise","one rotation choice writes both stored keys");
-                view.edited("fanPillRotation","swapped","");
-                check(SettingsData.getPluginSetting("dellG15","fanPillSpinDirection",null)==="oppositeSwapped","swapped direction maps correctly");
-                view.edited("fanPillRotation","off","");
-                check(SettingsData.getPluginSetting("dellG15","fanPillSpin",null)===false,"Still switches rotation off");
                 view.edited("fanPillShowIcon",false,"");view.edited("fanPillAutoHide","cool","");view.edited("fanPillShowRpm",false,"");
             }else if(step===12){
                 var viewNow=named(page,"settingsView");
                 check(setting(viewNow,"fanPillHideBelow")!==null,"the threshold appears once auto-hide is 'while cool'");
-                check(setting(viewNow,"fanPillRotation")===null&&setting(viewNow,"fanPillAccent")===null,"rotation and accent vanish when the icon is off");
+                check(setting(viewNow,"fanPillAccent")===null,"the icon colour vanishes when the icon is off");
                 check(!visibleText(viewNow,"RPM unit"),"the unit chip vanishes when speed is off");
-                viewNow.edited("fanPillShowIcon",true,"");viewNow.edited("fanPillShowRpm",true,"");viewNow.edited("fanPillAutoHide","off","");viewNow.edited("fanPillSpin",true,"");viewNow.category="desktop";
+                viewNow.edited("fanPillShowIcon",true,"");viewNow.edited("fanPillShowRpm",true,"");viewNow.edited("fanPillAutoHide","off","");viewNow.category="desktop";
             }else if(step===13){
-                var miniature=named(view,"instrumentDial");check(miniature.motionEnabled,"desktop preview honors explicit independent normal motion");
+                var miniature=named(view,"instrumentDial");check(!miniature.motionEnabled,"the desktop preview never spins, whatever older motion keys say");
                 var before=saves;stub.availablePlugins={dellG15:{permissions:["settings_read"],componentPaths:{widget:"./DellG15.qml",daemon:"./runtime/DellRuntime.qml"}}};
                 page.saveValue("mainReading","temperature");check(saves===before,"read-only settings service refuses edits");
                 SettingsData.desktopWidgetInstances=[];page.addFanPair();check(SettingsData.desktopWidgetInstances.length===0,"read-only settings cannot add desktop instances");

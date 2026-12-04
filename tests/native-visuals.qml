@@ -82,7 +82,7 @@ ShellRoot {
     Component.onCompleted:{
         DC.Style.theme=Theme;DC.Style.settings=SettingsData;
         Dell.DellService.executable=Quickshell.env("DELL_TEST_BACKEND");Dell.DellService.active=false;
-        SettingsData.setPluginSetting("dellG15","panelWidth",740);SettingsData.setPluginSetting("dellG15","compactDensity","compact");
+        SettingsData.setPluginSetting("dellG15","panelWidth",740);SettingsData.setPluginSetting("dellG15","densityMode","compact");
         cpuBar=cpu.horizontalBarPill.createObject(barRow);
         modeBar=mode.horizontalBarPill.createObject(barRow,{x:300});
         gpuBar=gpu.horizontalBarPill.createObject(barRow,{x:450});

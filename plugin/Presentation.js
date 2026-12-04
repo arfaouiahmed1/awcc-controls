@@ -8,53 +8,55 @@ function bounded(value, minimum, maximum, fallback) {
         typeof value === "number" && isFinite(value) ? value : fallback)));
 }
 
+// Every stored preference. Anything else found in a user's settings (older keys) is ignored.
+var keys = ["accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation",
+    "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip", "showEyebrow",
+    "barDisplay", "barModeExtra", "barPillTextSize", "showStatusBadge", "osdEnabled",
+    "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillTemperature",
+    "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
+    "fanPillMirrorStyle", "fanPillSeparator", "fanPillAccent", "alerts", "fanPillAutoHide", "fanPillHideBelow",
+    "desktopMainReading", "desktopShowTemperature", "desktopShowTrend", "desktopShowChip", "desktopFanAccent",
+    "desktopBackgroundOpacity", "desktopClickAction"];
+
+function flag(value, fallback) {
+    return typeof value === "boolean" ? value : fallback;
+}
+
 function options(source, hostCompact) {
     var s = source && typeof source === "object" ? source : {};
-    var density = choice(s.densityMode, ["host", "comfortable", "compact"],
-        choice(s.compactDensity, ["comfortable", "compact"], "host"));
+    var density = choice(s.densityMode, ["host", "comfortable", "compact"], "host");
+    var accents = ["primary", "secondary", "tertiary"];
     var result = {
         densityMode: density,
         compact: density === "compact" || (density === "host" && !!hostCompact),
         panelWidth: bounded(s.panelWidth, 740, 960, 900),
         mainReading: choice(s.mainReading, ["temperature", "rpm"], "temperature"),
         typeEmphasis: choice(s.typeEmphasis, ["expressive", "restrained"], "expressive"),
-        motionMode: choice(s.motionMode, ["normal", "reduced"], "normal"),
-        accentRole: choice(s.accentRole, ["primary", "secondary", "tertiary"], "primary"),
-        barDisplay: choice(s.barDisplay, ["icon_and_text", "icon_only", "text_only"], "icon_and_text"),
-        barPillTextSize: bounded(s.barPillTextSize, 75, 150, 100),
-        fanPillSeparator: choice(s.fanPillSeparator, ["dot", "boxes", "none"], s.fanPillShowSeparator === false ? "none" : "dot"),
+        accentRole: choice(s.accentRole, accents, "primary"),
         temperatureUnit: choice(s.temperatureUnit, ["C", "F"], "C"),
-        fanPillHeatTarget: choice(s.fanPillHeatTarget, ["both", "text", "icon"], "both"),
+        barDisplay: choice(s.barDisplay, ["icon_and_text", "icon_only", "text_only"], "icon_and_text"),
+        barModeExtra: choice(s.barModeExtra, ["none", "watts", "turbo", "both"], "none"),
+        barPillTextSize: bounded(s.barPillTextSize, 75, 150, 100),
+        fanPillSeparator: choice(s.fanPillSeparator, ["dot", "boxes", "none"], "dot"),
+        fanPillTrendMetric: choice(s.fanPillTrendMetric, ["temperature", "rpm"], "temperature"),
+        fanPillMirrorStyle: choice(s.fanPillMirrorStyle, ["full", "icons", "order"], "full"),
+        fanPillAccent: choice(s.fanPillAccent, accents, "primary"),
+        alerts: choice(s.alerts, ["off", "pill", "both"], "both"),
         fanPillAutoHide: choice(s.fanPillAutoHide, ["off", "idle", "cool"], "off"),
         fanPillHideBelow: bounded(s.fanPillHideBelow, 30, 80, 55),
-        fanPillEffect: choice(s.fanPillEffect, ["off", "wind", "lava", "both", "fire", "fire_wind"], "both"),
-        ambientMode: choice(s.ambientMode, ["reactive", "subtle"], "reactive"),
-        alerts: choice(s.alerts, ["off", "pill", "both"], "both"),
-        fanPillTrendMetric: choice(s.fanPillTrendMetric, ["temperature", "rpm"], "temperature"),
-        barModeExtra: choice(s.barModeExtra, ["none", "watts", "turbo", "both"], "none"),
-        fanPillMirrorCpu: typeof s.fanPillMirrorCpu === "boolean" ? s.fanPillMirrorCpu : false,
-        fanPillMirrorGpu: typeof s.fanPillMirrorGpu === "boolean" ? s.fanPillMirrorGpu : true,
-        fanPillMirrorStyle: choice(s.fanPillMirrorStyle, ["full", "icons", "order"], "full"),
-        fanPillSpinDirection: choice(s.fanPillSpinDirection, ["opposite", "oppositeSwapped", "clockwise", "counterclockwise"], "opposite"),
-        fanPillAccent: choice(s.fanPillAccent, ["primary", "secondary", "tertiary"], "primary"),
-        desktopFanAccent: choice(s.desktopFanAccent, ["primary", "secondary", "tertiary"], "primary"),
         desktopMainReading: choice(s.desktopMainReading, ["rpm", "temperature"], "rpm"),
-        desktopAmbient: choice(s.desktopAmbient, ["follow", "off", "wind", "lava", "both", "fire", "fire_wind"], "follow"),
-        desktopClickAction: choice(s.desktopClickAction, ["panel", "none"], "panel"),
+        desktopFanAccent: choice(s.desktopFanAccent, accents, "primary"),
         desktopBackgroundOpacity: bounded(s.desktopBackgroundOpacity, 0, 100, 80),
-        desktopMotionMode: choice(s.desktopMotionMode, ["follow", "normal", "reduced"], "follow")
+        desktopClickAction: choice(s.desktopClickAction, ["panel", "none"], "panel"),
+        fanPillMirrorCpu: flag(s.fanPillMirrorCpu, false),
+        fanPillMirrorGpu: flag(s.fanPillMirrorGpu, true)
     };
-    result.fanPillIcons = s.fanPillIcons === true;
-    result.fanPillHeat = s.fanPillHeat === true;
-    result.fanPillSpeedColor = s.fanPillSpeedColor === true;
-    result.fanPillTrend = s.fanPillTrend === true;
-    result.fanPillShowUsage = s.fanPillShowUsage === true;
-    result.desktopShowChip = s.desktopShowChip === true;
-    for (var key of ["showTurboChip", "showTurboControls", "showTccChip", "showGpuUtilization", "showPowerLine",
-                     "showEyebrow", "showStatusBadge", "panelAmbient",
-                     "desktopShowTemperature", "desktopShowTrend", "desktopThermalTint",
-                     "fanPillTemperature", "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillShowSeparator", "fanPillSpin", "osdEnabled"])
-        result[key] = typeof s[key] === "boolean" ? s[key] : true;
+    for (var off of ["fanPillShowUsage", "fanPillTrend", "fanPillIcons", "desktopShowChip"])
+        result[off] = flag(s[off], false);
+    for (var on of ["fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip",
+                    "showEyebrow", "showStatusBadge", "osdEnabled", "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm",
+                    "fanPillShowUnit", "fanPillTemperature", "desktopShowTemperature", "desktopShowTrend"])
+        result[on] = flag(s[on], true);
     return result;
 }
 
@@ -62,13 +64,6 @@ function numberLabel(value, precision) {
     if (typeof value !== "number" || !isFinite(value) || value < 0) return "–";
     return value.toFixed(bounded(precision, 0, 2, 0));
 }
-
-function desktopMotion(source, instanceOverride) {
-    var p = options(source,false);
-    return choice(instanceOverride,["normal","reduced"],
-        p.desktopMotionMode === "follow" ? p.motionMode : p.desktopMotionMode);
-}
-
 
 // Bar fan chip layout. Groups reverse when mirrored; numbers keep reading order while icons flip when mirrored.
 function fanMirrored(source, device) {
@@ -132,16 +127,6 @@ function fanDot(source, device) {
     return fanMirrorOrder(source, device) ? "trail" : "lead";
 }
 
-// Rotation sign of a bar fan's rotor (positive is clockwise). "opposite" keeps CPU and GPU counter-rotating.
-function fanSpinSign(source, device) {
-    var o = options(source, false);
-    if (!o.fanPillSpin) return 0;
-    if (o.fanPillSpinDirection === "clockwise") return 1;
-    if (o.fanPillSpinDirection === "counterclockwise") return -1;
-    var split = device === "gpu" ? 1 : -1;
-    return o.fanPillSpinDirection === "oppositeSwapped" ? -split : split;
-}
-
 // ---- Temperature unit -------------------------------------------------------------------------
 function tempConvert(celsius, unit) {
     return unit === "F" ? celsius * 9 / 5 + 32 : celsius;
@@ -156,16 +141,6 @@ function tempText(celsius, source, withUnit) {
     if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return "\u2013";
     var unit = options(source, false).temperatureUnit;
     return Math.round(tempConvert(celsius, unit)) + (withUnit ? "\u00b0" + unit : "\u00b0");
-}
-
-// ---- Heat colour ------------------------------------------------------------------------------
-// 0 normal, 1 warm (within 8 degrees of the wall), 2 hot (within 3). Unknown readings are never alarming.
-function heatLevel(celsius, wallCelsius) {
-    if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return 0;
-    var wall = typeof wallCelsius === "number" && isFinite(wallCelsius) && wallCelsius > 0 ? wallCelsius : 85;
-    if (celsius >= wall - 3) return 2;
-    if (celsius >= wall - 8) return 1;
-    return 0;
 }
 
 // ---- Auto-hide --------------------------------------------------------------------------------
@@ -227,34 +202,6 @@ function sparkPath(points) {
     return d;
 }
 
-// ---- Continuous colour factors (0 calm .. 1 alarming) ---------------------------------------------
-function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
-
-function heatFactor(celsius, wallCelsius) {
-    if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return 0;
-    var wall = typeof wallCelsius === "number" && isFinite(wallCelsius) && wallCelsius > 0 ? wallCelsius : 85;
-    return clamp01((celsius - (wall - 20)) / 17);
-}
-
-function speedFactor(rpm) {
-    if (typeof rpm !== "number" || !isFinite(rpm) || rpm < 0) return 0;
-    return clamp01((rpm - 2500) / 3000);
-}
-
-// Which factor drives a pill's colour: the larger of the enabled ones, so either warning can show.
-function colorFactor(source, celsius, wallCelsius, rpm) {
-    var o = options(source, false);
-    var f = 0;
-    if (o.fanPillHeat) f = Math.max(f, heatFactor(celsius, wallCelsius));
-    if (o.fanPillSpeedColor) f = Math.max(f, speedFactor(rpm));
-    return f;
-}
-
-// Strongest alarm signal regardless of which colour toggles are on; drives the lava and wind strength.
-function signalFactor(celsius, wallCelsius, rpm) {
-    return Math.max(heatFactor(celsius, wallCelsius), speedFactor(rpm));
-}
-
 function usageText(percent) {
     if (typeof percent !== "number" || !isFinite(percent) || percent < 0) return "\u2013";
     return Math.round(Math.min(100, percent)) + "%";
@@ -309,59 +256,7 @@ function eventText(event, source) {
 
 function eventGlyph(kind) { return kind === "cooled" ? "check" : kind === "fan" ? "gauge" : "flame"; }
 
-// ---- Ambient effect use cases ------------------------------------------------------------------------
-// Wind is for a fan that is really working (3500 RPM and up, full strength by 6000).
-// Lava is for a chip nearing its wall (starts 12 degrees below it, full 3 below). Calm machines stay calm.
-function windLevel(rpm) {
-    if (typeof rpm !== "number" || !isFinite(rpm) || rpm < 0) return 0;
-    return clamp01((rpm - 3500) / 2500);
-}
-
-function lavaLevel(celsius, wallCelsius) {
-    if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return 0;
-    var wall = typeof wallCelsius === "number" && isFinite(wallCelsius) && wallCelsius > 0 ? wallCelsius : 85;
-    return clamp01((celsius - (wall - 12)) / 9);
-}
-
-// Optional "subtle" mode adds a gentle ambient presence during everyday spinning/warmth
-// while ramping smoothly into full reactive strength under real load.
-function effectiveWindLevel(source, rpm) {
-    if (typeof rpm !== "number" || !isFinite(rpm) || rpm <= 0) return 0;
-    var o = options(source, false);
-    var reactive = windLevel(rpm);
-    if (o.ambientMode !== "subtle") return reactive;
-    if (rpm < 800) return 0;
-    return Math.max(clamp01((rpm - 800) / 2700) * 0.34, reactive);
-}
-
-function effectiveLavaLevel(source, celsius, wallCelsius) {
-    if (typeof celsius !== "number" || !isFinite(celsius) || celsius < 0) return 0;
-    var o = options(source, false);
-    var reactive = lavaLevel(celsius, wallCelsius);
-    if (o.ambientMode !== "subtle") return reactive;
-    var wall = typeof wallCelsius === "number" && isFinite(wallCelsius) && wallCelsius > 0 ? wallCelsius : 85;
-    var gentle = clamp01((celsius - 48) / Math.max(12, wall - 56)) * 0.30;
-    return Math.max(gentle, reactive);
-}
-
 function rpmProgress(rpm) {
     if (typeof rpm !== "number" || !isFinite(rpm) || rpm <= 0) return 0;
-    return clamp01(rpm / 6000);
-}
-
-function resolvedDesktopEffect(source) {
-    var o = options(source, false);
-    return o.desktopAmbient === "follow" ? o.fanPillEffect : o.desktopAmbient;
-}
-
-function effectHasWind(effect) {
-    return effect === "wind" || effect === "both" || effect === "fire_wind";
-}
-
-function effectHasLava(effect) {
-    return effect === "lava" || effect === "both";
-}
-
-function effectHasFire(effect) {
-    return effect === "fire" || effect === "fire_wind";
+    return Math.min(1, rpm / 6000);
 }

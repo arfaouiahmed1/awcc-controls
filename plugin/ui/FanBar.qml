@@ -1,0 +1,456 @@
+import QtQuick
+import QtQuick.Shapes
+import qs.Common
+import qs.Services
+import qs.DCommon.Common as DC
+import qs.DCommon.Widgets
+import qs.Modules.DBar
+import "../Presentation.js" as Presentation
+import "." as UI
+
+// CPU or GPU fan reading for the bar. The host is the Dell G15 bar widget (a PluginComponent); this item
+// owns only fan state and supplies the pill components. Nothing here animates: the glyph is static.
+Item {
+    id: root
+    property var host: null
+    property string device: "cpu"
+    property bool active: false
+    property var controller: host?.controller ?? null
+    property var settingsOverride: null
+    readonly property var shared: settingsOverride ?? host?.pluginData ?? SettingsData.pluginSettings.dellG15 ?? ({})
+    property var leasedController: null
+    readonly property bool cpu: device === "cpu"
+    readonly property string deviceLabel: cpu ? "CPU" : "GPU"
+    readonly property real textSize: host?.textSize ?? Theme.fontSizeSmall
+    readonly property real widgetThickness: host?.widgetThickness ?? 30
+    readonly property var barConfig: host?.barConfig ?? null
+    readonly property real barSpacing: host?.barSpacing ?? 4
+    readonly property var rawRpm: controller?.sensorNumber(device + "_rpm") ?? null
+    readonly property var rawTemperature: controller?.sensorNumber(device + "_temp") ?? null
+    readonly property int rpm: rawRpm === null ? -1 : Math.round(rawRpm)
+    readonly property int temperature: rawTemperature === null ? -1 : Math.round(rawTemperature)
+    readonly property bool rpmOk: rpm >= 0
+    readonly property var opts: Presentation.options(shared, false)
+    // Both fans follow one shared accent role, so the CPU and GPU chips always match.
+    readonly property color accent: opts.fanPillAccent === "secondary" ? Theme.secondary
+        : opts.fanPillAccent === "tertiary" ? Theme.tertiary : Theme.primary
+    readonly property bool icons: opts.fanPillIcons
+    readonly property color textColor: Theme.surfaceText
+    readonly property color iconTone: Theme.surfaceText
+    // `var`, not `real`: a missing reading must stay null and show "–", never 0%.
+    readonly property var usagePercent: controller?.metricNumber(cpu ? "cpu_utilization_pct" : "gpu_utilization_pct") ?? null
+    readonly property string tempString: Presentation.tempText(rawTemperature, shared, !icons)
+    readonly property string tempDigits: opts.temperatureUnit === "F" ? "888" : "88"
+    readonly property bool boxes: opts.fanPillSeparator === "boxes"
+    // Host padding, so a boxed group is as wide as any other bar pill with the same content.
+    readonly property real boxPadding: Theme.snap((barConfig?.widgetPadding ?? SettingsData.barWidgetPaddingDefault) * (widgetThickness / 30), 1) + 2
+    readonly property bool mirrored: Presentation.fanMirrored(shared, device)
+    readonly property bool mirrorOrder: Presentation.fanMirrorOrder(shared, device)
+    readonly property bool mirrorIcons: Presentation.fanMirrorIcons(shared, device)
+    StyledText { id: rpmReserveRef; visible: false; text: "8888"; font.pixelSize: root.textSize; font.features: ({tnum:1}) }
+    StyledText { id: unitReserveRef; visible: false; text: "RPM"; font.pixelSize: root.textSize }
+
+    // Thermal alert for this fan (hot, at the limit, cooled, fan maxed), shown in place of the readings.
+    property var alertInfo: null
+    Timer { id: alertTimer; interval: 5200; onTriggered: root.alertInfo = null }
+    Connections {
+        target: root.active ? root.controller : null
+        ignoreUnknownSignals: true
+        function onThermalAlert(info) {
+            if (info.device !== root.device || root.opts.alerts === "off") return;
+            root.alertInfo = info;
+            alertTimer.restart();
+        }
+    }
+    function alertTone(kind) { return kind === "limit" ? Theme.error : kind === "cooled" ? Theme.tertiary : Theme.warning; }
+
+    property bool hiddenByRule: false
+    // A pill hidden by the auto-hide rule must keep reading, or it could never come back.
+    readonly property bool telemetryActive: active && (((host?.visible ?? true) && (host?.surfaceLive ?? true))
+        || (opts.fanPillAutoHide !== "off" && hiddenByRule && (host?.surfaceContext?.live ?? true)))
+    function evaluateHide() {
+        if (!active) return;
+        var rpmNow = rawRpm === null ? null : Math.round(rawRpm);
+        var known = Presentation.fanReadingKnown(shared, rpmNow, rawTemperature);
+        // Readings that stay unknown must not hide a fan: after a grace period the pill is revealed.
+        if (known) revealTimer.stop(); else if (hiddenByRule && !revealTimer.running) revealTimer.start();
+        var next = Presentation.fanHidden(hiddenByRule, shared, rpmNow, rawTemperature);
+        // Hiding waits for the condition to hold, so a fan that idles on and off cannot make the pill flap.
+        // Showing again is immediate.
+        if (next && !hiddenByRule) { if (!hideTimer.running) hideTimer.start(); return; }
+        hideTimer.stop();
+        if (next !== hiddenByRule) hiddenByRule = next;
+    }
+    property int hideDelayMs: 8000
+    Timer {
+        id: hideTimer
+        interval: root.hideDelayMs
+        onTriggered: {
+            var rpmNow = root.rawRpm === null ? null : Math.round(root.rawRpm);
+            if (Presentation.fanHidden(false, root.shared, rpmNow, root.rawTemperature)) root.hiddenByRule = true;
+        }
+    }
+    Timer { id: revealTimer; interval: 8000; onTriggered: root.hiddenByRule = false }
+    onHiddenByRuleChanged: {
+        if (!host) return;
+        if (hiddenByRule) host.setVisibilityOverride(false); else host.clearVisibilityOverride();
+    }
+    onActiveChanged: { if (!active && hiddenByRule) hiddenByRule = false; evaluateHide(); syncTelemetry(); }
+    onRawRpmChanged: { evaluateHide(); seedTrend(); }
+    onRawTemperatureChanged: { evaluateHide(); seedTrend(); }
+    onOptsChanged: { evaluateHide(); seedTrend(); }
+    // Trend history of the chosen metric, newest last. Only grows while the pill is live.
+    property var trendValues: []
+    function recordTrend() {
+        var value = opts.fanPillTrendMetric === "rpm" ? rawRpm : rawTemperature;
+        if (typeof value !== "number" || !isFinite(value)) return;
+        var next = trendValues.concat([value]);
+        trendValues = next.length > 40 ? next.slice(next.length - 40) : next;
+    }
+    function seedTrend() { if (opts.fanPillTrend && telemetryActive && trendValues.length === 0) recordTrend(); }
+    Connections {
+        target: root.controller
+        enabled: root.opts.fanPillTrend && root.telemetryActive
+        function onSnapshotChanged() { root.recordTrend(); }
+    }
+    readonly property string trendMetric: opts.fanPillTrendMetric
+    onTrendMetricChanged: { trendValues = []; seedTrend(); }
+    // The shared daemon owns the only backend process. Hidden surfaces release their leases.
+    function syncTelemetry() {
+        var next = telemetryActive ? controller : null;
+        if (leasedController === next) return;
+        if (leasedController) leasedController.telemetrySubscribers--;
+        leasedController = next;
+        if (next) next.telemetrySubscribers++;
+    }
+    onControllerChanged: { syncTelemetry(); seedTrend(); }
+    onTelemetryActiveChanged: { syncTelemetry(); seedTrend(); }
+    Component.onCompleted: { syncTelemetry(); seedTrend(); }
+    Component.onDestruction: { if (leasedController) leasedController.telemetrySubscribers--; leasedController = null; }
+
+    // Shared chip tokens. A mirrored chip reverses the token order, never the reading direction,
+    // so letters and numbers stay readable.
+    property Component rotorToken: Component {
+        UI.BarGlyph {
+            objectName: "rotorGlyph"
+            name: "fan"
+            size: root.textSize + Theme.spacingXS
+            color: root.rpm <= 0 ? Theme.surfaceVariantText : root.accent
+            Accessible.ignored: true
+        }
+    }
+    property Component labelToken: Component {
+        Item {
+            implicitWidth: root.icons ? chipIcon.width : chipName.implicitWidth
+            implicitHeight: root.icons ? chipIcon.height : chipName.implicitHeight
+            UI.BarGlyph {
+                id: chipIcon
+                visible: root.icons
+                objectName: "chipLabelIcon"
+                name: root.cpu ? "chip" : "card"
+                size: root.textSize + Theme.spacingXS
+                color: root.iconTone
+            }
+            StyledText {
+                id: chipName
+                objectName: "chipLabel"
+                visible: !root.icons
+                text: root.deviceLabel
+                font.pixelSize: root.textSize
+                font.weight: Font.DemiBold
+                color: root.textColor
+                LayoutMirroring.enabled: false
+            }
+        }
+    }
+    property Component rpmToken: Component {
+        StyledText {
+            objectName: "rpmValue"
+            text: root.rpmOk ? String(root.rpm) : "–"
+            font.pixelSize: root.textSize
+            font.features: ({tnum:1})
+            color: root.textColor
+            LayoutMirroring.enabled: false
+        }
+    }
+    property Component unitToken: Component {
+        Item {
+            implicitWidth: root.icons ? unitIcon.width : unitText.implicitWidth
+            implicitHeight: root.icons ? unitIcon.height : unitText.implicitHeight
+            UI.BarGlyph { id: unitIcon; visible: root.icons; objectName: "rpmUnitIcon"; name: "gauge"; size: root.textSize + Theme.spacingXS; color: root.iconTone }
+            StyledText {
+                id: unitText
+                visible: !root.icons
+                objectName: "rpmUnit"
+                text: "RPM"
+                font.pixelSize: root.textSize
+                color: root.textColor
+                LayoutMirroring.enabled: false
+            }
+        }
+    }
+    property Component usageToken: Component {
+        Row {
+            spacing: 3
+            layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
+            UI.BarGlyph {
+                visible: root.icons
+                objectName: "usageIcon"
+                name: root.cpu ? "chip" : "card"
+                size: root.textSize + Theme.spacingXS
+                color: root.iconTone
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            StyledText {
+                id: usageNumber
+                objectName: "usageValue"
+                text: Presentation.usageText(root.usagePercent)
+                width: root.boxes ? implicitWidth : Math.max(usageReserve.implicitWidth, implicitWidth)
+                font.pixelSize: root.textSize
+                font.features: ({tnum:1})
+                color: root.textColor
+                horizontalAlignment: (root.icons ? root.mirrorIcons : root.mirrorOrder) ? Text.AlignRight : Text.AlignLeft
+                anchors.verticalCenter: parent.verticalCenter
+                LayoutMirroring.enabled: false
+            }
+            StyledText { id: usageReserve; visible: false; text: "88%"; font: usageNumber.font }
+        }
+    }
+    property Component trendToken: Component {
+        Item {
+            id: trend
+            objectName: "chipTrend"
+            readonly property real boxWidth: 56
+            readonly property real boxHeight: root.textSize + Theme.spacingXS
+            implicitWidth: boxWidth
+            implicitHeight: boxHeight
+            readonly property var pts: Presentation.sparkPoints(root.trendValues, boxWidth, boxHeight, 3, 3, root.opts.fanPillTrendMetric === "rpm" ? 250 : 4)
+            readonly property string path: Presentation.sparkPath(pts)
+            readonly property bool singlePoint: trend.path === "" && root.trendValues.length === 1
+            // A quiet baseline while the first two samples arrive, so the pill never shows a gap.
+            Rectangle {
+                visible: trend.singlePoint
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 3
+                height: 1.5
+                radius: 1
+                color: Theme.withAlpha(root.accent, 0.35)
+            }
+            Shape {
+                anchors.fill: parent
+                visible: trend.path !== ""
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: root.accent
+                    strokeWidth: 2
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: trend.path }
+                }
+            }
+            Rectangle {
+                visible: trend.path !== "" || trend.singlePoint
+                readonly property var last: trend.pts.length >= 2 ? trend.pts[trend.pts.length - 1] : [trend.boxWidth - 3, trend.boxHeight / 2]
+                x: last[0] - width / 2; y: last[1] - height / 2
+                width: 5; height: 5; radius: 3
+                color: root.accent
+            }
+        }
+    }
+    property Component tempToken: Component {
+        Row {
+            spacing: 3
+            layoutDirection: root.mirrorIcons ? Qt.RightToLeft : Qt.LeftToRight
+            UI.BarGlyph {
+                visible: root.icons
+                objectName: "tempIcon"
+                name: "thermo"
+                size: root.textSize + Theme.spacingXS
+                color: root.iconTone
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            StyledText {
+                id: tempNumber
+                objectName: "tempValue"
+                text: root.tempString
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.boxes ? implicitWidth : Math.max(tempReserve.implicitWidth, implicitWidth)
+                font.pixelSize: root.textSize
+                font.features: ({tnum:1})
+                color: root.textColor
+                horizontalAlignment: (root.icons ? root.mirrorIcons : root.mirrorOrder) ? Text.AlignRight : Text.AlignLeft
+                LayoutMirroring.enabled: false
+            }
+            StyledText { id: tempReserve; visible: false; text: root.icons ? root.tempDigits + "°" : root.tempDigits + (root.opts.temperatureUnit === "F" ? "°F" : "°C"); font: tempNumber.font }
+        }
+    }
+    function tokenComponent(name) {
+        switch (name) {
+        case "rotor": return rotorToken;
+        case "label": return labelToken;
+        case "rpm": return rpmToken;
+        case "unit": return unitToken;
+        case "trend": return trendToken;
+        case "usage": return usageToken;
+        default: return tempToken;
+        }
+    }
+    readonly property string tooltip: "Dell G15 " + deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
+        + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the Dell panel"
+
+    property Component horizontalPill: Component {
+      Item {
+        id: pillHost
+        implicitWidth: alertRow.visible ? Math.max(tokens.implicitWidth, alertRow.implicitWidth) : tokens.implicitWidth
+        implicitHeight: tokens.implicitHeight
+        property var hostPill: null
+        // In "separate boxes" mode the host's single capsule is switched off; each group draws its own.
+        function applyBackground() {
+            if (!hostPill || !("noBackground" in hostPill)) return;
+            hostPill.noBackground = root.boxes ? true : !hostPill.widgetBackground;
+        }
+        Component.onCompleted: {
+            var p = parent;
+            while (p && !("noBackground" in p && "widgetBackground" in p)) p = p.parent;
+            hostPill = p;
+            applyBackground();
+        }
+        Component.onDestruction: if (hostPill) hostPill.noBackground = !hostPill.widgetBackground
+        Connections { target: root; function onBoxesChanged() { pillHost.applyBackground(); } }
+        Row {
+            id: tokens
+            objectName: "chipTokens"
+            visible: !alertRow.visible
+            spacing: root.boxes ? root.barSpacing : 6
+            readonly property var layout: Presentation.fanLayout(root.shared, root.device)
+            readonly property var order: Presentation.fanTokens(root.shared, root.device)
+            function isData(item) {
+                return !!item && !item.dot && (item.tokens || []).some(function(t) {
+                    return t === "rpm" || t === "unit" || t === "temp" || t === "usage" || t === "trend";
+                });
+            }
+            Repeater {
+                model: tokens.layout
+                delegate: Item {
+                    id: entry
+                    required property var modelData
+                    required property int index
+                    readonly property bool isDot: !!modelData.dot
+                    // With no separator, adjacent readings get a little more room than icon -> value.
+                    readonly property real extraGap: (!root.boxes && root.opts.fanPillSeparator === "none" && index > 0 && tokens.isData(modelData) && tokens.isData(tokens.layout[index - 1])) ? 4 : 0
+                    width: isDot ? dotText.implicitWidth : (groupBox.width + extraGap)
+                    height: isDot ? dotText.implicitHeight : groupBox.height
+                    anchors.verticalCenter: parent.verticalCenter
+                    StyledText {
+                        id: dotText
+                        objectName: entry.isDot ? "chipDot" : ""
+                        visible: entry.isDot
+                        text: "·"
+                        font.pixelSize: root.textSize
+                        color: Theme.surfaceVariantText
+                        anchors.centerIn: parent
+                        LayoutMirroring.enabled: false
+                    }
+                    Rectangle {
+                        id: groupBox
+                        x: entry.extraGap
+                        visible: !entry.isDot
+                        readonly property bool isRpmGroup: !entry.isDot && (entry.modelData.tokens || []).indexOf("rpm") >= 0
+                        readonly property real rpmGroupMinWidth: isRpmGroup && !root.boxes
+                            ? rpmReserveRef.implicitWidth + (root.opts.fanPillShowUnit
+                                ? (root.icons ? (root.textSize + Theme.spacingXS) : unitReserveRef.implicitWidth) + groupRow.spacing
+                                : 0)
+                            : 0
+                        // Boxes are real bar pills: the host's own fill, radius and height, one per group.
+                        height: entry.isDot ? 0 : root.boxes ? root.widgetThickness : groupRow.implicitHeight
+                        width: entry.isDot ? 0 : Math.max(groupRow.implicitWidth, rpmGroupMinWidth) + (root.boxes ? root.boxPadding * 2 : 0)
+                        radius: root.boxes ? BarMetrics.pillRadius(root.widgetThickness, BarMetrics.widgetStyle(root.barConfig)) : 0
+                        color: root.boxes ? BarMetrics.widgetFill(root.barConfig) : "transparent"
+                        Row {
+                            id: groupRow
+                            objectName: "chipGroup"
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: (groupBox.isRpmGroup && !root.boxes)
+                                ? (root.mirrorOrder ? 0 : Math.max(0, groupBox.width - width))
+                                : (groupBox.width - width) / 2
+                            spacing: root.icons ? 3 : Theme.spacingXS
+                            Repeater {
+                                model: entry.isDot ? [] : entry.modelData.tokens
+                                delegate: Loader {
+                                    required property string modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    sourceComponent: root.tokenComponent(modelData)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Alert: replaces the readings for a few seconds, no motion.
+        Row {
+            id: alertRow
+            objectName: "alertBanner"
+            anchors.centerIn: parent
+            spacing: 6
+            visible: root.alertInfo !== null
+            readonly property color tone: root.alertInfo ? root.alertTone(root.alertInfo.kind) : Theme.warning
+            UI.BarGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                name: root.alertInfo ? Presentation.eventGlyph(root.alertInfo.kind) : "flame"
+                size: root.textSize + Theme.spacingXS
+                color: alertRow.tone
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.alertInfo ? root.alertInfo.text : ""
+                font.pixelSize: root.textSize
+                font.weight: Font.Bold
+                font.features: ({tnum: 1})
+                color: alertRow.tone
+                LayoutMirroring.enabled: false
+            }
+        }
+        StateLayer {
+            acceptedButtons: Qt.NoButton
+            cursorShape: Qt.ArrowCursor
+            stateColor: "transparent"
+            enableRipple: false
+            tooltipText: root.tooltip
+        }
+      }
+    }
+    property Component verticalPill: Component {
+        Column {
+            spacing: Theme.spacingXXS
+            UI.BarGlyph {
+                name: "fan"
+                size: root.textSize + Theme.spacingXS
+                color: root.rpm <= 0 ? Theme.surfaceVariantText : root.accent
+                anchors.horizontalCenter: parent.horizontalCenter
+                Accessible.ignored: true
+            }
+            StyledText {
+                id: verticalNumber
+                objectName: "rpmValue"
+                text: root.rpmOk ? String(root.rpm) : "–"
+                font.pixelSize: root.textSize
+                width: verticalReserve.implicitWidth
+                horizontalAlignment: Text.AlignHCenter
+                font.features: ({tnum:1})
+                color: root.textColor
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+            StyledText {
+                visible: root.opts.fanPillTemperature
+                text: Presentation.tempText(root.rawTemperature, root.shared, false)
+                font.pixelSize: Math.max(9, root.textSize - 1)
+                font.features: ({tnum:1})
+                color: root.textColor
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+            StyledText { id: verticalReserve; visible: false; text: "88888"; font: verticalNumber.font }
+        }
+    }
+}

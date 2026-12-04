@@ -66,8 +66,8 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme; DC.Style.settings = SettingsData;
         runtime = runtimeComponent.createObject(root, {executable:Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginId:"dellCpuFan",controller:runtime,opacity:0});
-        gpu = gpuComponent.createObject(content, {pluginId:"dellGpuFan",controller:runtime,opacity:0});
+        cpu = cpuComponent.createObject(content, {pluginId:"dellG15",controller:runtime,opacity:0});
+        gpu = gpuComponent.createObject(content, {pluginId:"dellG15",controller:runtime,opacity:0});
         cpuPill = cpu.horizontalBarPill.createObject(content,{x:20,y:20});
         gpuPill = gpu.horizontalBarPill.createObject(content,{x:360,y:20});
         var component = Qt.createComponent("./Dell/DesktopFan.qml");
@@ -89,7 +89,7 @@ ShellRoot {
                     cpu.pillRightClickAction();
                     for (var item of [cpuPill,gpuPill,desktopCpu,desktopGpu]) settle(item);
                     root.check(runtime.telemetrySubscribers === 4, "four visible surfaces share one telemetry lease count");
-                    root.check(cpu.rpm === 0 && gpu.rpm === 1200, "bar renders real zero separately from active RPM");
+                    root.check(cpu.fan.rpm === 0 && gpu.fan.rpm === 1200, "bar renders real zero separately from active RPM");
                     root.check(named(desktopCpu,"instrumentValue")!==null,"desktop uses the shared expressive instrument");
                     root.check(named(desktopCpu,"instrumentValue").text === "0" && named(desktopGpu,"instrumentValue").text === "1200", "desktop sensors are independent");
                     root.check(named(desktopCpu,"instrumentDial").showArc && named(desktopCpu,"instrumentDial").progress === 0 && named(desktopGpu,"instrumentDial").progress > 0.15, "desktop tachometer arc follows real RPM");
@@ -119,44 +119,43 @@ ShellRoot {
                     runtime.active=false;
                     runtime.snapshot=fresh(null,"50");runtime.now=Date.now();runtime.healthy=true;
                 } else if (step === 3) {
-                    root.check(gpu.rpm === -1 && gpu.temperature === -1, "null and string telemetry must not coerce to numbers");
+                    root.check(gpu.fan.rpm === -1 && gpu.fan.temperature === -1, "null and string telemetry must not coerce to numbers");
                     root.check(named(desktopGpu,"instrumentValue").text === "–", "desktop unknown is not fake zero");
                     root.check(named(desktopGpu,"instrumentValue").width===desktopNumberWidth,"unavailable readings keep desktop reserved width");
                     settle(gpuPill);
                     root.check(gpuPill.implicitWidth===barLayout.width&&x(gpuPill,"rpmValue")===barLayout.rpmX&&x(gpuPill,"chipLabel")===barLayout.label&&Math.abs(centerX(gpuPill,"rotorGlyph")-barLayout.rotor)<0.01,"whole fan pill and mirrored RPM edge stay anchored when unavailable");
                     runtime.snapshot=fresh(1200,50,Date.now()-10000);runtime.now=Date.now();
                 } else if (step === 4) {
-                    root.check(gpu.rpm === -1 && named(desktopGpu,"instrumentValue").text === "–", "stale fan values expire on every surface");
+                    root.check(gpu.fan.rpm === -1 && named(desktopGpu,"instrumentValue").text === "–", "stale fan values expire on every surface");
                     runtime.snapshot=fresh(1200,50,Date.now()+10000);runtime.now=Date.now();
                 } else if (step === 5) {
-                    root.check(gpu.rpm === -1, "future samples are invalid");
+                    root.check(gpu.fan.rpm === -1, "future samples are invalid");
                     runtime.snapshot=fresh(1200,50);runtime.now=Date.now();runtime.healthy=false;
                 } else if (step === 6) {
-                    root.check(gpu.rpm === -1, "failed read hides retained telemetry, not confirmed mode");
+                    root.check(gpu.fan.rpm === -1, "failed read hides retained telemetry, not confirmed mode");
                     runtime.healthy=true;
-                    desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"reduced",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
-                    gpu.pluginData={motionMode:"reduced"};
+                    desktopGpu.instanceData={config:{sensor:"gpu",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
                 } else if (step === 7) {
                     root.check(!named(desktopGpu,"instrumentSecondary").visible, "desktop temperature toggle");
-                    desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"reduced",desktopMainReading:"temperature",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
+                    desktopGpu.instanceData={config:{sensor:"gpu",desktopMainReading:"temperature",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
                     root.check(!named(desktopGpu,"instrumentSecondary").visible, "desktop secondary toggle also hides RPM in temperature-first mode");
-                    desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"reduced",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
+                    desktopGpu.instanceData={config:{sensor:"gpu",desktopShowTemperature:false,desktopFanAccent:"tertiary",desktopBackgroundOpacity:40}};
                     root.check(named(desktopGpu,"desktopInstrument").containerColor===Theme.tertiaryContainer && named(desktopGpu,"instrumentBackground").opacity === 0.4, "desktop accent and opacity options");
                     beforePhase=named(desktopGpu,"instrumentDial").phase;
                     desktopCpu.width=180;desktopCpu.height=100;
                 } else if (step === 8) {
                     settle(desktopCpu);
-                    root.check(named(desktopGpu,"instrumentDial").phase === beforePhase, "reduced motion stops desktop animation");
+                    root.check(named(desktopGpu,"instrumentDial").phase === beforePhase && !named(desktopGpu,"instrumentDial").animating, "desktop fans never spin");
                     var value=named(desktopCpu,"instrumentValue");var bounds=value.mapToItem(desktopCpu,0,0,value.width,value.height);
                     root.check(bounds.x>=0 && bounds.x+bounds.width<=desktopCpu.width, "minimum desktop size keeps readings inside bounds");
-                    desktopGpu.instanceData={config:{sensor:"gpu"}};gpu.pluginData={};
-                    SettingsData.setPluginSetting("dellG15","desktopMotionMode","reduced");
+                    // Legacy motion keys from older versions must not bring animation back.
+                    desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"normal",desktopMotionMode:"normal",desktopAmbient:"both",desktopThermalTint:true}};
+                    SettingsData.setPluginSetting("dellG15","desktopMotionMode","normal");
                 } else if (step === 9) {
-                    root.check(!named(desktopGpu,"instrumentDial").animating&&gpu.motionOk,"desktop-only pause does not pause bar fans");
-                    desktopGpu.instanceData={config:{sensor:"gpu",motionMode:"normal"}};
+                    root.check(!named(desktopGpu,"instrumentDial").animating,"legacy motion keys are ignored on the desktop");
                     runtime.snapshot=fresh(9999,50);runtime.now=Date.now();
                 } else if (step === 10) {
-                    root.check(named(desktopGpu,"instrumentDial").animating,"instance motion override retains priority");
+                    root.check(!named(desktopGpu,"instrumentDial").animating,"a fast fan still does not spin on the desktop");
                     root.check(named(desktopGpu,"instrumentValue").width===desktopNumberWidth,"fan updates keep desktop number width");
                     for(var light of [false,true]) {Theme.isLightMode=light;for(var opacity of [0,40,80,100]){
                         desktopGpu.instanceData={config:{sensor:"gpu",desktopBackgroundOpacity:opacity}};
@@ -166,7 +165,7 @@ ShellRoot {
                     }}
                     SettingsData.reduceMotion=true;
                 } else if (step === 11) {
-                    root.check(!named(desktopGpu,"instrumentDial").animating&&!gpu.motionOk,"system reduced motion overrides desktop and bar preferences");
+                    root.check(!named(desktopGpu,"instrumentDial").animating,"desktop dial stays still with system reduced motion");
                     SettingsData.reduceMotion=false;desktopGpu.lockScreen=true;
                     runtime.snapshot=fresh(0,0);runtime.now=Date.now();
                 } else if (step === 12) {

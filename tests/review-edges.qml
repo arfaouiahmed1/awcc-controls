@@ -17,7 +17,7 @@ ShellRoot {
         UI.DellSettingRow{id:first;width:300;settingKey:"opacity";label:"Opacity A";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
         UI.DellSettingRow{id:second;width:300;settingKey:"opacity";label:"Opacity B";kind:"slider";value:root.authoritative;onUserEdited:value=>{root.authoritative=value;root.saves++;}}
         Dell.DesktopFan{id:fan;widgetWidth:180;widgetHeight:100;controller:readings;instanceId:"fan";instanceData:({config:{sensor:"cpu"}})}
-        UI.DellSettingsView{id:view;width:500;instanceId:"fan";settings:({motionMode:"reduced",desktopMotionMode:"normal"})}
+        UI.DellSettingsView{id:view;width:500;instanceId:"fan";settings:({motionMode:"normal",desktopMotionMode:"normal",desktopAmbient:"both"})}
     }
     Component.onCompleted:{DC.Style.theme=Theme;DC.Style.settings=SettingsData;if(testCase==="miniature"){Theme.fontFamily="Noto Sans";Theme.fontScale=2;}}
     Timer{interval:200;running:true;onTriggered:{try{
@@ -29,10 +29,8 @@ ShellRoot {
             check(value.text==="1200"&&!value.truncated&&value.implicitWidth<=value.width+0.5,"minimum-width fallback RPM is fully readable at 200% text");
             check(fan.height>=instrument.implicitHeight&&fan.minHeight>=instrument.implicitHeight,"minimum geometry accommodates stacked enlarged text without a settings write");
         }else{
-            check(view.desktopMotionOk,"instance without override follows desktop normal, not global reduced");
-            view.settings={motionMode:"normal",desktopMotionMode:"reduced"};check(!view.desktopMotionOk,"inverse desktop pause reaches instance preview");
-            view.instanceMotionMode="normal";check(view.desktopMotionOk,"explicit instance normal wins over desktop pause");
-            view.instanceMotionMode="reduced";check(!view.desktopMotionOk,"explicit instance pause wins");
+            var dial=named(view,"instrumentDial");
+            check(dial!==null&&!dial.motionEnabled&&!dial.animating,"older motion and ambient keys never make the desktop preview spin");
         }
         if(testCase==="miniature"&&Quickshell.env("DELL_TEST_VISUAL")==="1"){
             check(fan.grabToImage(result=>{check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/minimum-fan-200-fallback.png"),"minimum fan screenshot");console.info("DELL_SMOKE_PASS: review regression miniature rendered");Qt.quit();}),"minimum fan capture");return;

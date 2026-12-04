@@ -85,9 +85,9 @@ ShellRoot {
                         root.check(control.Accessible.name === field.label, "toggle must announce its visible label: " + key);
                         control.click();
                     }
-                    root.page.saveValue("motionMode","reduced");
+                    root.page.saveValue("fanAnimation",false);
                     root.page.saveValue("accentRole","secondary");
-                    root.page.saveValue("compactDensity","compact");
+                    root.page.saveValue("densityMode","compact");
                     root.page.saveValue("panelWidth",780);
                     root.page.saveValue("barDisplay","icon_only");
                     root.page.saveValue("barPillTextSize",125);
@@ -97,7 +97,7 @@ ShellRoot {
                     root.check(!root.named(root.host,"usageValue").visible, "utilization toggle reaches the already-open deck");
                     root.check(!root.named(root.host,"turboChip").visible && !root.named(root.host,"tccChip").visible, "hero chips hide immediately");
                     root.check(!root.named(root.host,"modelEyebrow").visible, "eyebrow hides immediately");
-                    root.check(!root.named(root.host,"thermalInstrument").motionEnabled, "reduced motion disables rotor updates");
+                    root.check(!root.named(root.host,"thermalInstrument").motionEnabled, "turning the fan animation off stops rotor updates");
                     root.reducedPhase = root.named(root.host,"thermalInstrument").phase;
                     root.check(root.named(root.host,"thermalInstrument").containerColor === Theme.secondaryContainer && root.named(root.pill,"modeIcon").color === Theme.secondary, "instrument and bar accents follow settings");
                     root.check(!root.named(root.pill,"modeLabel").visible, "icon-only bar hides mode label");
@@ -107,7 +107,7 @@ ShellRoot {
                     root.page.saveValue("panelWidth",99999);
                     SessionData.wallpaperPath = Quickshell.env("DELL_TEST_WALLPAPER");
                 } else if (step === 2) {
-                    root.check(root.named(root.host,"thermalInstrument").phase === root.reducedPhase, "reduced-motion rotor holds its pose");
+                    root.check(root.named(root.host,"thermalInstrument").phase === root.reducedPhase, "a still rotor holds its pose");
                     root.check(root.widget.popoutWidth <= 960, "invalid persisted panel width is bounded");
                     root.check(!root.named(root.pill,"modeIcon").visible && root.named(root.pill,"modeLabel").visible, "text-only bar preserves readable text");
                     var instrument=root.named(root.host,"thermalInstrument"),deck=root.named(root.host,"thermalDeck");

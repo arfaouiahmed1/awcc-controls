@@ -19,7 +19,6 @@ Item {
     property bool showArc: false
     property real progress: 0
     property real phase: 0
-    property real shapeAngle: 0
     property real shownProgress: Math.max(0, Math.min(1, progress))
     Behavior on shownProgress {
         enabled: root.motionEnabled && root.onScreen && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
@@ -41,7 +40,7 @@ Item {
     readonly property real arcStroke: Math.max(2.5, Math.min(4.5, Math.min(width, height) * 0.062))
     Accessible.ignored: true
 
-    // Vsync-locked 60+ FPS rotor & counter-drifting shape integration; both wrap cleanly at 360°.
+    // The only continuous animation in the plugin: the panel rotor, about 20 updates a second, wrapping at 360°.
     Timer {
         id: dialTimer
         property double lastTickMs: 0
@@ -56,8 +55,6 @@ Item {
             var effRpm = root.shownRpm > 0 ? root.shownRpm : root.rpm;
             var dir = root.reverse ? -1 : 1;
             root.phase = ((root.phase + dir * effRpm * 3 / 250 * dt) % 36 + 36) % 36;
-            if (root.showArc)
-                root.shapeAngle = ((root.shapeAngle - dir * effRpm * 0.015 * dt) % 360 + 360) % 360;
         }
     }
 
@@ -121,7 +118,6 @@ Item {
         shape: "cookie4"
         color: Theme.withAlpha(root.accent, 0.12)
         Behavior on color { enabled: root.colorAnimOk; DC.DColorAnim {} }
-        rotation: root.showArc ? root.shapeAngle : 0
     }
     Local.BarGlyph {
         objectName: "rotorValue"

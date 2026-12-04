@@ -59,13 +59,13 @@ ShellRoot {
                     sample(62,2400);
                 }else if(step===2){
                     check(deck.selectedSensor==="gpu"&&named(deck,"instrumentSecondary").text.indexOf("2,400 rpm")>=0,"telemetry refresh preserves selected sensor");
-                    deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",motionMode:"reduced"};
+                    deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",fanAnimation:false};
                 }else if(step===3){
                     check(value.text==="2400"&&named(deck,"instrumentUnit").text==="rpm","RPM-first preference keeps measured value and unit");
                     check(deck.histories.cpu.length===0&&deck.histories.gpu.length<=1,"switching mainReading clears incompatible trend history");
                     check(named(deck,"instrumentSecondary").text.indexOf("52")>=0,"RPM-first retains temperature");
                     check(heading.font.weight<800,"restrained emphasis changes type weight");
-                    check(!dial.animating,"local reduced motion stops fan");pausedPhase=dial.phase;
+                    check(!dial.animating,"the Spinning fan toggle stops the panel fan");pausedPhase=dial.phase;
                     sample(62,null);
                 }else if(step===4){
                     check(value.text==="–","missing RPM never becomes zero");check(dial.phase===pausedPhase,"paused rotor pose remains stable");

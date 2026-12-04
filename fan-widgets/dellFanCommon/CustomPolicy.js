@@ -1,1 +1,0 @@
-../../plugin/CustomPolicy.js

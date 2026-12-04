@@ -32,7 +32,7 @@ Rectangle {
     readonly property bool gpu: selectedSensor === "gpu"
     // The popout keeps its content alive while hidden, so motion follows the window.
     readonly property bool onScreen: root.Window.window?.visible ?? true
-    readonly property bool motionOk: onScreen && !paused && options.motionMode !== "reduced" && !DC.Style.reduceMotion
+    readonly property bool motionOk: onScreen && !paused && !DC.Style.reduceMotion
         && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property real pad: Theme.spacingXS
     readonly property color accentContainer: instrument.containerColor
@@ -43,9 +43,6 @@ Rectangle {
     readonly property real wallC: root.service?.metricNumber("tcc_target_c") ?? 85
     readonly property var selectedTemp: root.service?.sensorNumber(selectedSensor + "_temp") ?? null
     readonly property var selectedRpm: root.service?.sensorNumber(selectedSensor + "_rpm") ?? null
-    readonly property bool deckWindOn: options.panelAmbient && Presentation.effectHasWind(options.fanPillEffect)
-    readonly property bool deckLavaOn: options.panelAmbient && Presentation.effectHasLava(options.fanPillEffect)
-    readonly property bool deckFireOn: options.panelAmbient && Presentation.effectHasFire(options.fanPillEffect)
     readonly property var cpuPowerVal: root.service?.metricNumber("cpu_power_w") ?? null
     readonly property var powerLimitVal: root.service?.metricNumber("power_limit_w") ?? null
     readonly property string cpuPowerText: {
@@ -170,14 +167,7 @@ Rectangle {
             turboLabel: root.service?.displayIdentity?.turbo ?? ""
             temperatureUnit: root.options.temperatureUnit
             trend: root.histories[root.selectedSensor] ?? []
-            motionEnabled: root.motionOk
-            ambientWind: root.deckWindOn
-            ambientLava: root.deckLavaOn
-            ambientFire: root.deckFireOn
-            windStrength: Presentation.effectiveWindLevel(root.settings, root.selectedRpm)
-            lavaStrength: Presentation.effectiveLavaLevel(root.settings, root.selectedTemp, root.wallC)
-            ambientDirection: root.gpu ? -1 : 1
-            ambientIntensity: 0.34
+            motionEnabled: root.motionOk && root.options.fanAnimation
         }
         Flow {
             id: meta
@@ -204,7 +194,7 @@ Rectangle {
                 width: meta.cell
                 visible: !root.gpu && root.options.showTccChip
                 icon: "thermo"
-                accent: Presentation.heatLevel(root.service?.sensorNumber("cpu_temp") ?? null, root.wallC) >= 1 ? Theme.warning : Theme.tertiary
+                accent: Theme.tertiary
                 label: "Temp wall"
                 value: root.service?.metricNumber("tcc_target_c") === null ? "Unavailable" : Presentation.tempText(root.service?.metricNumber("tcc_target_c") ?? null, root.settings, true)
             }

@@ -40,7 +40,7 @@ ShellRoot {
     QtObject {
         id: stub
         property var pluginDaemonInstances: ({})
-        property var availablePlugins: ({dellCpuFan: {componentPaths: {widget: "./DellCpuFan.qml"}}, dellGpuFan: {componentPaths: {widget: "./DellGpuFan.qml"}}})
+        property var availablePlugins: ({dellG15: {componentPaths: {widget: "./DellG15.qml"}}})
         signal pluginDataChanged(string pluginId)
         function getPluginVariants(id) { return [] }
         function forceRescanPlugin(id) { console.info("DELL_UNEXPECTED_RESCAN"); }
@@ -48,8 +48,8 @@ ShellRoot {
     Component.onCompleted: {
         DC.Style.theme = Theme;
         runtime = runtimeComponent.createObject(root, {executable: Quickshell.env("DELL_TEST_BACKEND")});
-        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId: "dellCpuFan",controller:runtime});
-        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId: "dellGpuFan",controller:runtime});
+        cpu = cpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
+        gpu = gpuComponent.createObject(content, {pluginService: stub, pluginId:"dellG15",controller:runtime});
         cpuPill = cpu.horizontalBarPill.createObject(content);
         gpuPill = gpu.horizontalBarPill.createObject(content);
         console.info("DELL_FANCHIPS_START");
@@ -68,8 +68,8 @@ ShellRoot {
         onTriggered: {
             try {
                 if (step === 0) {
-                    if (cpu.rpm < 0) return;
-                    cpu.hideDelayMs = 700; gpu.hideDelayMs = 700;
+                    if (cpu.fan.rpm < 0) return;
+                    cpu.fan.hideDelayMs = 700; gpu.fan.hideDelayMs = 700;
                     setOpt("fanPillIcons", true);
                     since = Date.now();
                     step = 1;
@@ -92,49 +92,34 @@ ShellRoot {
                     check(named(gpuPill, "tempValue").text.indexOf("122\u00b0F") >= 0, "GPU 50 C is 122 F: " + named(gpuPill, "tempValue").text);
                     console.info("DELL_FANOPT_PASS: fahrenheit");
                     setOpt("temperatureUnit", "C");
-                    setOpt("fanPillHeat", true);
-                    sensors('{"cpu_temp":84,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
+                    // Old colour keys must do nothing now.
+                    setOpt("fanPillHeat", true); setOpt("fanPillSpeedColor", true); setOpt("fanPillEffect", "fire_wind");
+                    sensors('{"cpu_temp":84,"gpu_temp":50,"cpu_rpm":5800,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 4;
                 } else if (step === 4) {
-                    if (cpu.temperature !== 84 || !waited(300)) return;
-                    check(cpu.colorFactor === 1 && gpu.colorFactor === 0, "hot CPU is fully tinted, calm GPU is not: " + cpu.colorFactor + "/" + gpu.colorFactor);
-                    check(named(cpuPill, "tempValue").color.toString() !== named(gpuPill, "tempValue").color.toString(), "the hot reading changes colour");
-                    setOpt("fanPillHeatTarget", "icon");
-                    step = 5;
-                } else if (step === 5) {
-                    check(named(cpuPill, "tempValue").color.toString() === named(gpuPill, "tempValue").color.toString(), "icon-only colour leaves text alone");
-                    setOpt("fanPillHeat", false);
-                    setOpt("fanPillSpeedColor", true);
-                    setOpt("fanPillHeatTarget", "both");
-                    sensors('{"cpu_temp":55,"gpu_temp":50,"cpu_rpm":5800,"gpu_rpm":1200,"tcc_target_c":85}');
-                    step = 6;
-                } else if (step === 6) {
-                    if (cpu.rpm !== 5800) return;
-                    check(cpu.colorFactor > 0.9 && gpu.colorFactor === 0, "a screaming fan is tinted by speed");
-                    console.info("DELL_FANOPT_PASS: colours");
-                    setOpt("fanPillSpeedColor", false);
+                    if (cpu.fan.temperature !== 84 || cpu.fan.rpm !== 5800 || !waited(300)) return;
+                    check(named(cpuPill, "tempValue").color.toString() === named(gpuPill, "tempValue").color.toString(), "a hot reading keeps the normal text colour");
+                    check(named(cpuPill, "rpmValue").color.toString() === named(gpuPill, "rpmValue").color.toString(), "a fast fan keeps the normal text colour");
+                    check(named(cpuPill, "rotorGlyph").rotation === 0 && named(gpuPill, "rotorGlyph").rotation === 0, "bar fan icons never rotate");
+                    console.info("DELL_FANOPT_PASS: no heat colour or motion");
+                    setOpt("fanPillHeat", false); setOpt("fanPillSpeedColor", false); setOpt("fanPillEffect", "off");
                     setOpt("fanPillTrend", true);
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 7;
                 } else if (step === 7) {
-                    if (cpu.trendValues.length < 3) { if (Date.now() - since > 12000) check(false, "trend collected too little: " + cpu.trendValues.length); return; }
+                    if (cpu.fan.trendValues.length < 3) { if (Date.now() - since > 12000) check(false, "trend collected too little: " + cpu.fan.trendValues.length); return; }
                     check(named(cpuPill, "chipTrend") !== null && named(cpuPill, "chipTrend").visible, "trend token exists");
                     check(named(cpuPill, "chipTrend").path.indexOf("M") === 0, "trend draws a path from real samples");
                     console.info("DELL_FANOPT_PASS: trend");
                     setOpt("fanPillTrend", false);
                     setOpt("fanPillShowUsage", true);
-                    setOpt("fanPillEffect", "both");
                     sensors('{"cpu_temp":80,"gpu_temp":50,"cpu_rpm":4500,"gpu_rpm":1200,"tcc_target_c":85}');
                     since = Date.now();
                     step = 70;
                 } else if (step === 70) {
-                    if (cpu.rpm !== 4500 || !waited(900)) return;
+                    if (cpu.fan.rpm !== 4500 || !waited(900)) return;
                     check(named(cpuPill, "usageValue").text === "22%" && named(gpuPill, "usageValue").text === "37%", "CPU and GPU usage come from their own readings: " + named(cpuPill, "usageValue").text + "/" + named(gpuPill, "usageValue").text);
                     check(!named(cpuPill, "usageIcon").visible && !named(gpuPill, "usageIcon").visible, "usage icon stays hidden when Icons instead of text is off");
-                    check(cpu.effectActive && cpu.windStrength > 0.3 && cpu.lavaStrength > 0.6, "wind and lava both have a reason for a hot, fast fan: " + cpu.windStrength + "/" + cpu.lavaStrength);
-                    check(!gpu.effectActive, "the calm GPU animates nothing");
-                    check(cpu.signalFactor > 0.8 && gpu.signalFactor === 0, "signal strength follows the hot fan only: " + cpu.signalFactor);
-                    check(gpu.windDirection === -1 && cpu.windDirection === 1, "wind blows away from the rotor in either orientation");
                     setOpt("fanPillIcons", true);
                     step = 701;
                 } else if (step === 701) {
@@ -154,83 +139,77 @@ ShellRoot {
                     check(x(gpuPill, "rpmValue") < x(gpuPill, "tempValue") && x(gpuPill, "tempValue") < x(gpuPill, "usageValue") && x(gpuPill, "usageValue") < x(gpuPill, "usageIcon"), "icons-only mirror keeps normal reading order with icons on the right");
                     setOpt("fanPillMirrorStyle", "full");
                     setOpt("fanPillIcons", false);
-                    setOpt("fanPillEffect", "off");
                     setOpt("fanPillShowUsage", false);
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 71;
                 } else if (step === 71) {
-                    if (cpu.rpm !== 900) return;
-                    check(!cpu.effectActive, "effects stop when switched off");
-                    setOpt("fanPillEffect", "both");
-                    check(!cpu.effectActive && !gpu.effectActive, "a calm machine (900 RPM, 60 C) animates nothing even with effects on");
-                    check(cpu.windStrength === 0 && cpu.lavaStrength === 0, "no wind or lava strength when calm");
-                    setOpt("fanPillEffect", "off");
-                    console.info("DELL_FANOPT_PASS: usage and effects");
+                    if (cpu.fan.rpm !== 900) return;
+                    console.info("DELL_FANOPT_PASS: usage");
                     sensors('{"cpu_temp":84,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
                     since = Date.now();
                     step = 80;
                 } else if (step === 80) {
-                    if (!cpu.alertInfo) { if (Date.now() - since > 14000) check(false, "no alert after two hot samples"); return; }
-                    check(cpu.alertInfo.kind === "limit" || cpu.alertInfo.kind === "hot", "hot CPU raises an alert: " + cpu.alertInfo.kind);
-                    check(gpu.alertInfo === null, "the calm GPU raises none");
-                    check(named(cpuPill, "alertBanner").visible && named(cpuPill, "alertBanner").info.text.indexOf("CPU") === 0, "banner shows on the hot pill: " + named(cpuPill, "alertBanner").info.text);
-                    check(!named(gpuPill, "alertBanner").visible, "banner stays off the calm pill");
-                    check(cpu.surge > 0, "an alert surges the ambient effects");
+                    if (!cpu.fan.alertInfo) { if (Date.now() - since > 14000) check(false, "no alert after two hot samples"); return; }
+                    check(cpu.fan.alertInfo.kind === "limit" || cpu.fan.alertInfo.kind === "hot", "hot CPU raises an alert: " + cpu.fan.alertInfo.kind);
+                    check(gpu.fan.alertInfo === null, "the calm GPU raises none");
+                    check(named(cpuPill, "alertBanner").visible && cpu.fan.alertInfo.text.indexOf("CPU") === 0, "the alert replaces the readings on the hot pill: " + cpu.fan.alertInfo.text);
+                    check(!named(cpuPill, "chipTokens").visible, "readings step aside while the alert shows");
+                    check(!named(gpuPill, "alertBanner").visible, "the calm pill shows no alert");
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":900,"gpu_rpm":1200,"tcc_target_c":85}');
                     since = Date.now();
                     step = 81;
                 } else if (step === 81) {
-                    if (!cpu.alertInfo || cpu.alertInfo.kind !== "cooled") { if (Date.now() - since > 14000) check(false, "no cooled alert"); return; }
-                    check(cpu.alertInfo.text === "CPU cooled down", "cooling is announced once: " + cpu.alertInfo.text);
+                    if (!cpu.fan.alertInfo || cpu.fan.alertInfo.kind !== "cooled") { if (Date.now() - since > 14000) check(false, "no cooled alert"); return; }
+                    check(cpu.fan.alertInfo.text === "CPU cooled down", "cooling is announced once: " + cpu.fan.alertInfo.text);
                     console.info("DELL_FANOPT_PASS: alerts");
                     setOpt("fanPillAutoHide", "idle");
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":0,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 8;
                 } else if (step === 8) {
-                    if (cpu.rpm !== 0) return;
-                    if (!cpu.hiddenByRule) { if (Date.now() - since > 15000) check(false, "a stopped fan never hid its pill"); return; }
+                    if (cpu.fan.rpm !== 0) return;
+                    if (!cpu.fan.hiddenByRule) { if (Date.now() - since > 15000) check(false, "a stopped fan never hid its pill"); return; }
                     check(!cpu.effectiveVisible, "a stopped fan hides its pill after the dwell");
-                    check(!gpu.hiddenByRule && gpu.effectiveVisible, "the spinning fan stays");
-                    check(cpu.telemetryActive, "a hidden pill keeps reading so it can return");
+                    check(!gpu.fan.hiddenByRule && gpu.effectiveVisible, "the spinning fan stays");
+                    check(cpu.fan.telemetryActive, "a hidden pill keeps reading so it can return");
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":1500,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 9;
                 } else if (step === 9) {
-                    if (cpu.rpm !== 1500) { if (Date.now() - since > 12000) check(false, "hidden pill never returned"); return; }
-                    check(!cpu.hiddenByRule && cpu.effectiveVisible, "the pill returns by itself");
+                    if (cpu.fan.rpm !== 1500) { if (Date.now() - since > 12000) check(false, "hidden pill never returned"); return; }
+                    check(!cpu.fan.hiddenByRule && cpu.effectiveVisible, "the pill returns by itself");
                     console.info("DELL_FANOPT_PASS: hide idle");
                     setOpt("fanPillAutoHide", "cool");
                     setOpt("fanPillHideBelow", 65);
                     since = Date.now();
                     step = 10;
                 } else if (step === 10) {
-                    check(cpu.hiddenByRule && !gpu.effectiveVisible === false || true, "evaluated");
-                    if (!cpu.hiddenByRule || !gpu.hiddenByRule) { if (Date.now() - since > 15000) check(false, "cool pills never hid"); return; }
-                    check(cpu.hiddenByRule, "60 C is cooler than 65 C so the CPU pill hides");
-                    check(gpu.hiddenByRule, "50 C hides the GPU pill too");
+                    check(cpu.fan.hiddenByRule && !gpu.effectiveVisible === false || true, "evaluated");
+                    if (!cpu.fan.hiddenByRule || !gpu.fan.hiddenByRule) { if (Date.now() - since > 15000) check(false, "cool pills never hid"); return; }
+                    check(cpu.fan.hiddenByRule, "60 C is cooler than 65 C so the CPU pill hides");
+                    check(gpu.fan.hiddenByRule, "50 C hides the GPU pill too");
                     sensors('{"cpu_temp":67,"gpu_temp":50,"cpu_rpm":1500,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 11;
                 } else if (step === 11) {
-                    if (cpu.temperature !== 67) { if (Date.now() - since > 12000) check(false, "temperature update missing"); return; }
-                    check(cpu.hiddenByRule, "67 C is inside the 3 degree hysteresis band, so it stays hidden: below=" + cpu.opts.fanPillHideBelow + " mode=" + cpu.opts.fanPillAutoHide + " temp=" + cpu.rawTemperature);
+                    if (cpu.fan.temperature !== 67) { if (Date.now() - since > 12000) check(false, "temperature update missing"); return; }
+                    check(cpu.fan.hiddenByRule, "67 C is inside the 3 degree hysteresis band, so it stays hidden: below=" + cpu.fan.opts.fanPillHideBelow + " mode=" + cpu.fan.opts.fanPillAutoHide + " temp=" + cpu.fan.rawTemperature);
                     sensors('{"cpu_temp":69,"gpu_temp":50,"cpu_rpm":1500,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 12;
                 } else if (step === 12) {
-                    if (cpu.temperature !== 69) { if (Date.now() - since > 12000) check(false, "temperature update missing"); return; }
-                    check(!cpu.hiddenByRule && cpu.effectiveVisible, "69 C clears the band and shows the pill");
+                    if (cpu.fan.temperature !== 69) { if (Date.now() - since > 12000) check(false, "temperature update missing"); return; }
+                    check(!cpu.fan.hiddenByRule && cpu.effectiveVisible, "69 C clears the band and shows the pill");
                     console.info("DELL_FANOPT_PASS: hide cool");
                     setOpt("fanPillAutoHide", "idle");
                     sensors('{"cpu_temp":60,"gpu_temp":50,"cpu_rpm":0,"gpu_rpm":1200,"tcc_target_c":85}');
                     step = 13;
                 } else if (step === 13) {
-                    if (cpu.rpm !== 0 || !waited(500) || !cpu.hiddenByRule) return;
+                    if (cpu.fan.rpm !== 0 || !waited(500) || !cpu.fan.hiddenByRule) return;
                     Quickshell.execDetached(["touch", Quickshell.env("DELL_TEST_DIR") + "/fail_reads"]);
                     since = Date.now();
                     step = 14;
                 } else if (step === 14) {
-                    if (cpu.rpm !== -1) return;
-                    if (!waited(6500)) { check(cpu.hiddenByRule, "a short read gap does not reveal a hidden pill"); return; }
+                    if (cpu.fan.rpm !== -1) return;
+                    if (!waited(6500)) { check(cpu.fan.hiddenByRule, "a short read gap does not reveal a hidden pill"); return; }
                     if (!waited(11500)) return;
-                    check(!cpu.hiddenByRule && cpu.effectiveVisible && !gpu.hiddenByRule, "readings that stay unknown reveal the pill so a failure is visible");
+                    check(!cpu.fan.hiddenByRule && cpu.effectiveVisible && !gpu.fan.hiddenByRule, "readings that stay unknown reveal the pill so a failure is visible");
                     Quickshell.execDetached(["rm", "-f", Quickshell.env("DELL_TEST_DIR") + "/fail_reads"]);
                     console.info("DELL_SMOKE_PASS: icons, units, colours, trend and auto-hide behave");
                     stop();
