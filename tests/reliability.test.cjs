@@ -154,3 +154,12 @@ test('tuning changes are verified by read-back and a mismatch stops the queue',(
  assert.equal(c.finish(s2,0,JSON.stringify(withTuning(true,{},2003)),2003),null);
  assert.equal(s2.error,'');assert.equal(s2.pending,false);
 });
+
+test('Alt+Q steps over presets the laptop lacks, and offers all of them for an unknown model',()=>{
+  const s=core();
+  const noQuiet=['Battery Saver','Balanced','Performance','G-Mode'];
+  assert.equal(s.cycleTarget('Battery Saver',null,1,noQuiet),'balanced');
+  assert.equal(s.cycleTarget('Balanced',null,-1,noQuiet),'battery');
+  assert.equal(s.cycleTarget('Battery Saver',null,1,null),'quiet');
+  assert.equal(s.cycleTarget('Performance',null,1,noQuiet),'battery','wraps');
+});

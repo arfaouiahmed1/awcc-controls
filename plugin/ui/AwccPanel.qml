@@ -151,6 +151,7 @@ FocusScope {
                         customEnabled:(root.service?.canAct??false)&&root.identity?.mode!=="G-Mode"&&!!root.service?.customPolicy?.available
                         gmodeSelected:root.identity?.mode==="G-Mode"
                         gmodeEnabled:root.service?.canAct??false
+                        supportedModes:root.service?.snapshot?.supported_modes??null
                         onActivated:index=>{
                             if(model[index].value!=="custom")root.service.act("mode",model[index].value);
                             else if(!root.customActive)root.service.act("custom",Policy.draft(root.service.customPolicy.saved,root.service.customPolicy.limits));
@@ -181,7 +182,7 @@ FocusScope {
                 Column {
                     objectName:"startupWarning"
                     width:parent.width;spacing:Theme.spacingS
-                    visible:!!root.service?.startupPolicy && root.service.startupPolicy.state!=="verified"
+                    visible:!!root.service?.startupPolicy && ["verified","off"].indexOf(root.service.startupPolicy.state)<0
                     StyledText {width:parent.width;wrapMode:Text.WordWrap;color:Theme.error;text:"Startup CPU policy isn't verified."}
                     DButton {text:"Restore Balanced";variant:"tonal";enabled:root.service?.canAct??false;onClicked:root.service.act("mode","balanced")}
                 }

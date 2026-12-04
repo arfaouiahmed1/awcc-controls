@@ -13,6 +13,9 @@ Item {
     property bool controlsEnabled: true
     property bool gmodeSelected: false
     property bool gmodeEnabled: true
+    // Modes AWCC lists for this laptop (null: unknown model, all offered). Missing ones stay visible but disabled.
+    property var supportedModes: null
+    function supports(mode) { return !Array.isArray(supportedModes) || supportedModes.indexOf(mode) >= 0; }
     property bool customSelected: false
     property bool customEnabled: true
     property bool customShown: true
@@ -52,7 +55,7 @@ Item {
                 required property int index
                 readonly property bool selected: root.currentIndex === index
                 readonly property color tone: Presentation.modeTone(modelData.mode, Theme)
-                readonly property bool live: modelData.mode === "Custom" ? root.customEnabled : root.controlsEnabled
+                readonly property bool live: modelData.mode === "Custom" ? root.customEnabled : root.controlsEnabled && root.supports(modelData.mode)
                 objectName: modelData.mode === "Custom" ? "openCustom" : ""
                 visible: modelData.mode !== "Custom" || root.customShown
                 readonly property int rowCells: Math.min(root.columns, root.totalCells - Math.floor(index / root.columns) * root.columns)
@@ -131,7 +134,7 @@ Item {
             width: (root.width - grid.spacing * (rowCells - 1)) / rowCells
             height: root.rowHeight
             readonly property bool selected: root.gmodeSelected
-            readonly property bool live: root.gmodeEnabled
+            readonly property bool live: root.gmodeEnabled && root.supports("G-Mode")
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: "G-Mode"

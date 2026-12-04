@@ -56,10 +56,40 @@ class StockModeTests(fixtures.CpuPolicyTests):
         self.assertFalse(self.m.tuning_enabled())
         self.assertEqual(self.m.set_mode("quiet"), "Quiet")
 
+    def test_tuning_left_on_without_write_permission_never_blocks_mode_switching(self):
+        # A user turned tuning on, then lost (or never got) write access: system/install.sh not run, no re-login.
+        self.assertEqual(self.m.set_tuning(True), "on")
+        rapl = self.m.RAPL_PATHS[0] / "constraint_0_power_limit_uw"
+        rapl.chmod(0o444)
+        self.addCleanup(rapl.chmod, 0o644)
+        self.assertIn("no write permission", " ".join(self.m.tuning_status()["blocked"]))
+        self.assertEqual(self.m.set_mode("quiet"), "Quiet", "the firmware mode still changes")
+        self.assertEqual(self.m.startup_policy_status()["state"], "off", "no startup warning for a CPU step that can't run")
+        self.assertTrue(self.m.boot_start(0).startswith("stock: CPU tuning can't use"))
+
+    def test_turning_tuning_on_without_write_permission_is_refused(self):
+        rapl = self.m.RAPL_PATHS[0] / "constraint_0_power_limit_uw"
+        rapl.chmod(0o444)
+        self.addCleanup(rapl.chmod, 0o644)
+        with self.assertRaisesRegex(RuntimeError, "install.sh"):
+            self.m.set_tuning(True)
+        self.assertFalse(self.m.tuning_enabled())
+
     def test_a_failed_first_apply_turns_tuning_back_off(self):
         self.m.apply_mode_policy = lambda mode: False
         self.assertIsNone(self.m.set_tuning(True))
         self.assertFalse(self.m.tuning_enabled(), "left on, every later mode switch would fail")
+
+    def test_a_mode_the_laptop_lacks_is_refused_and_skipped(self):
+        self.m.DMI_PRODUCT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        self.m.DMI_PRODUCT_PATH.write_text("Dell G15 5515\n")
+        self.m.AWCC_DATABASE.parent.mkdir(parents=True, exist_ok=True)
+        self.m.AWCC_DATABASE.write_text('{"Dell G15 5515": {"thermalModes": "01001110"}}')  # no Quiet
+        calls = len(self.calls)
+        self.assertIsNone(self.m.set_mode("quiet"))
+        self.assertEqual(len(self.calls), calls, "refused before any AWCC call")
+        self.m.set_mode("battery")
+        self.assertEqual(self.m.cycle_mode(), "Balanced", "Battery Saver steps over the missing Quiet")
 
     def test_values_already_tuned_this_boot_are_not_called_stock(self):
         # An older version tuned this boot and left its boot marker.

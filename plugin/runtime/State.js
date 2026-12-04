@@ -55,9 +55,11 @@ function request(s,kind,value,now) {
     return null;
 }
 // Cycle target from a confirmed mode: normal presets step and wrap; Custom/G-Mode restore the previous preset.
-function cycleTarget(mode,prev,step) {
-    var index=modes.indexOf(mode);
-    if(index>=0)return keys[(index+step+4)%4];
+// Presets the laptop lacks (AWCC's device list, `supported` from the backend) are stepped over.
+function cycleTarget(mode,prev,step,supported) {
+    var allowed=modes.filter(function(m){return !Array.isArray(supported)||supported.indexOf(m)>=0||m===mode;});
+    var index=allowed.indexOf(mode);
+    if(index>=0)return keys[modes.indexOf(allowed[(index+step+allowed.length)%allowed.length])];
     index=modes.indexOf(prev);
     return index>=0?keys[index]:null;
 }
@@ -65,7 +67,7 @@ function cycleTarget(mode,prev,step) {
 function project(s) {
     var mode=s.activeTarget||s.display?.mode||null, prev=s.snapshot?.prev_mode, out=s.activeTarget?[s.activeTarget]:[];
     for(var item of s.queue) {
-        var key=item.kind==="cycle"?cycleTarget(mode,prev,item.steps):item.kind==="mode"?item.value:null;
+        var key=item.kind==="cycle"?cycleTarget(mode,prev,item.steps,s.snapshot?.supported_modes):item.kind==="mode"?item.value:null;
         if(!key)continue;
         if(modes.indexOf(mode)>=0)prev=mode;
         mode=modes[keys.indexOf(key)];out.push(mode);
@@ -111,7 +113,7 @@ function finish(s,code,output,now) {
                 return fail(s,"Custom CPU controls unavailable or outside hardware limits.");
         }
         if(intent.kind==="cycle") {
-            var key=cycleTarget(data.mode,data.prev_mode,intent.steps);
+            var key=cycleTarget(data.mode,data.prev_mode,intent.steps,data.supported_modes);
             if(!key)return fail(s,"Previous normal preset unavailable; select a preset directly.");
             intent={kind:"mode",value:key};
         }

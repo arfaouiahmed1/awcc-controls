@@ -42,5 +42,32 @@ class DeviceModel(unittest.TestCase):
         self.assertIsNone(self.m.read_device_model())
 
 
+class SupportedModes(unittest.TestCase):
+    """Which modes a laptop offers comes from AWCC's own device list, read the way AWCC reads it."""
+    def setUp(self):
+        self.m = load()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.m.DMI_PRODUCT_PATH = root / "product_name"
+        self.m.AWCC_DATABASE = root / "database.json"
+        self.m.AWCC_DATABASE.write_text('{"Dell G15 5520": {"thermalModes": "11001111"}, "Dell G15 5515": {"thermalModes": "01000010"}, "Odd": {"thermalModes": "x"}}')
+
+    def modes(self, model):
+        self.m.DMI_PRODUCT_PATH.write_text(model + "\n")
+        return self.m.supported_modes()
+
+    def test_bitmaps_from_awcc(self):
+        self.assertEqual(self.modes("Dell G15 5520"), ["Quiet", "Balanced", "Performance", "Battery Saver", "G-Mode"])
+        self.assertEqual(self.modes("Dell G15 5515"), ["Balanced", "G-Mode"])
+
+    def test_unknown_model_or_list_offers_everything(self):
+        self.assertIsNone(self.modes("Some other laptop"))
+        self.assertIsNone(self.modes("Odd"))
+        self.m.AWCC_DATABASE.unlink()
+        self.assertIsNone(self.modes("Dell G15 5520"))
+        self.assertTrue(self.m.mode_supported("Quiet"))
+
+
 if __name__ == "__main__":
     unittest.main()

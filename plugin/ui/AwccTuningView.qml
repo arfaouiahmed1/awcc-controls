@@ -19,6 +19,9 @@ Column {
     readonly property var keys: ({"Battery Saver": "battery", "Quiet": "quiet", "Balanced": "balanced", "Performance": "performance", "G-Mode": "gmode"})
     readonly property var values: tuning?.modes?.[mode] ?? null
     readonly property var limits: tuning?.limits ?? ({})
+    // Intel controls tuning can't use here (absent, or not writable yet); the backend names them.
+    readonly property var blocked: tuning?.blocked ?? []
+    readonly property bool needsPermission: blocked.some(name => name.indexOf("permission") >= 0)
     spacing: DC.Style.groupedListGap
 
     function apply(field, value) {
@@ -81,10 +84,21 @@ Column {
             }
             Row {
                 spacing: Theme.spacingS
-                DButton { objectName: "tuningConfirm"; text: "Turn on"; enabled: root.canAct; onClicked: { root.confirming = false; root.service.act("tuning", true); } }
+                DButton { objectName: "tuningConfirm"; text: "Turn on"; enabled: root.canAct && root.blocked.length === 0; onClicked: { root.confirming = false; root.service.act("tuning", true); } }
                 DButton { text: "Cancel"; variant: "text"; onClicked: root.confirming = false }
             }
         }
+    }
+    StyledText {
+        objectName: "tuningBlocked"
+        width: parent.width
+        visible: root.blocked.length > 0
+        wrapMode: Text.WordWrap
+        text: (root.on ? "Tuning is on but can't run, so modes switch without it. " : "")
+            + (root.needsPermission ? "Run system/install.sh, then log out and back in. " : "CPU tuning needs an Intel CPU with intel_pstate. ")
+            + "Unavailable: " + root.blocked.join(", ") + "."
+        color: Theme.error
+        font.pixelSize: Theme.fontSizeSmall
     }
     StyledText {
         objectName: "tuningRebootNote"

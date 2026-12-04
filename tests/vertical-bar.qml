@@ -106,7 +106,7 @@ ShellRoot {
                 } else if (root.step === 2) {
                     root.check(!label.visible && icon.visible && icon.color === Presentation.modeTone(icon.mode, Theme), "icon-only applies live; the icon keeps its mode colour");
                     root.check(label.font.pixelSize === Math.round(root.widget.textSize * 1.5), "150 percent bar text scale");
-                    root.check(badge.visible && root.named(badge,"pendingGlyph").visible && !root.named(badge,"statusIcon").visible, "pending badge is the animated hourglass");
+                    root.check(badge.visible && root.named(badge,"pendingGlyph").visible && !root.named(badge,"statusIcon").visible, "pending badge is the animated M3 loading shape");
                     root.centered(badge);
                     root.widget.controller = second;
                     root.check(first.expandedPanels === 0 && second.expandedPanels === 1, "open controller replacement transfers the lease");

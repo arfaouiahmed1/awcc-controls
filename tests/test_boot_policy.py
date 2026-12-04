@@ -57,6 +57,7 @@ class CpuPolicyTests(unittest.TestCase):
             "DESKTOP_POWER_PROFILES_MARKER": "etc/awcc-controls/desktop-power-profiles",
             "PLATFORM_PROFILE_BASE": "platform-profile",
             "PCI_DEVICES_BASE": "pci-devices",
+            "AWCC_DATABASE": "etc/awcc/database.json", "DMI_PRODUCT_PATH": "dmi/product_name",
         }.items():
             setattr(self.m, attr, self.root / relative)
         self.m.RAPL_PATHS = (self.root / "powercap/intel-rapl:0", self.root / "powercap/intel-rapl-mmio:0")

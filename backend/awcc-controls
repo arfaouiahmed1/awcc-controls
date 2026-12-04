@@ -80,6 +80,10 @@ RUNTIME_CACHE_DIR = (Path(os.environ["XDG_RUNTIME_DIR"]) if os.environ.get("XDG_
                      else Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache") / "awcc-controls"
 NVIDIA_SMI = "/usr/bin/nvidia-smi"
 DMI_PRODUCT_PATH = Path("/sys/class/dmi/id/product_name")
+# AWCC's own device list, keyed by the DMI product name (the same file and key AWCC reads).
+AWCC_DATABASE = Path("/etc/awcc/database.json")
+# Bits of a model's "thermalModes" string, least significant first (AWCC include/database.h, ThermalModeSet).
+AWCC_MODE_BITS = {"Quiet": 0, "Balanced": 1, "Performance": 2, "Battery Saver": 3, "G-Mode": 6}
 PREV_MODE_FILE = STATE_DIR / "prev_normal_mode"
 RAPL_CACHE_FILE = RUNTIME_CACHE_DIR / "rapl_power_cache.json"
 CPU_STAT_CACHE_FILE = RUNTIME_CACHE_DIR / "cpu_stat_cache.json"
@@ -514,6 +518,9 @@ def safe_cpu_fallback(reason):
 
 def startup_policy_status():
     try:
+        # Startup only manages the CPU when tuning is on and can write; otherwise there is nothing to verify.
+        if not tuning_enabled() or tuning_missing_interfaces():
+            return {"state": "off", "boot_id": None}
         if not STATE_DIR.exists():
             return {"state": "awaiting", "boot_id": BOOT_ID_PATH.read_text().strip()}
         boot_id, _, marker = _boot_context()
@@ -829,6 +836,11 @@ def apply_mode_policy(mode):
         return False
     if not enabled:
         return True
+    missing = tuning_missing_interfaces()
+    if missing:
+        # Nothing can be written, so there is nothing to undo: the firmware mode still changes, the CPU step is skipped.
+        print("Note: " + tuning_blocked_message(missing), file=sys.stderr)
+        return True
     tuning = mode_tuning(mode)
     return tuning is not None and apply_turbo_policy(tuning["turbo"], mode=mode)
 
@@ -1001,10 +1013,21 @@ def restore_stock(stock):
 
 
 def tuning_missing_interfaces():
-    """The Intel controls CPU tuning writes. AMD CPUs (and intel_pstate turned off) have none of them."""
-    checks = (("intel_pstate no_turbo", NO_TURBO_PATH.exists()), ("intel_pstate max_perf_pct", MAX_PERF_PATH.exists()),
-              ("Intel RAPL power limits", RAPL_PATHS[0].exists()), ("Intel TCC offset", find_tcc_cooling_device() is not None))
-    return [name for name, present in checks if not present]
+    """What CPU tuning can't use here: Intel controls that are absent (AMD, intel_pstate off) or not writable
+    (system/install.sh not run, or no new login since). Empty when tuning can work."""
+    tcc = find_tcc_cooling_device()
+    rapl = RAPL_PATHS[0] / "constraint_0_power_limit_uw"
+    checks = (("intel_pstate no_turbo", NO_TURBO_PATH.exists(), True),  # written by the AWCC daemon as root
+              ("intel_pstate max_perf_pct", MAX_PERF_PATH.exists(), os.access(MAX_PERF_PATH, os.W_OK)),
+              ("Intel RAPL power limits", rapl.exists(), os.access(rapl, os.W_OK)),
+              ("Intel TCC offset", tcc is not None, tcc is not None and os.access(tcc / "cur_state", os.W_OK)))
+    return [name if not present else name + " (no write permission)" for name, present, writable in checks if not (present and writable)]
+
+
+def tuning_blocked_message(missing):
+    hint = (" Run system/install.sh, then log out and back in." if any("permission" in name for name in missing)
+            else " CPU tuning needs an Intel CPU with intel_pstate.")
+    return "CPU tuning can't use: " + ", ".join(missing) + "." + hint
 
 
 def set_tuning(enabled):
@@ -1017,7 +1040,7 @@ def set_tuning(enabled):
                 return "on"
             missing = tuning_missing_interfaces()
             if missing:
-                raise RuntimeError("CPU tuning needs an Intel CPU with intel_pstate; missing: " + ", ".join(missing))
+                raise RuntimeError(tuning_blocked_message(missing))
             _write_custom_file(STOCK_FILE_NAME, capture_stock())
             _save_tuning(True, overrides)
             current = get_current_mode()
@@ -1066,6 +1089,7 @@ def tuning_status():
                 limits={"power_min_w": TUNING_POWER_RANGE[0], "power_max_w": TUNING_POWER_RANGE[1],
                         "tcc_min_c": ceiling[0] if ceiling else None, "tcc_max_c": ceiling[1] if ceiling else None},
                 epp_choices=list(EPP_CHOICES),
+                blocked=tuning_missing_interfaces(),
                 stock={"saved": stock is not None, "clean": bool(stock and stock.get("clean") is True)})
 
 
@@ -1078,6 +1102,9 @@ def set_mode(target):
     expected = CMD_TO_DISPLAY.get(cmd)
     if expected is None:
         print(f"Error: internal mapping missing for '{target}'", file=sys.stderr)
+        return None
+    if not mode_supported(expected):
+        print(f"Error: {expected} isn't available on this laptop (AWCC's device list)", file=sys.stderr)
         return None
     with CliLock():
         current = get_current_mode()
@@ -1232,6 +1259,9 @@ def boot_start(ready_timeout=30, adopt_current=False):
     global _boot_initializing, _session_deadline
     if not tuning_enabled():
         return "stock: CPU tuning is off"
+    missing = tuning_missing_interfaces()
+    if missing:
+        return "stock: " + tuning_blocked_message(missing)
     old_deadline = _session_deadline
     _session_deadline = time.monotonic() + ready_timeout + 40
     readiness_deadline = time.monotonic() + ready_timeout
@@ -1309,7 +1339,8 @@ def cycle_mode():
         if current not in NORMAL_CYCLE:
             print(f"Error: current mode '{current}' unknown; refusing to cycle blindly", file=sys.stderr)
             return None
-        target = NORMAL_CYCLE[(NORMAL_CYCLE.index(current) + 1) % len(NORMAL_CYCLE)]
+        presets = [mode for mode in NORMAL_CYCLE if mode_supported(mode) or mode == current]
+        target = presets[(presets.index(current) + 1) % len(presets)]
         result = run_awcc([VALID_MODES[target.lower()]])
         if result["exit"] != 0 or result["timed_out"]:
             print(f"Error: AWCC cycle to '{target}' failed", file=sys.stderr)
@@ -1847,6 +1878,21 @@ def read_device_model():
     return clean or None
 
 
+def supported_modes():
+    """The plugin's modes that AWCC lists for this laptop, or None if the model isn't in AWCC's list (all are offered)."""
+    try:
+        entry = json.loads(AWCC_DATABASE.read_text()).get(DMI_PRODUCT_PATH.read_text(errors="replace").strip())
+        bits = int(entry["thermalModes"], 2)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return [mode for mode, bit in AWCC_MODE_BITS.items() if bits >> bit & 1]
+
+
+def mode_supported(mode):
+    supported = supported_modes()
+    return supported is None or mode in supported
+
+
 def get_status_dict(include_telemetry=True):
     current = get_current_mode()
     if current not in MODE_DISPLAY:
@@ -1886,6 +1932,7 @@ def get_status_dict(include_telemetry=True):
         "power_limit_w": limits[0] if limits else None,
         "power_limit_short_w": limits[1] if limits else None,
         "device_model": read_device_model(),
+        "supported_modes": supported_modes(),
         "tuning": tuning_status(),
     }
     if not include_telemetry:
