@@ -73,7 +73,7 @@ ShellRoot {
                     }
                 } else if (step >= 4 + root.modes.length) {
                     // Visual only: alternate "set state" and "capture" ticks.
-                    var shots = [["Performance", true], ["G-Mode", true], ["G-Mode", false], ["Custom", true], ["Custom", false]];
+                    var shots = [["Battery Saver", false], ["Quiet", false], ["Balanced", false], ["Performance", false], ["Performance", true], ["G-Mode", true], ["G-Mode", false], ["Custom", true], ["Custom", false]];
                     var n = step - 4 - root.modes.length, shot = shots[Math.floor(n / 2)];
                     if (!shot) { console.info("DELL_SMOKE_PASS: mode pop-up screenshots saved"); Qt.quit(); return; }
                     if (n % 2 === 0) {
@@ -81,7 +81,8 @@ ShellRoot {
                         else { fake.queueTargets = []; fake.displayIdentity = {mode: shot[0], turbo: "full"}; }
                     } else {
                         var name = "osd-" + shot[0].toLowerCase().replace(" ", "-") + (shot[1] ? "-applying" : "");
-                        root.osd.contentLoader.item.grabToImage(r => r.saveToFile(Quickshell.env("DELL_SHOT_DIR") + "/" + name + ".png"));
+                        // The container, not the content: it carries the pop-up's own background.
+                        root.osd.contentLoader.parent.grabToImage(r => r.saveToFile(Quickshell.env("DELL_SHOT_DIR") + "/" + name + ".png"));
                     }
                 }
                 step++;

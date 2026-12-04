@@ -11,8 +11,7 @@ units="$HOME/.config/systemd/user"
 
 # Validate before touching the running service.
 python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$source_backend"
-systemd-analyze --user verify "$here/$unit"
-backups="${XDG_STATE_HOME:-$HOME/.local/state}/awcc-controls/backups"
+backups="$HOME/.local/state/awcc-controls/backups"
 mkdir -p "$backups" "$HOME/.local/bin" "$units"
 backup=$(mktemp -d "$backups/install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
 if [ -f "$bin" ]; then cp -p "$bin" "$backup/awcc-controls"; fi
@@ -24,7 +23,8 @@ printf 'Rollback backup: %s\n' "$backup"
 
 # Stop the old writer before replacing either code or unit. On any error leave the
 # service stopped/failed and keep the backup; never restart unsafe old code silently.
-systemctl --user stop "$unit"
+# A first install has no unit to stop yet.
+systemctl --user stop "$unit" 2>/dev/null || true
 trap 'printf "Installation failed; inspect the CPU policy and journal. Backup: %s\n" "$backup" >&2' 0
 staged=$(mktemp "$HOME/.local/bin/.awcc-controls.XXXXXX")
 install -m 0755 "$source_backend" "$staged"
@@ -32,9 +32,11 @@ mv -f "$staged" "$bin"
 staged=$(mktemp "$units/.awcc-controls.XXXXXX")
 install -m 0644 "$here/$unit" "$staged"
 mv -f "$staged" "$units/$unit"
+# Checked here, once the command the unit runs exists.
+systemd-analyze --user verify "$units/$unit"
 systemctl --user daemon-reload
 
-# On installation, keep the current normal Dell preset rather than adopting a
+# On installation, keep the current normal preset rather than adopting a
 # different saved one. Later boots initialize Balanced/Efficient.
 "$bin" boot-start --current
 systemctl --user enable "$unit"

@@ -73,7 +73,7 @@ PLATFORM_PROFILE_TO_DISPLAY = {
 THERMAL_TARGET_C = 90
 HWMON_BASE = Path("/sys/class/hwmon")
 THERMAL_BASE = Path("/sys/class/thermal")
-BATTERY_LIMIT_PATH = Path("/sys/class/power_supply/BAT0/charge_control_end_threshold")
+# Fixed under ~/.local/state, not $XDG_STATE_HOME: the user service and the shell must agree on it.
 STATE_DIR = Path.home() / ".local" / "state" / "awcc-controls"
 # Telemetry caches live in the per-user runtime dir, or the user's own ~/.cache; never a shared /tmp path.
 RUNTIME_CACHE_DIR = (Path(os.environ["XDG_RUNTIME_DIR"]) if os.environ.get("XDG_RUNTIME_DIR")
@@ -323,7 +323,8 @@ def read_platform_profile_mode():
 
 
 def get_current_mode(prefer_sysfs=True):
-    """Query current thermal mode via alienware-wmi sysfs first, else awcc CLI."""
+    """Query the thermal mode via alienware-wmi sysfs (a live firmware read, ~75 ms faster than
+    spawning awcc), else the awcc CLI."""
     if prefer_sysfs:
         sysfs_mode = read_platform_profile_mode()
         if sysfs_mode is not None:
@@ -372,13 +373,13 @@ def load_prev_mode():
 
 
 def _verify_mode(expected_display):
-    actual = get_current_mode(prefer_sysfs=False)
+    actual = get_current_mode()
     return (actual == expected_display, actual)
 
 
 def ensure_fan_boost_zero(restore_mode):
     """Reset verified physical fan offsets and restore a preset if AWCC enters Manual."""
-    values = (read_boost("cpu", prefer_sysfs=False), read_boost("gpu", prefer_sysfs=False))
+    values = (read_boost("cpu"), read_boost("gpu"))
     if None in values:
         print("Error: could not read current fan boost offsets", file=sys.stderr)
         return False
@@ -395,7 +396,7 @@ def ensure_fan_boost_zero(restore_mode):
             print(f"Error: {which} fan boost reset read-back mismatch: expected 0, got {actual}", file=sys.stderr)
             return False
     # Only offset writes can have switched the verified preset into Manual.
-    if any(value != 0 for value in values) and get_current_mode(prefer_sysfs=False) == "Custom":
+    if any(value != 0 for value in values) and get_current_mode() == "Custom":
         restore_cmd = VALID_MODES.get(restore_mode.lower())
         if restore_cmd is None:
             print(f"Error: cannot restore unknown preset '{restore_mode}' after fan reset", file=sys.stderr)
@@ -413,7 +414,7 @@ def ensure_fan_boost_zero(restore_mode):
 
 def verify_gmode_fans():
     """G-Mode owns its 100% firmware boost; normal-mode offset resets cancel it."""
-    cpu, gpu = read_boost("cpu", prefer_sysfs=False), read_boost("gpu", prefer_sysfs=False)
+    cpu, gpu = read_boost("cpu"), read_boost("gpu")
     if cpu != 100 or gpu != 100:
         print(f"Error: G-Mode fan read-back mismatch: expected 100/100%, got {cpu}/{gpu}", file=sys.stderr)
         return False
@@ -672,12 +673,12 @@ def apply_custom_policy(power_w, target_c):
             if read_turbo() is not False:
                 result = run_awcc(['setturbo', '0'])
                 if result['exit'] != 0 or result['timed_out'] or read_turbo() is not False: raise RuntimeError('cannot suspend turbo')
-            current = get_current_mode(prefer_sysfs=False)
+            current = get_current_mode()
             if current in NORMAL_CYCLE: save_prev_mode(current)
             result = run_awcc(['manual'])
-            if result['exit'] != 0 or result['timed_out'] or get_current_mode(prefer_sysfs=False) != 'Custom': raise RuntimeError('Custom firmware read-back failed')
+            if result['exit'] != 0 or result['timed_out'] or get_current_mode() != 'Custom': raise RuntimeError('Custom firmware read-back failed')
             if not _apply_custom_controls(policy, turbo='full'): raise RuntimeError('Custom CPU read-back failed')
-            if custom_fan_offsets(prefer_sysfs=False) is None: raise RuntimeError('Custom fan-offset read-back unavailable')
+            if custom_fan_offsets() is None: raise RuntimeError('Custom fan-offset read-back unavailable')
             _set_epp('balance_performance')
             saving = True
             save_custom_policy(policy)
@@ -772,7 +773,7 @@ def resume_reapply():
             if _awcc_daemon_ready() and _startup_cpu_ready(80):
                 break
             time.sleep(0.5)
-        current = get_current_mode(prefer_sysfs=False)
+        current = get_current_mode()
         turbo = read_turbo_mode()
         if turbo not in ("off", "efficient", "full"):
             turbo = (mode_tuning(current) or {}).get("turbo", "efficient")
@@ -999,6 +1000,13 @@ def restore_stock(stock):
     return ok
 
 
+def tuning_missing_interfaces():
+    """The Intel controls CPU tuning writes. AMD CPUs (and intel_pstate turned off) have none of them."""
+    checks = (("intel_pstate no_turbo", NO_TURBO_PATH.exists()), ("intel_pstate max_perf_pct", MAX_PERF_PATH.exists()),
+              ("Intel RAPL power limits", RAPL_PATHS[0].exists()), ("Intel TCC offset", find_tcc_cooling_device() is not None))
+    return [name for name, present in checks if not present]
+
+
 def set_tuning(enabled):
     """Turn CPU tuning on (save stock values, apply the current mode) or off (restore them)."""
     with CliLock():
@@ -1007,11 +1015,16 @@ def set_tuning(enabled):
         if enabled:
             if state["enabled"]:
                 return "on"
+            missing = tuning_missing_interfaces()
+            if missing:
+                raise RuntimeError("CPU tuning needs an Intel CPU with intel_pstate; missing: " + ", ".join(missing))
             _write_custom_file(STOCK_FILE_NAME, capture_stock())
             _save_tuning(True, overrides)
-            current = get_current_mode(prefer_sysfs=False)
+            current = get_current_mode()
             if current in MODE_POWER_W:
                 if not apply_mode_policy(current):
+                    # Left on, every later mode switch would retry the failing CPU step and fail too.
+                    _save_tuning(False, overrides)
                     return None
                 apply_efficiency_policy(current)
                 remember_manual_policy(current)
@@ -1038,7 +1051,7 @@ def set_mode_tuning(key, entry):
             overrides[mode] = entry
         enabled = tuning_enabled()
         _save_tuning(enabled, overrides)
-        if enabled and get_current_mode(prefer_sysfs=False) == mode:
+        if enabled and get_current_mode() == mode:
             if not apply_mode_policy(mode):
                 return None
             apply_efficiency_policy(mode)
@@ -1067,7 +1080,7 @@ def set_mode(target):
         print(f"Error: internal mapping missing for '{target}'", file=sys.stderr)
         return None
     with CliLock():
-        current = get_current_mode(prefer_sysfs=False)
+        current = get_current_mode()
         stash = current if cmd == "gmode" and current in NORMAL_CYCLE else None
         if cmd == "gmode" and current != "G-Mode" and stash is None:
             print(f"Error: cannot engage G-Mode from unverified mode '{current}'", file=sys.stderr)
@@ -1230,7 +1243,7 @@ def boot_start(ready_timeout=30, adopt_current=False):
                     if data["status"] == "complete":
                         return "already initialized"
                     raise RuntimeError("startup previously failed/interrupted: select a normal preset with 'set <mode>', then restart the governor")
-                current = get_current_mode(prefer_sysfs=False) if _awcc_daemon_ready() else "Unknown"
+                current = get_current_mode() if _awcc_daemon_ready() else "Unknown"
                 if current in NORMAL_CYCLE + ["G-Mode", "Custom"] and _startup_cpu_ready():
                     if adopt_current and current not in NORMAL_CYCLE:
                         raise RuntimeError("select a normal preset explicitly before startup initialization")
@@ -1267,7 +1280,7 @@ def boot_start(ready_timeout=30, adopt_current=False):
 
 def toggle_g():
     with CliLock():
-        current = get_current_mode(prefer_sysfs=False)
+        current = get_current_mode()
         if current == "G-Mode":
             return _restore_saved_preset(current)
         if current not in NORMAL_CYCLE:
@@ -1290,7 +1303,7 @@ def toggle_g():
 
 def cycle_mode():
     with CliLock():
-        current = get_current_mode(prefer_sysfs=False)
+        current = get_current_mode()
         if current == "G-Mode":
             return _restore_saved_preset(current)
         if current not in NORMAL_CYCLE:
@@ -2004,7 +2017,7 @@ def set_boost(which, value):
     setter = "scb" if which == "cpu" else "sgb"
     getter = "cb" if which == "cpu" else "gb"
     with CliLock():
-        actual = read_boost(which, prefer_sysfs=False)
+        actual = read_boost(which)
         if actual is None:
             print(f"Error: could not read {which} fan boost", file=sys.stderr)
             return None
@@ -2019,13 +2032,13 @@ def set_boost(which, value):
                 print(f"Error: fan-boost read-back mismatch: wanted {target}, got {actual}", file=sys.stderr)
                 return None
         other = "gpu" if which == "cpu" else "cpu"
-        other_value = read_boost(other, prefer_sysfs=False)
+        other_value = read_boost(other)
         if other_value is None:
             print(f"Error: could not verify {other} fan boost", file=sys.stderr)
             return None
         cpu_value = target if which == "cpu" else other_value
         gpu_value = other_value if which == "cpu" else target
-        if cpu_value == 0 and gpu_value == 0 and get_current_mode(prefer_sysfs=False) == "Custom":
+        if cpu_value == 0 and gpu_value == 0 and get_current_mode() == "Custom":
             previous = load_prev_mode()
             if previous not in NORMAL_CYCLE:
                 print("Error: previous preset missing/invalid; fan reset left AWCC in Custom", file=sys.stderr)

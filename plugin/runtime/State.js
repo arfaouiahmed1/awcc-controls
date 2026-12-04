@@ -80,7 +80,7 @@ function finish(s,code,output,now) {
         s.kind="read";return ["json"];
     }
     var data=null;try{data=JSON.parse(output);}catch(_){}
-    if(code!==0 || !valid(data,now)) {s.healthy=false;return fail(s,(s.actionError?s.actionError+"\n":"")+"Dell status unavailable. "+String(output).trim().slice(0,240));}
+    if(code!==0 || !valid(data,now)) {s.healthy=false;return fail(s,(s.actionError?s.actionError+"\n":"")+"Status unavailable. "+String(output).trim().slice(0,240));}
     s.healthy=true;s.lastRead=now;s.snapshot=data;
     var display={mode:data.mode,turbo:["off","efficient","full"].indexOf(data.turbo_mode)>=0?data.turbo_mode:null};
     if(JSON.stringify(display)!==JSON.stringify(s.display))s.display=display;

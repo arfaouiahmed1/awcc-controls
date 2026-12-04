@@ -3,6 +3,7 @@ import qs.Common
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "." as Local
+import "../Presentation.js" as Presentation
 
 // Symmetric 3x2 Expressive thermal profile grid with G-Mode as a peer tile. Selection never follows focus.
 Item {
@@ -50,6 +51,7 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool selected: root.currentIndex === index
+                readonly property color tone: Presentation.modeTone(modelData.mode, Theme)
                 readonly property bool live: modelData.mode === "Custom" ? root.customEnabled : root.controlsEnabled
                 objectName: modelData.mode === "Custom" ? "openCustom" : ""
                 visible: modelData.mode !== "Custom" || root.customShown
@@ -70,7 +72,7 @@ Item {
                 Rectangle {
                     id: face
                     anchors.fill: parent
-                    color: selected ? Theme.secondaryContainer : Theme.surfaceContainer
+                    color: selected ? Theme.withAlpha(cellItem.tone, Theme.isLightMode ? 0.18 : 0.26) : Theme.surfaceContainer
                     opacity: live ? 1 : 0.5
                     radius: selected ? height / 2 : DC.Style.shapeMorph ? 14 : DC.Style.cornerRadiusL
                     scale: cellMouse.pressed && live && root.motionOk ? 0.965 : 1.0
@@ -98,15 +100,14 @@ Item {
                         fallback: modelData.mode === "Custom" ? "tune" : "mode_fan"
                         filled: true
                         size: Theme.iconSizeSmall
-                        color: selected ? Theme.onSecondaryContainer : Theme.surfaceVariantText
-                        Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+                        color: cellItem.tone
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     StyledText {
                         text: modelData.text
                         font.pixelSize: Theme.fontSizeSmall
                         font.weight: selected ? Font.Bold : Font.Medium
-                        color: selected ? Theme.onSecondaryContainer : Theme.surfaceVariantText
+                        color: selected ? Theme.surfaceText : Theme.surfaceVariantText
                         Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
                         anchors.verticalCenter: parent.verticalCenter
                     }

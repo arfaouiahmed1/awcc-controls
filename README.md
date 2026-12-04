@@ -1,38 +1,140 @@
-# AWCC Controls
+<p align="center">
+  <img src="docs/assets/banner.png" alt="AWCC Controls: thermal modes, fan readings and CPU tuning for Dell G-series and Alienware laptops" width="100%">
+</p>
 
-Thermal modes, fan readings and optional CPU tuning for Dell G15 laptops, built as one plugin for [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) (DMS).
+<p align="center">
+  <a href="https://github.com/arfaouiahmed1/awcc-controls/actions/workflows/ci.yml"><img src="https://github.com/arfaouiahmed1/awcc-controls/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/arfaouiahmed1/awcc-controls/releases"><img src="https://img.shields.io/github/v/release/arfaouiahmed1/awcc-controls?color=8b5cf6" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-14b8a6" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/AvengeMedia/DankMaterialShell"><img src="https://img.shields.io/badge/DankMaterialShell-2.1%2B-6750a4" alt="DankMaterialShell 2.1+"></a>
+</p>
 
-![Thermal panel](docs/screenshots/controls-dark.png)
+<p align="center">
+  <img src="docs/assets/logo.png" alt="" width="20" align="absmiddle">
+  &nbsp;Switch thermal modes, watch your fans and tune the CPU from your <a href="https://github.com/AvengeMedia/DankMaterialShell">DankMaterialShell</a> bar.
+</p>
 
-Tested on a **Dell G15 5520** only. Thermal modes go through [AWCC for Linux](https://github.com/tr1xem/AWCC), which supports more G-series and Alienware models, so mode switching may work there too. CPU tuning values were only checked on the 5520.
+---
 
-## What you get
+AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. It switches the firmware thermal modes through [AWCC for Linux](https://github.com/tr1xem/AWCC), shows CPU and GPU fan speed and temperature, and can optionally set CPU power limits per mode.
 
-- **Thermal modes** (Battery Saver, Quiet, Balanced, Performance, G-Mode) from the bar, the panel or Alt+Q. Every change is read back from the hardware before it counts.
-- **Fan and temperature readings** for CPU and GPU in the bar, the panel and on the desktop. A powered-down NVIDIA GPU shows as *Asleep* instead of fake zeros.
-- **A mode pop-up** that slides between modes as you press Alt+Q and shows each change being applied.
-- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode. Your stock values are saved and put back when you turn it off.
+> [!WARNING]
+> **This is a side project that needs more work.** It is tested on one machine, a Dell G15 5520 running CachyOS. It talks to firmware and CPU power settings, so read [Compatibility and warnings](#compatibility-and-warnings) before installing. You're free to fork it and take it further.
+
+## Features
+
+- **Five thermal modes, each with its own colour:** Battery Saver (green), Quiet, Balanced, Performance (orange) and G-Mode (red). Colours come from your DMS theme.
+- **Switch from anywhere:** the bar chip, the panel, or Alt+Q / Alt+Shift+Q. Quick presses queue in order, and every change is read back from the firmware before it shows as done.
+- **Fan readings** for the CPU and GPU in the bar, the panel and as desktop widgets. A powered-down NVIDIA GPU shows as *Asleep* instead of zeros.
+- **A mode pop-up** that matches the DMS on-screen displays.
+- **CPU tuning (experimental, off by default):** power limits, temperature ceiling, turbo and energy preference per mode, plus a Custom mode. Your stock values are saved and restored when you turn it off.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/controls-dark.png" alt="Thermal panel, dark theme"></td>
+    <td width="50%"><img src="docs/screenshots/controls-light.png" alt="Thermal panel, light theme"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/gmode.png" alt="G-Mode in the panel"></td>
+    <td><img src="docs/screenshots/gpu-asleep.png" alt="GPU tab while the GPU is asleep"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/custom.png" alt="Custom mode sliders"></td>
+    <td><img src="docs/screenshots/fans-dark.png" alt="CPU and GPU fans on the desktop"></td>
+  </tr>
+</table>
+
+### Mode pop-up
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/osd-modes.png" alt="The pop-up for Battery Saver, Quiet, Balanced and Performance" width="336"></td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/osd-applying.png" alt="The pop-up while Performance is being applied" width="336"><br><sub>Applying</sub><br><br>
+      <img src="docs/screenshots/osd-gmode.png" alt="The pop-up for G-Mode" width="216"><br><sub>G-Mode</sub>
+    </td>
+  </tr>
+</table>
+
+### Settings
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/settings-panel.png" alt="Panel settings"></td>
+    <td width="50%"><img src="docs/screenshots/settings-tuning.png" alt="CPU tuning settings"></td>
+  </tr>
+</table>
+
+## Quick start
+
+You need DankMaterialShell 2.1 or newer, Python 3, and [AWCC for Linux](https://github.com/tr1xem/AWCC) with its daemon running (`awcc qm` should print the current mode).
+
+```sh
+git clone https://github.com/arfaouiahmed1/awcc-controls
+cd awcc-controls
+sh system/install-backend.sh                       # installs the awcc-controls command; no sudo
+cp -r plugin ~/.config/dms/plugins/awccControls    # installs the plugin
+dms ipc call plugin-scan scan
+```
+
+Then:
+
+1. Turn on **AWCC Controls** in Settings → Plugins.
+2. Add **Thermal mode**, **CPU fan** and **GPU fan** to your bar in Settings → Bar.
+3. Optional: run `sh system/setup-shortcuts.sh` for Alt+Q. It shows the commands and asks first.
+
+The [install guide](docs/INSTALL.md) covers CPU tuning permissions, desktop widgets, upgrading and uninstalling.
+
+## Usage
+
+| Where | What it does |
+|---|---|
+| Bar chip | Shows the current mode in its colour. Click it to open the panel. |
+| Bar fans | CPU and GPU fan speed and temperature. Click to open the panel. |
+| Panel | Mode tiles, CPU and GPU tabs with live readings, and turbo when tuning is on. |
+| Alt+Q / Alt+Shift+Q | Next / previous mode. From G-Mode or Custom, the first press goes back to your last preset. |
+| Desktop | CPU, GPU or combined fan dials (Settings → Plugins → AWCC Controls → Desktop). |
+
+From a script or another keybind tool:
+
+```sh
+dms ipc call awcc-controls cycle next     # or: previous
+dms ipc call awcc-controls set balanced   # battery, quiet, balanced, performance
+dms ipc call awcc-controls status
+```
+
+Every setting and command is listed in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## Compatibility and warnings
+
+**Tested setup**
 
 | | |
 |---|---|
-| ![GPU asleep](docs/screenshots/gpu-asleep.png) | ![Custom mode](docs/screenshots/custom.png) |
-| ![Desktop fans](docs/screenshots/fans-dark.png) | ![Light theme](docs/screenshots/device-name.png) |
-| ![Applying a mode](docs/screenshots/osd-applying.png) | ![Mode confirmed](docs/screenshots/osd-confirmed.png) |
-| ![Settings](docs/screenshots/settings-panel.png) | ![Tuning](docs/screenshots/settings-tuning.png) |
+| Laptop | Dell G15 5520, Intel Core i5-12500H, NVIDIA RTX (`nvidia-open`) |
+| OS | CachyOS, `linux-cachyos` 7.3 and `linux-cachyos-lts` 6.18 |
+| Shell | DankMaterialShell (via Dux) on Hyprland 0.57 |
+| AWCC | `awcc-git` r419 from the AUR, `awccd.service` enabled, `acpi_call-dkms` |
 
-## Install
+Anything else is untested. Please [send a hardware report](https://github.com/arfaouiahmed1/awcc-controls/issues/new?template=hardware-report.md) if you try it.
 
-You need DMS 2.1 or newer, Python 3, and AWCC for Linux with its daemon running.
+**Thermal modes (any CPU).** The backend drives [AWCC for Linux](https://github.com/tr1xem/AWCC), so modes work only where AWCC works:
 
-```sh
-git clone https://github.com/arfaouiahmed1/dux-dell-controls
-cd dux-dell-controls
-sh system/install-backend.sh                 # the awcc-controls command, no sudo
-cp -r plugin ~/.config/dms/plugins/awccControls   # the plugin
-dms ipc call plugin-scan rescan awccControls
-```
+- AWCC needs the `acpi_call` kernel module (`acpi_call-dkms` on Arch-based distros). DKMS modules have to rebuild on every kernel update and can fail on new kernels; with Secure Boot on they must also be signed. If `acpi_call` is missing, AWCC (and this plugin) can't switch modes.
+- The plugin offers a fixed set of five modes: Battery Saver, Quiet, Balanced, Performance and G-Mode. It does not show other modes AWCC knows about (Cool, Full Speed), even if your laptop has them.
+- If your laptop lacks one of the five, picking it fails the firmware read-back and shows an error. Nothing else changes, and the mode you were in stays.
+- Reading the mode and fan offsets uses the kernel's `alienware-wmi` driver when it's loaded, and falls back to the `awcc` command when it isn't.
 
-Then turn on **AWCC Controls** in Settings → Plugins and add its widgets to the bar. The full guide covers keyboard shortcuts, CPU tuning permissions, upgrading and uninstalling: [docs/INSTALL.md](docs/INSTALL.md).
+**CPU tuning (Intel only, off by default).** It writes Intel-specific controls: `intel_pstate` (`no_turbo`, `max_perf_pct`), RAPL package power limits and the TCC temperature offset.
+
+- **AMD Ryzen:** not supported. Turning tuning on is refused with a message naming the missing controls; thermal modes and fan readings still work.
+- **Intel with `intel_pstate` turned off** (for example `intel_pstate=disable`, or the `acpi-cpufreq` driver): same as AMD.
+- **`power-profiles-daemon` or TLP:** they also set the energy preference. Running them alongside tuning means whichever writes last wins.
+- Power limits that are too low make the laptop slow; too high, it runs hotter. Every value is checked against what the CPU reports, your stock values are saved when you turn tuning on, and turning it off puts them back. A reboot also returns everything to firmware defaults.
+
+**What can go wrong, and how to undo it.** The plugin never flashes firmware or changes BIOS settings. Mode changes are the same calls the AWCC app makes. To go back to a clean state, turn CPU tuning off (or reboot), and run `sh system/uninstall.sh` to remove the backend, service and permissions.
 
 ## Docs
 
@@ -42,20 +144,21 @@ Then turn on **AWCC Controls** in Settings → Plugins and add its widgets to th
 - [Security and permissions](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
-## Tests
+## Contributing
+
+Bug reports, hardware reports and pull requests are welcome. Run the tests before opening a PR:
 
 ```sh
 node --test tests/*.test.cjs
 python3 -m unittest discover -s tests -p 'test_*.py'
 python3 tests/backend_cpu.py && python3 tests/backend_gpu.py
-python3 tests/smoke.py --runtime          # QML fixtures need DMS; see tests/smoke.py for every flag
-python3 tests/fresh_install.py            # a clean install in a headless labwc session
+python3 tests/smoke.py --runtime    # QML fixtures need DMS; tests/smoke.py lists every flag
 ```
 
-No test touches real hardware: the backend tests use temporary files, and the QML tests use an inert fake backend.
+No test touches real hardware: the backend tests use temporary files and the QML fixtures use an inert fake backend.
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+[GPL-3.0](LICENSE).
 
 Dell, Alienware and their logos are trademarks of Dell Inc. This project is not affiliated with or endorsed by Dell.

@@ -3,6 +3,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common as DC
 import "./Dell" as Dell
+import "./Dell/Presentation.js" as Presentation
 
 ShellRoot {
     id: root
@@ -99,7 +100,7 @@ ShellRoot {
                     root.check(!root.named(root.host,"modelEyebrow").visible, "eyebrow hides immediately");
                     root.check(!root.named(root.host,"thermalInstrument").motionEnabled, "turning the fan animation off stops rotor updates");
                     root.reducedPhase = root.named(root.host,"thermalInstrument").phase;
-                    root.check(root.named(root.host,"thermalInstrument").containerColor === Theme.secondaryContainer && root.named(root.pill,"modeIcon").color === Theme.secondary, "instrument and bar accents follow settings");
+                    root.check(root.named(root.host,"thermalInstrument").containerColor === Theme.secondaryContainer && root.named(root.pill,"modeIcon").color === Presentation.modeTone(root.named(root.pill,"modeIcon").mode, Theme), "instrument follows the accent setting; the bar icon keeps its mode colour");
                     root.check(!root.named(root.pill,"modeLabel").visible, "icon-only bar hides mode label");
                     root.check(root.named(root.pill,"modeLabel").font.pixelSize === Math.round(root.widget.textSize*1.25), "bar text scale applies");
                     root.check(root.named(root.host,"thermalHeading").visible, "compact density preserves control labels");

@@ -171,7 +171,7 @@ ShellRoot {
                     runtime.snapshot=fresh(0,0);runtime.now=Date.now();
                 } else if (step === 12) {
                     root.check(runtime.telemetrySubscribers===3&&!named(desktopGpu,"instrumentDial").animating,"locked desktop releases its lease and stops motion");
-                    settle(gpuPill);root.check(gpuPill.implicitWidth===barLayout.width&&x(gpuPill,"rpmValue")===barLayout.rpmX&&x(gpuPill,"chipLabel")===barLayout.label,"zero readings keep the whole mirrored pill stable without interior gaps");
+                    runtime.snapshot=fresh(0,30);runtime.now=Date.now();settle(gpuPill);var unit=named(gpuPill,"rpmUnit");root.check(gpuPill.implicitWidth<barLayout.width&&x(gpuPill,"chipLabel")-(x(gpuPill,"rpmUnit")+unit.width)<=Theme.spacingL,"a stopped fan drops the four-digit reserve, so no gap opens next to the name");
                     SettingsData.setPluginSetting("awccControls","fanPillMirrorCpu",true);SettingsData.setPluginSetting("awccControls","fanPillMirrorGpu",false);
                     root.check(x(desktopCpu,"instrumentDial") > x(desktopCpu,"instrumentValue") && x(desktopGpu,"instrumentDial") < x(desktopGpu,"instrumentValue"), "desktop widgets follow Mirror CPU/GPU settings");
                     SettingsData.setPluginSetting("awccControls","fanPillMirrorCpu",false);SettingsData.setPluginSetting("awccControls","fanPillMirrorGpu",true);

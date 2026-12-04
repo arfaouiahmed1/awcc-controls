@@ -47,6 +47,20 @@ class StockModeTests(fixtures.CpuPolicyTests):
         self.assertEqual(self.snapshot(), stock, "every captured value is written back")
         self.assertFalse(self.m.tuning_enabled())
 
+    def test_without_intel_controls_tuning_refuses_and_mode_switching_keeps_working(self):
+        # An AMD CPU, or intel_pstate turned off: no no_turbo/max_perf_pct files.
+        self.m.NO_TURBO_PATH.unlink()
+        self.m.MAX_PERF_PATH.unlink()
+        with self.assertRaisesRegex(RuntimeError, "intel_pstate"):
+            self.m.set_tuning(True)
+        self.assertFalse(self.m.tuning_enabled())
+        self.assertEqual(self.m.set_mode("quiet"), "Quiet")
+
+    def test_a_failed_first_apply_turns_tuning_back_off(self):
+        self.m.apply_mode_policy = lambda mode: False
+        self.assertIsNone(self.m.set_tuning(True))
+        self.assertFalse(self.m.tuning_enabled(), "left on, every later mode switch would fail")
+
     def test_values_already_tuned_this_boot_are_not_called_stock(self):
         # An older version tuned this boot and left its boot marker.
         boot_id, marker, _ = self.m._boot_context()

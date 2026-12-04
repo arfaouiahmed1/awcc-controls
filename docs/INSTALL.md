@@ -2,17 +2,33 @@
 
 ## Requirements
 
-- A Dell G15 (tested on the 5520) or another model that [AWCC for Linux](https://github.com/tr1xem/AWCC) supports
+- A Dell G-series or Alienware laptop (tested on the G15 5520) that [AWCC for Linux](https://github.com/tr1xem/AWCC) supports
 - AWCC for Linux, with its daemon running (`awcc` must answer `awcc qm`)
 - DankMaterialShell 2.1 or newer
 - Python 3
 - Optional: an NVIDIA GPU with `nvidia-smi` for GPU load, power and VRAM
 
+## Setting up AWCC on CachyOS (or another Arch-based distro)
+
+This is the setup the plugin was tested on.
+
+```sh
+sudo pacman -S linux-cachyos-headers acpi_call-dkms   # headers for every kernel you boot (e.g. also linux-cachyos-lts-headers)
+paru -S awcc-git                                      # or yay; AWCC for Linux from the AUR
+sudo systemctl enable --now awccd.service             # the AWCC daemon
+sudo modprobe acpi_call
+awcc qm                                               # should print "Current Mode: ..."
+```
+
+`awcc` prints `LightFX ... Failed to find device` errors on laptops without its keyboard-lighting device. They are harmless.
+
+If you use `power-profiles-daemon` or TLP and plan to turn on CPU tuning, read the warnings in the [README](../README.md#compatibility-and-warnings) first.
+
 ## 1. The backend
 
 ```sh
-git clone https://github.com/arfaouiahmed1/dux-dell-controls
-cd dux-dell-controls
+git clone https://github.com/arfaouiahmed1/awcc-controls
+cd awcc-controls
 sh system/install-backend.sh
 ```
 
@@ -28,7 +44,7 @@ awcc-controls json
 
 ```sh
 cp -r plugin ~/.config/dms/plugins/awccControls
-dms ipc call plugin-scan rescan awccControls
+dms ipc call plugin-scan scan
 ```
 
 Turn on **AWCC Controls** in Settings → Plugins. Then:
@@ -65,16 +81,16 @@ It asks for sudo once and:
 
 Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → AWCC Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
 
-## Upgrading from the three-plugin layout
+## Upgrading from Dell G15 Controls
 
-Before 1.0 the bar fans were two extra plugins (`dellCpuFan`, `dellGpuFan`). Move your bar entries over:
+AWCC Controls was called Dell G15 Controls before 1.0.1 (plugin id `dellG15`; before 1.0 the bar fans were the separate `dellCpuFan` and `dellGpuFan` plugins). One script moves your bar entries, desktop widgets, plugin settings, pop-up position and backend state to the new names:
 
 ```sh
-python3 system/migrate-from-split-plugins.py --dry-run   # shows what would change
-python3 system/migrate-from-split-plugins.py
+python3 system/migrate-to-awcc-controls.py --dry-run   # shows what would change
+python3 system/migrate-to-awcc-controls.py
 ```
 
-It backs up your DMS settings first and prints the command to undo it. Then delete the old `dellCpuFan` and `dellGpuFan` folders from `~/.config/dms/plugins/`.
+It backs up your DMS settings first and prints the command to undo it. Then install the backend and plugin as above, and delete the old `dellG15*`, `dellCpuFan` and `dellGpuFan` folders from `~/.config/dms/plugins/`. If you ran `system/install.sh` before, run it again so the permissions use the new `awcc-controls` group.
 
 ## Uninstall
 
@@ -92,4 +108,4 @@ CPU settings return to firmware defaults after a reboot.
 - **The panel says the status is unavailable.** Run `awcc-controls json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
 - **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `awcc-controls`. If it's missing, log out and back in after `system/install.sh`.
 - **The GPU always shows Asleep, or never does.** "Asleep" comes from the NVIDIA device's runtime power state in `/sys/bus/pci/devices/*/power/runtime_status`. A GPU that never suspends is normal on some setups.
-- **The plugin doesn't appear.** Run `dms ipc call plugin-scan rescan awccControls` and check that `~/.config/dms/plugins/awccControls/plugin.json` exists.
+- **The plugin doesn't appear.** Run `dms ipc call plugin-scan scan` and check that `~/.config/dms/plugins/awccControls/plugin.json` exists.

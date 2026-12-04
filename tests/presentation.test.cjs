@@ -71,7 +71,7 @@ test('the device name is cleaned, bounded and falls back to the detected model',
   assert.equal(p.panelTitle({deviceName: '   '}, 'Dell G15 5520'), 'Dell G15 5520');
   assert.equal(p.panelTitle({}, 'G15\u0007 5530'), 'G15 5530');
   assert.equal(p.panelTitle({}, 'y'.repeat(100)).length, 48);
-  for (const missing of [null, undefined, '', '   ', 7]) assert.equal(p.panelTitle(null, missing), 'Dell laptop', String(missing));
+  for (const missing of [null, undefined, '', '   ', 7]) assert.equal(p.panelTitle(null, missing), 'This laptop', String(missing));
 });
 test('density follows the host only when set to host', () => {
   const p = presentation();
@@ -208,4 +208,14 @@ test('separator dots go between every pair of adjacent data groups', () => {
   assert.equal(shape({ fanPillSeparator: 'none', fanPillShowUsage: true }, 'cpu'), 'rotor+label rpm+unit temp usage');
   assert.equal(shape({ fanPillShowIcon: false, fanPillShowLabel: false }, 'cpu'), 'rpm+unit . temp');
   assert.equal(shape({ fanPillShowRpm: false, fanPillTemperature: false }, 'cpu'), 'rotor+label');
+});
+
+test('each thermal mode has its own colour role, unknown modes fall back to primary', () => {
+  const p = presentation();
+  const theme = {success: 'g', secondary: 's', primary: 'p', warning: 'o', tertiary: 't', error: 'r'};
+  const tones = ['Battery Saver', 'Quiet', 'Balanced', 'Performance', 'Custom', 'G-Mode'].map(m => p.modeTone(m, theme));
+  assert.deepEqual(tones, ['g', 's', 'p', 'o', 't', 'r']);
+  assert.equal(p.modeTone('', theme), 'p');
+  assert.equal(p.modeTone(undefined, theme), 'p');
+  assert.equal(p.modeTone('Battery Saver', {primary: 'p'}), 'p', 'a theme without the role falls back to primary');
 });

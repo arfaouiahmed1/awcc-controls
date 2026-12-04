@@ -109,7 +109,8 @@ def write_atomic(path, data):
 
 
 def state_root():
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    # Where the backend keeps its state (always ~/.local/state, see STATE_DIR in backend/awcc-controls).
+    return Path.home() / ".local/state"
 
 
 def default_backup_root():

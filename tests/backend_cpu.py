@@ -18,6 +18,8 @@ def load(tmp):
     module.STATE_DIR = tmp
     module.CPU_STAT_CACHE_FILE = tmp / "cpu.json"
     module.PROC_STAT = tmp / "stat"
+    module.PLATFORM_PROFILE_BASE = tmp / "platform-profile"  # never the real sysfs
+    module.HWMON_BASE = tmp / "hwmon"
     module._cpu_util_memo.clear()
     return module
 

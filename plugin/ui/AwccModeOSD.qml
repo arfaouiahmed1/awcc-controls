@@ -5,6 +5,7 @@ import qs.Widgets
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "." as Local
+import "../Presentation.js" as Presentation
 
 // Mode pop-up drawn as a selector strip: the four presets sit in a row and the strip moves one notch per
 // change, so Alt+Q shows where you are in the cycle. Applying = hollow icon and a filling line; confirmed = solid.
@@ -19,8 +20,6 @@ DOSD {
     readonly property bool queueActive: queue.length > 0
     readonly property string shownMode: queueActive ? queue[0] : mode
     readonly property string shownText: shownMode
-    readonly property var tones: ({"Battery Saver": Theme.tertiary, "Quiet": Theme.primary, "Balanced": Theme.primary,
-        "Performance": Theme.secondary, "Custom": Theme.secondary, "G-Mode": Theme.error})
 
     readonly property real slot: 112
     readonly property bool specialMode: ["Custom", "G-Mode"].indexOf(shownMode) >= 0
@@ -48,7 +47,7 @@ DOSD {
         }
     }
     Component.onCompleted: observe()
-    readonly property color tone: tones[shownMode] ?? Theme.primary
+    readonly property color tone: Presentation.modeTone(shownMode, Theme)
 
     content: Item {
         id: stage
@@ -114,7 +113,7 @@ DOSD {
                                 applying: cell.current && stage.applying
                                 animated: stage.animated
                                 size: cell.current ? 26 : 20
-                                color: cell.current ? (root.tones[cell.name] ?? Theme.primary) : Theme.surfaceText
+                                color: cell.current ? Presentation.modeTone(cell.name, Theme) : Theme.surfaceText
                             }
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter

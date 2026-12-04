@@ -3,6 +3,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common as DC
 import "./Dell" as Dell
+import "./Dell/Presentation.js" as Presentation
 
 ShellRoot {
     id: root
@@ -91,7 +92,7 @@ ShellRoot {
                     root.settings("icon_and_text",100,"primary",true);
                 } else if (root.step === 1) {
                     root.check(label.visible && icon.visible && icon.filled && label.text === "Balanced", "vertical mode uses confirmed identity");
-                    root.check(icon.color === Theme.primary, "default icon accent");
+                    root.check(icon.color === Presentation.modeTone(icon.mode, Theme), "icon starts in its mode colour");
                     root.centered(icon);
                     var labelBounds = label.mapToItem(root.pill,0,0,label.width,label.height);
                     root.check(Math.abs(labelBounds.x + labelBounds.width / 2 - root.pill.width / 2) <= 0.5, "mode text is visually centered");
@@ -103,7 +104,7 @@ ShellRoot {
                     root.settings("icon_only",150,"secondary",true);
                     first.pending = true;
                 } else if (root.step === 2) {
-                    root.check(!label.visible && icon.visible && icon.color === Theme.secondary, "icon-only and secondary accent apply live");
+                    root.check(!label.visible && icon.visible && icon.color === Presentation.modeTone(icon.mode, Theme), "icon-only applies live; the icon keeps its mode colour");
                     root.check(label.font.pixelSize === Math.round(root.widget.textSize * 1.5), "150 percent bar text scale");
                     root.check(badge.visible && root.named(badge,"pendingGlyph").visible && !root.named(badge,"statusIcon").visible, "pending badge is the animated hourglass");
                     root.centered(badge);
@@ -119,7 +120,7 @@ ShellRoot {
                 } else if (root.step === 3) {
                     root.check(label.visible && !icon.visible && label.text === "Balanced", "text-only retains last confirmed mode");
                     root.check(label.font.pixelSize === Math.round(root.widget.textSize * 0.75), "75 percent bar text scale");
-                    root.check(icon.color === Theme.tertiary, "tertiary accent applies live");
+                    root.check(icon.color === Presentation.modeTone(icon.mode, Theme), "a known mode keeps its colour whatever the accent setting");
                     root.check(label.Accessible.name.indexOf("status stale") >= 0, "stale status remains accessible");
                     root.check(badge.visible && root.named(badge,"statusIcon").name === "warning" && root.named(badge,"statusIcon").color === Theme.error, "stale warning takes priority over pending");
                     expansionHost.expansionOwner = null;

@@ -46,8 +46,9 @@ PluginComponent {
     }
     onWantsTelemetryChanged: syncTelemetry()
     onEffectiveVisibleChanged: syncTelemetry()
-    // G-Mode is shown in the error (red) role, like its panel tile and pop-up.
-    readonly property color accent: controller?.displayIdentity?.mode === "G-Mode" ? Theme.error
+    // A known mode shows in its own colour (as in the panel and pop-up); the accent setting covers the rest.
+    readonly property string shownMode: controller?.displayIdentity?.mode ?? ""
+    readonly property color accent: shownMode ? Presentation.modeTone(shownMode, Theme)
         : settingsData.accentRole === "secondary" ? Theme.secondary : settingsData.accentRole === "tertiary" ? Theme.tertiary : Theme.primary
     readonly property bool colorAnimOk: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
 

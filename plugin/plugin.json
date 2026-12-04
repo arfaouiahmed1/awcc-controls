@@ -2,8 +2,9 @@
   "id": "awccControls",
   "name": "AWCC Controls",
   "description": "Thermal modes, CPU power and temperature limits, and fan readings for Dell G-series and Alienware laptops (tested on the G15 5520). CPU fan and GPU fan are extra bar widgets.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Ahmed Arfaoui",
+  "repo": "https://github.com/arfaouiahmed1/awcc-controls",
   "icon": "mode_fan",
   "components": {
     "widget": "./AwccControls.qml",

@@ -356,7 +356,9 @@ Item {
                         x: entry.extraGap
                         visible: !entry.isDot
                         readonly property bool isRpmGroup: !entry.isDot && (entry.modelData.tokens || []).indexOf("rpm") >= 0
-                        readonly property real rpmGroupMinWidth: isRpmGroup && !root.boxes
+                        // Room for four digits keeps a spinning fan's pill steady; a stopped fan ("0 RPM")
+                        // needs none, or the reserve shows as a gap next to the name.
+                        readonly property real rpmGroupMinWidth: isRpmGroup && !root.boxes && root.rpm !== 0
                             ? rpmReserveRef.implicitWidth + (root.opts.fanPillShowUnit
                                 ? (root.icons ? (root.textSize + Theme.spacingXS) : unitReserveRef.implicitWidth) + groupRow.spacing
                                 : 0)

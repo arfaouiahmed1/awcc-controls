@@ -1,10 +1,21 @@
 # Changelog
 
+## 1.0.1 – 2026-12-04
+
+- Renamed from Dell G15 Controls to AWCC Controls (plugin id `awccControls`, command `awcc-controls`). `system/migrate-to-awcc-controls.py` moves your settings and backend state over.
+- Each thermal mode has its own colour in the bar, the panel and the pop-up: Battery Saver green, Quiet secondary, Balanced primary, Performance orange, G-Mode red.
+- Presets can be picked straight from G-Mode in the panel.
+- Faster mode switches: the backend reads the mode and fan offsets from the kernel's alienware-wmi sysfs instead of starting `awcc` for each read. `awcc-controls set` went from 0.6–1.0 s to 0.4–0.55 s on the G15 5520; a full switch, keypress to confirmed read-back, takes about 1 s.
+- CPU tuning refuses to turn on without Intel's controls (AMD, or `intel_pstate` off) and turns itself back off if its first apply fails. Before, a failed apply left it on and every later mode switch failed.
+- README: compatibility and warnings, the tested CachyOS setup, pop-up screenshots. INSTALL: AWCC setup on CachyOS.
+- A stopped fan no longer leaves a gap in the bar pill.
+- The installer keeps its backups in `~/.local/state/awcc-controls`, the same folder as the backend's state.
+
 ## 1.0.0 – 2026-12-04
 
 First public release.
 
-- One plugin. The CPU and GPU bar fans are now widgets of AWCC Controls; `system/migrate-from-split-plugins.py` moves existing bar entries over.
+- One plugin. The CPU and GPU bar fans are now widgets of AWCC Controls; `system/migrate-to-awcc-controls.py` moves existing bar entries over.
 - Mode pop-up: a strip that slides between modes. While a change applies, the icon fills and a wave in the mode's style runs under it; Custom and G-Mode get their own card.
 - Alt+Q presses queue in order, up to three, and every one is read back from the hardware.
 - A powered-down NVIDIA GPU shows as *Asleep* everywhere instead of 0 %.

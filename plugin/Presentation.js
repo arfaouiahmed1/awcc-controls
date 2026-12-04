@@ -29,7 +29,7 @@ function panelTitle(source, detectedModel) {
     var own = displayName((source || {}).deviceName);
     if (own) return own;
     var detected = typeof detectedModel === "string" ? detectedModel.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 48) : "";
-    return detected || "Dell laptop";
+    return detected || "This laptop";
 }
 
 function flag(value, fallback) {
@@ -237,3 +237,10 @@ var shapes = {
     gauge: "cookie4", asleep: "puffy"
 };
 function shapeFor(name) { return shapes[name] || "circle"; }
+
+// Each thermal mode has its own colour: green, secondary, primary, orange, red. Many themes make
+// primary and tertiary near twins, so the presets avoid tertiary (Custom has its own glyph).
+// `theme` is the shell Theme, passed in so this stays plain JS.
+var modeRoles = {"Battery Saver": "success", "Quiet": "secondary", "Balanced": "primary",
+    "Performance": "warning", "Custom": "tertiary", "G-Mode": "error"};
+function modeTone(mode, theme) { return theme[modeRoles[mode] || "primary"] || theme.primary; }  // older themes may lack success/warning
