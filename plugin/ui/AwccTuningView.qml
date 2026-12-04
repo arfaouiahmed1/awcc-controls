@@ -3,6 +3,7 @@ import qs.Common
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "." as Local
+import "../Presentation.js" as Presentation
 
 // CPU tuning: an experimental switch, then each mode's power limits, temperature ceiling, turbo and
 // energy preference. Every change is a verified hardware action through the runtime queue.
@@ -116,7 +117,7 @@ Column {
                     height: 52
                     radius: selected ? height / 2 : DC.Style.cornerRadiusL
                     Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                    color: selected ? Theme.secondaryContainer : Theme.surfaceContainer
+                    color: selected ? Theme.withAlpha(Presentation.modeTone(modelData, Theme), Theme.isLightMode ? 0.18 : 0.26) : Theme.surfaceContainer
                     Accessible.role: Accessible.Button
                     Accessible.name: modelData
                     Row {
@@ -126,7 +127,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             mode: pick.modelData
                             size: 30
-                            color: pick.selected ? Theme.onSecondaryContainer : Theme.primary
+                            color: Presentation.modeTone(pick.modelData, Theme)
                         }
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
@@ -134,7 +135,7 @@ Column {
                             text: pick.modelData === "Battery Saver" ? "Battery" : pick.modelData === "Performance" ? "Perf" : pick.modelData
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: pick.selected ? Font.Bold : Font.Medium
-                            color: pick.selected ? Theme.onSecondaryContainer : Theme.surfaceText
+                            color: Theme.surfaceText
                         }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.mode = pick.modelData }
