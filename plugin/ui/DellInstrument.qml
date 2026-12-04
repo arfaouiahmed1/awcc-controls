@@ -27,6 +27,8 @@ Item {
     property string temperatureUnit: "C"
     // Recent readings of the main value, oldest first; drawn as a quiet trend line.
     property var trend: []
+    // What the panel graph draws: "temperature" or "rpm" (sets the smallest span so noise stays flat).
+    property string trendMetric: "temperature"
     property bool showTrend: true
     property bool mirrored: false
     property bool showBackground: true
@@ -370,7 +372,7 @@ Item {
         width: Math.max(0, root.width - root.pad - trendX)
         height: Math.max(0, root.height - root.pad - y - 4)
         visible: root.deck && !root.stacked && !root.asleep && root.trend.length >= 3 && width > 120
-        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 10, 12, 8) : []
+        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 12, 14, root.trendMetric === "rpm" ? 400 : 8) : []
         readonly property string trendPath: Presentation.sparkPath(trendPoints)
         Shape {
             anchors.fill: parent
@@ -387,17 +389,20 @@ Item {
             ShapePath {
                 fillColor: "transparent"
                 strokeColor: root.contentColor
-                strokeWidth: 4
+                strokeWidth: 3
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
                 PathSvg { path: spark.trendPath }
             }
         }
-        Rectangle {
+        // The live point: a small M3 shape in a soft halo.
+        Item {
+            objectName: "trendHead"
             readonly property var last: spark.trendPoints.length ? spark.trendPoints[spark.trendPoints.length - 1] : [0, 0]
             x: last[0] - width / 2; y: last[1] - height / 2
-            width: 12; height: 12; radius: 6
-            color: root.contentColor
+            width: 26; height: 26
+            Rectangle { anchors.fill: parent; radius: width / 2; color: Theme.withAlpha(root.contentColor, 0.18) }
+            DMaterialShape { anchors.centerIn: parent; width: 15; height: 15; shape: "cookie4"; rotation: 45; color: root.contentColor }
         }
     }
     // Match Qt Quick's rendered variable-font metrics, not QFontMetrics' differing advance.

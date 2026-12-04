@@ -18,7 +18,7 @@ const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization'
   'desktopShowTemperature','desktopShowTrend','fanPillMirrorGpu'];
 const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowChip','fanPillMirrorCpu'];
 const CHOICES = {
-  accentRole: ['primary','secondary','tertiary'], mainReading: ['temperature','rpm'], temperatureUnit: ['C','F'],
+  accentRole: ['primary','secondary','tertiary'], mainReading: ['temperature','rpm'], panelGraph: ['temperature','rpm','off'], temperatureUnit: ['C','F'],
   densityMode: ['host','comfortable','compact'], typeEmphasis: ['expressive','restrained'],
   barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'],
   fanPillTrendMetric: ['temperature','rpm'], fanPillMirrorStyle: ['full','icons','order'], fanPillSeparator: ['dot','boxes','none'],

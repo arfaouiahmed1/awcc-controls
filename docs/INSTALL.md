@@ -1,0 +1,95 @@
+# Install
+
+## Requirements
+
+- A Dell G15 (tested on the 5520) or another model that [AWCC for Linux](https://github.com/tr1xem/AWCC) supports
+- AWCC for Linux, with its daemon running (`awcc` must answer `awcc qm`)
+- DankMaterialShell 2.1 or newer
+- Python 3
+- Optional: an NVIDIA GPU with `nvidia-smi` for GPU load, power and VRAM
+
+## 1. The backend
+
+```sh
+git clone https://github.com/arfaouiahmed1/dux-dell-controls
+cd dux-dell-controls
+sh system/install-backend.sh
+```
+
+This installs `~/.local/bin/dell-g15-mode` and a user service, `dell-g15-governor`, that runs once per boot. It needs no sudo. The previous backend, if any, is kept under `~/.local/state/dell-g15/backups/`.
+
+Check it:
+
+```sh
+dell-g15-mode json
+```
+
+## 2. The plugin
+
+```sh
+cp -r plugin ~/.config/dms/plugins/dellG15
+dms ipc call plugin-scan rescan dellG15
+```
+
+Turn on **Dell G15 Controls** in Settings → Plugins. Then:
+
+- **Bar:** Settings → Bar → add *Dell G15 Controls – Thermal mode*, *– CPU fan* and *– GPU fan*.
+- **Desktop:** Settings → Plugins → Dell G15 Controls → Desktop → *Add CPU and GPU fans*.
+
+## 3. Keyboard shortcuts (optional)
+
+```sh
+sh system/setup-shortcuts.sh
+```
+
+The script shows the two `dms keybinds set` commands it will run (Alt+Q for the next mode, Alt+Shift+Q for the previous one) and asks before changing anything. It works with every compositor DMS manages keybinds for. On another setup, bind these commands yourself:
+
+```sh
+dms ipc call dell-g15 cycle next
+dms ipc call dell-g15 cycle previous
+```
+
+## 4. CPU tuning permissions (optional, experimental)
+
+Thermal modes and readings work without this step. CPU tuning (per-mode power limits, temperature ceiling, turbo, Custom mode) has to write to CPU settings that only root can change by default.
+
+```sh
+sh system/install.sh
+```
+
+It asks for sudo once and:
+
+- creates a `dellg15` group and adds you to it
+- installs udev and tmpfiles rules that let that group write the CPU power limits, the TCC temperature offset, the energy preference and `max_perf_pct`
+- installs a resume hook that re-applies your CPU settings after sleep, run as you, not as root
+
+Log out and back in so the new group applies, then turn on **CPU tuning** in Settings → Plugins → Dell G15 Controls → Tuning. See [SECURITY.md](../SECURITY.md) for what this gives the group.
+
+## Upgrading from the three-plugin layout
+
+Before 1.0 the bar fans were two extra plugins (`dellCpuFan`, `dellGpuFan`). Move your bar entries over:
+
+```sh
+python3 system/migrate-from-split-plugins.py --dry-run   # shows what would change
+python3 system/migrate-from-split-plugins.py
+```
+
+It backs up your DMS settings first and prints the command to undo it. Then delete the old `dellCpuFan` and `dellGpuFan` folders from `~/.config/dms/plugins/`.
+
+## Uninstall
+
+```sh
+sh system/uninstall.sh                                   # backend, service, rules, group
+rm -r ~/.config/dms/plugins/dellG15
+dms keybinds remove hyprland ALT+Q                       # if you added shortcuts (use your compositor)
+dms keybinds remove hyprland ALT+SHIFT+Q
+```
+
+CPU settings return to firmware defaults after a reboot.
+
+## Troubleshooting
+
+- **The panel says the status is unavailable.** Run `dell-g15-mode json`. If it fails, check that the AWCC daemon is running and that `awcc qm` prints the current mode.
+- **CPU tuning won't turn on, or values don't stick.** Run `id -nG` and look for `dellg15`. If it's missing, log out and back in after `system/install.sh`.
+- **The GPU always shows Asleep, or never does.** "Asleep" comes from the NVIDIA device's runtime power state in `/sys/bus/pci/devices/*/power/runtime_status`. A GPU that never suspends is normal on some setups.
+- **The plugin doesn't appear.** Run `dms ipc call plugin-scan rescan dellG15` and check that `~/.config/dms/plugins/dellG15/plugin.json` exists.

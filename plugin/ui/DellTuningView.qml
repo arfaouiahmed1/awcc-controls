@@ -36,7 +36,8 @@ Column {
 
     Rectangle {
         width: parent.width
-        implicitHeight: toggle.implicitHeight + Theme.spacingXS * 2
+        // DToggle reports its size through height, not implicitHeight.
+        implicitHeight: toggle.height + Theme.spacingXS * 2
         height: implicitHeight
         radius: DC.Style.groupedListOuterRadius
         color: Theme.surfaceContainer
@@ -99,43 +100,77 @@ Column {
         visible: root.on && !!root.values
         width: parent.width
         spacing: DC.Style.groupedListGap
-        DButtonGroup {
+        // Mode picker with the plugin's own mode glyphs, on their M3 shapes.
+        Row {
             objectName: "tuningModes"
-            width: parent.width; maximumWidth: width; fillWidth: true
-            buttonHeight: Math.max(44, Theme.buttonHeightXS)
-            textSize: Theme.fontSizeSmall
+            width: parent.width
+            spacing: Theme.spacingXS
             readonly property var names: ["Battery Saver", "Quiet", "Balanced", "Performance", "G-Mode"]
-            model: names.map(n => ({text: n === "Battery Saver" ? "Battery" : n === "Performance" ? "Perf" : n, value: n}))
-            currentIndex: names.indexOf(root.mode)
-            selectedColor: Theme.secondaryContainer; selectedContentColor: Theme.onSecondaryContainer
-            unselectedColor: Theme.surfaceContainer; unselectedContentColor: Theme.surfaceVariantText
-            onSelectionChanged: (index, selected) => { if (selected) root.mode = names[index]; }
+            Repeater {
+                model: parent.names
+                Rectangle {
+                    id: pick
+                    required property string modelData
+                    readonly property bool selected: root.mode === modelData
+                    width: (parent.width - parent.spacing * 4) / 5
+                    height: 52
+                    radius: selected ? height / 2 : DC.Style.cornerRadiusL
+                    Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                    color: selected ? Theme.secondaryContainer : Theme.surfaceContainer
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: Theme.spacingS
+                        Local.ShapeIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            mode: pick.modelData
+                            size: 30
+                            color: pick.selected ? Theme.onSecondaryContainer : Theme.primary
+                        }
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: pick.width > 120
+                            text: pick.modelData === "Battery Saver" ? "Battery" : pick.modelData === "Performance" ? "Perf" : pick.modelData
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: pick.selected ? Font.Bold : Font.Medium
+                            color: pick.selected ? Theme.onSecondaryContainer : Theme.surfaceText
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.mode = pick.modelData }
+                }
+            }
         }
         Local.DellSettingRow {
+            width: parent.width
             settingKey: "pl1"; label: "Sustained power"; kind: "slider"; unit: " W"; first: true
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl1 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl1", v)
         }
         Local.DellSettingRow {
+            width: parent.width
             settingKey: "pl2"; label: "Boost power"; kind: "slider"; unit: " W"
             minimum: root.limits.power_min_w ?? 5; maximum: root.limits.power_max_w ?? 115
             value: root.values?.pl2 ?? 0; enabled: root.canAct
             onUserEdited: v => root.apply("pl2", v)
         }
         Local.DellSettingRow {
+            width: parent.width
             settingKey: "tcc"; label: "Temperature ceiling"; kind: "slider"; unit: " °C"
             minimum: root.limits.tcc_min_c ?? 65; maximum: root.limits.tcc_max_c ?? 95
             value: root.values?.tcc ?? 0; enabled: root.canAct && root.limits.tcc_min_c !== null
             onUserEdited: v => root.apply("tcc", v)
         }
         Local.DellSettingRow {
+            width: parent.width
             settingKey: "turbo"; label: "Turbo"; kind: "select"
             choices: [{label: "Off", value: "off"}, {label: "Efficient", value: "efficient"}, {label: "Full", value: "full"}]
             value: root.values?.turbo ?? "efficient"; enabled: root.canAct
             onUserEdited: v => root.apply("turbo", v)
         }
         Local.DellSettingRow {
+            width: parent.width
             settingKey: "epp"; label: "Energy preference"; kind: "select"; last: true
             choices: [{label: "Power saving", value: "power"}, {label: "Balanced power", value: "balance_power"},
                       {label: "Balanced performance", value: "balance_performance"}, {label: "Performance", value: "performance"}]

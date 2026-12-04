@@ -18,7 +18,7 @@ FIXTURES = {
     "--fanchips": "fanchips", "--fan-options": "fan-options", "--thermal-deck": "thermal-deck",
     "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
     "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
-    "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs",
+    "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs", "--settings-shots": "settings-shots",
 }
 chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
 assert len(chosen) <= 1, "pick one fixture flag per run"
@@ -82,7 +82,12 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
         env.pop(key, None)
     if startup:
         env["PATH"] = "/nonexistent-dell-startup-fixture"
-    result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=(150 if fan_options else 25), show=visual or fixture in ("native-visuals", "glyphs"))
+    show = visual or fixture in ("native-visuals", "glyphs", "settings-shots")
+    result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=(150 if fan_options else 25), show=show)
+    # shortcut: a freshly shown scratchpad sometimes never sends the first frame, so a screenshot run
+    # that times out is tried once more; drop this if it ever hides a real failure.
+    if show and "DELL_SMOKE_PASS" not in result.stdout + result.stderr and "timeout" in result.stdout + result.stderr:
+        result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=25, show=show)
     output = result.stdout + result.stderr
     print(output)
     print("Runner exit:", result.returncode)

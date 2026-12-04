@@ -13,11 +13,13 @@ Rectangle {
     property string selectedSensor: "cpu"
     property bool paused: false
     property var histories: ({cpu: [], gpu: []})
-    readonly property string activeMainReading: options.mainReading
-    onActiveMainReadingChanged: histories = ({cpu: [], gpu: []})
+    // The graph follows its own setting (temperature, fan speed or off), not the big reading.
+    readonly property string graph: options.panelGraph
+    onGraphChanged: histories = ({cpu: [], gpu: []})
     readonly property real mainValue: (options.mainReading === "rpm" ? service?.sensorNumber(selectedSensor + "_rpm") : service?.sensorNumber(selectedSensor + "_temp")) ?? NaN
     function record(sensor) {
-        var value = options.mainReading === "rpm" ? service?.sensorNumber(sensor + "_rpm") : service?.sensorNumber(sensor + "_temp");
+        if (graph === "off") return;
+        var value = graph === "rpm" ? service?.sensorNumber(sensor + "_rpm") : service?.sensorNumber(sensor + "_temp");
         if (typeof value !== "number" || !isFinite(value)) return;
         var next = histories[sensor].concat([value]);
         if (next.length > 60) next = next.slice(next.length - 60);
@@ -31,7 +33,7 @@ Rectangle {
     readonly property var options: Presentation.options(settings, DC.Style.densityLevel < 0)
     readonly property bool gpu: selectedSensor === "gpu"
     // The popout keeps its content alive while hidden, so motion follows the window.
-    readonly property bool onScreen: root.Window.window?.visible ?? true
+    readonly property bool onScreen: root.Window?.window?.visible !== false
     readonly property bool motionOk: onScreen && !paused && !DC.Style.reduceMotion
         && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property real pad: Theme.spacingXS
@@ -167,7 +169,8 @@ Rectangle {
             turboLabel: root.service?.displayIdentity?.turbo ?? ""
             temperatureUnit: root.options.temperatureUnit
             asleep: root.gpu && root.gpuSleeping
-            trend: root.histories[root.selectedSensor] ?? []
+            trend: root.graph === "off" ? [] : (root.histories[root.selectedSensor] ?? [])
+            trendMetric: root.graph
             motionEnabled: root.motionOk && root.options.fanAnimation
         }
         Flow {

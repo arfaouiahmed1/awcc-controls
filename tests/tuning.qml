@@ -54,6 +54,8 @@ ShellRoot {
                 } else if (step === 2) {
                     check(named(view, "modeTuning").visible && !named(view, "tuningWarning").visible, "editor shows once on");
                     check(setting(view, "pl1").value === 45 && setting(view, "tcc").value === 90, "Balanced values are shown");
+                    var rows = ["pl1", "pl2", "tcc", "turbo", "epp"].map(k => setting(view, k));
+                    check(rows.every(r => r.width > 0), "every tuning row spans the page (a zero-width row is never laid out)");
                     check(!named(view, "tuningReset").visible, "no reset for an untouched mode");
                     view.apply("pl1", 70);
                     var a = root.acts[root.acts.length - 1];

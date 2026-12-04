@@ -23,7 +23,7 @@ function tuningMatches(data, check) {
     var m = t.modes && t.modes[tuneModes[check.value.mode]];
     return !!m && ["pl1","pl2","tcc","turbo","epp"].every(function(k) { return m[k] === check.value[k]; });
 }
-function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTuning:null,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0,requestedAt:0,refreshedForFull:false}; }
+function create() { return {busy:false,pending:false,healthy:false,kind:"",snapshot:null,telemetry:null,display:null,queue:[],rejected:false,activeTuning:null,activeTarget:null,activeCustom:null,customStartedAt:0,actionError:"",error:"",lastRead:0}; }
 function valid(data, now) {
     return data && modes.concat(["Custom","G-Mode"]).indexOf(data.mode)>=0 && typeof data.mode_sampled_at_ms === "number" && data.mode_sampled_at_ms>0 && data.mode_sampled_at_ms<=now && now-data.mode_sampled_at_ms<=15000;
 }
@@ -49,8 +49,6 @@ function request(s,kind,value,now) {
     if(kind!=="cycle" && last && last.kind===kind && JSON.stringify(last.value)===JSON.stringify(value))return null;
     if(s.queue.length>=QUEUE_MAX){s.rejected=true;return null;}
     if(!s.pending){s.actionError="";s.error="";}
-    s.requestedAt=0;
-    s.refreshedForFull=false;
     s.queue.push(kind==="cycle"?{kind:"cycle",steps:value}:{kind:kind,value:value});
     s.pending=true;
     if(!s.busy)return poll(s,false);

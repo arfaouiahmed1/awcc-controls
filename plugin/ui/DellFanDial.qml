@@ -32,7 +32,7 @@ Item {
         NumberAnimation { duration: 650; easing.type: Easing.OutCubic }
     }
     // A popout keeps its content alive after closing, so the rotor stops with the window.
-    readonly property bool onScreen: root.Window.window?.visible ?? true
+    readonly property bool onScreen: root.Window?.window?.visible !== false
     readonly property bool colorAnimOk: visible && onScreen && motionEnabled && !DC.Style.reduceMotion
         && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property bool animating: colorAnimOk && valid && rpm > 0

@@ -2,7 +2,7 @@
   "id": "dellG15",
   "name": "Dell G15 Controls",
   "description": "Thermal modes, CPU power and temperature limits, and fan readings for Dell G15 laptops. CPU fan and GPU fan are extra bar widgets.",
-  "version": "0.9.0-preview.1",
+  "version": "1.0.0",
   "author": "Ahmed Arfaoui",
   "icon": "mode_fan",
   "components": {

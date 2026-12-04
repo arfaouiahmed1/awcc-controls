@@ -30,7 +30,7 @@ Item {
     })
     // The drawn glyph trails `mode`: the old one tips away and shrinks, the new one springs in.
     property string shown: mode
-    readonly property bool onScreen: root.Window.window?.visible ?? true
+    readonly property bool onScreen: root.Window?.window?.visible !== false
     readonly property bool animated: onScreen && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     readonly property var current: paths[shown] ?? null
     onModeChanged: {

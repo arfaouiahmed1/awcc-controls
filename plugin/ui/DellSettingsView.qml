@@ -17,7 +17,6 @@ Item {
     // Fan-pill plugins show only their own page, not the whole Dell settings tree.
     property bool fixedCategory: false
     property string heading: "Dell G15 Controls"
-    property string notice: "Previews use live readings when they are available."
     signal settingEdited(string key, var value)
     signal addFanPairRequested()
     signal addCombinedWidgetRequested()
@@ -25,6 +24,10 @@ Item {
     readonly property bool narrow: width < Theme.fontSizeMedium * 36
     readonly property real previewWidth: narrow ? width : Math.max(180,width*0.35)
     readonly property bool motionOk: !paused && !DC.Style.reduceMotion
+    readonly property var sectionIcons: ({"Appearance & layout": "palette", "Telemetry cards": "monitoring", "Header & controls": "title",
+        "Mode chip": "toolbar", "Pop-ups": "notifications", "Layout": "view_quilt", "What to show": "visibility",
+        "Visibility": "hide_source", "Widget": "widgets", "Readouts": "speed", "Style": "format_paint", "Interaction": "touch_app"})
+    readonly property var sectionShapes: ["cookie6", "clover4", "softBurst", "puffy", "cookie9", "gem", "flower"]
     readonly property var accentChoices: [{label:"Primary",value:"primary"},{label:"Secondary",value:"secondary"},{label:"Tertiary",value:"tertiary"}]
     // Only options that still do something for the current choices are listed.
     function relevant(key) {
@@ -72,6 +75,7 @@ Item {
         if (category === "panel") return [
             {section:"Appearance & layout",key:"accentRole",label:"Instrument accent",description:"Use a colour role from your current Dux theme.",kind:"select",choices:accentChoices},
             {section:"Appearance & layout",key:"mainReading",label:"Main reading",description:"Temperature or fan speed takes the large type; the other stays underneath.",kind:"select",choices:[{label:"Temperature",value:"temperature"},{label:"Fan speed",value:"rpm"}]},
+            {section:"Appearance & layout",key:"panelGraph",label:"Graph",description:"What the line beside the big reading draws.",kind:"select",choices:[{label:"Temperature",value:"temperature"},{label:"Fan speed",value:"rpm"},{label:"Off",value:"off"}]},
             {section:"Appearance & layout",key:"temperatureUnit",label:"Temperature unit",description:"Celsius or Fahrenheit everywhere: bar fans, panel and desktop fans.",kind:"select",choices:[{label:"Celsius (°C)",value:"C"},{label:"Fahrenheit (°F)",value:"F"}]},
             {section:"Appearance & layout",key:"panelWidth",label:"Panel width",description:"Preferred popout width, clamped to the available screen.",kind:"slider",minimum:740,maximum:960,unit:" px"},
             {section:"Appearance & layout",key:"densityMode",label:"Panel density",description:"Follow Dux or pick a density for this panel only.",kind:"select",choices:[{label:"Follow Dux",value:"host"},{label:"Comfortable",value:"comfortable"},{label:"Compact",value:"compact"}]},
@@ -128,7 +132,6 @@ Item {
     }
     function edited(key,value,description) {
         if (!editingEnabled) return;
-        notice=description;
         settingEdited(key,value);
     }
     Column {
@@ -155,7 +158,8 @@ Item {
         }
         StyledText {
             width: parent.width
-            text: root.editingEnabled ? "Changes apply right away." : "Read-only here. Open Dell G15 Controls in Settings → Plugins to edit."
+            visible: !root.editingEnabled
+            text: "Read-only here. Open Dell G15 Controls in Settings → Plugins to edit."
             color: Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.WordWrap
@@ -208,15 +212,31 @@ Item {
                         sourceComponent: modelData.kind === "header" ? headerField : modelData.kind === "chips" ? chipsField : rowField
                     Component {
                         id: headerField
-                        StyledText {
+                        // Section header: an icon on its own M3 shape and heavy, wide type.
+                        Item {
                             width: parent ? parent.width : 0
-                            topPadding: fieldLoader.index === 0 ? 0 : Theme.spacingM
-                            bottomPadding: Theme.spacingXXS
-                            text: fieldLoader.modelData.label
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.weight: Font.Bold
-                            color: Theme.primary
-                            Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
+                            implicitHeight: headerRow.height + (fieldLoader.index === 0 ? 0 : Theme.spacingM) + Theme.spacingXS
+                            Row {
+                                id: headerRow
+                                y: fieldLoader.index === 0 ? 0 : Theme.spacingM
+                                spacing: Theme.spacingS
+                                Local.ShapeIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    icon: root.sectionIcons[fieldLoader.modelData.label] ?? "tune"
+                                    shape: root.sectionShapes[fieldLoader.index % root.sectionShapes.length]
+                                    size: 30
+                                    glyphScale: 0.56
+                                    color: Theme.primary
+                                }
+                                StyledText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: fieldLoader.modelData.label
+                                    font.pixelSize: Theme.fontSizeMedium
+                                    font.weight: Font.Black
+                                    font.variableAxes: ({wght: 850, wdth: 110})
+                                    color: Theme.surfaceText
+                                }
+                            }
                         }
                     }
                     Component {
@@ -281,7 +301,7 @@ Item {
                     text: "Add CPU and GPU fans"
                     iconName: "add"
                     enabled: root.editingEnabled
-                    onClicked: { root.notice="Missing CPU/GPU instances are added once. Existing placements stay unchanged.";root.addFanPairRequested(); }
+                    onClicked: root.addFanPairRequested()
                 }
                 DButton {
                     objectName: "addCombinedWidget"
@@ -294,26 +314,42 @@ Item {
                     text: "Add combined CPU + GPU card"
                     iconName: "dashboard"
                     enabled: root.editingEnabled
-                    onClicked: { root.notice="Adds one combined CPU + GPU desktop card if none exists yet.";root.addCombinedWidgetRequested(); }
+                    onClicked: root.addCombinedWidgetRequested()
                 }
             }
-            Column {
+            // Preview in a hero card: a large, faint M3 shape sits behind the live sample.
+            Rectangle {
                 id: previewColumn
+                objectName: "previewCard"
                 visible: root.category !== "tuning"
                 x: root.narrow ? 0 : parent.width - width
                 y: root.narrow ? fieldsColumn.height + Theme.spacingL : 0
                 width: root.previewWidth
-                spacing: Theme.spacingS
-                StyledText { text:"Live preview";color:Theme.surfaceVariantText;font.pixelSize:Theme.fontSizeSmall }
-                Loader {
-                    id: preview
-                    width: parent.width
-                    height: item?.implicitHeight ?? 0
-                    active: root.visible
-                    sourceComponent: root.category === "fan" ? fanPreview : root.category === "desktop" ? desktopPreview : root.category === "bar" ? barPreview : instrumentPreview
+                height: previewBody.implicitHeight + Theme.spacingM * 2
+                radius: DC.Style.cornerRadiusXL
+                color: Theme.surfaceContainer
+                clip: true
+                DMaterialShape {
+                    width: parent.width * 0.9; height: width
+                    x: parent.width * 0.35; y: -parent.width * 0.3
+                    shape: root.sectionShapes[["panel", "bar", "fan", "desktop"].indexOf(root.category) + 1] ?? "cookie9"
+                    color: Theme.withAlpha(Theme.primary, Theme.isLightMode ? 0.07 : 0.1)
+                    rotation: 18
                 }
-                StyledText {width:parent.width;text:root.notice;color:Theme.surfaceVariantText;font.pixelSize:Theme.fontSizeSmall;wrapMode:Text.WordWrap}
-                StyledText {width:parent.width;text:"Previews never change hardware settings.";color:Theme.surfaceVariantText;font.pixelSize:Theme.fontSizeSmall;wrapMode:Text.WordWrap}
+                Column {
+                    id: previewBody
+                    x: Theme.spacingM; y: Theme.spacingM
+                    width: parent.width - Theme.spacingM * 2
+                    spacing: Theme.spacingS
+                    StyledText { text: "Preview"; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold }
+                    Loader {
+                        id: preview
+                        width: parent.width
+                        height: item?.implicitHeight ?? 0
+                        active: root.visible
+                        sourceComponent: root.category === "fan" ? fanPreview : root.category === "desktop" ? desktopPreview : root.category === "bar" ? barPreview : instrumentPreview
+                    }
+                }
             }
         }
     }

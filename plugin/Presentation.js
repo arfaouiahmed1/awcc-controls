@@ -9,7 +9,7 @@ function bounded(value, minimum, maximum, fallback) {
 }
 
 // Every stored preference. Anything else found in a user's settings (older keys) is ignored.
-var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation",
+var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation", "panelGraph",
     "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip", "showEyebrow",
     "barDisplay", "barModeExtra", "barPillTextSize", "showStatusBadge", "osdEnabled",
     "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillTemperature",
@@ -46,6 +46,7 @@ function options(source, hostCompact) {
         compact: density === "compact" || (density === "host" && !!hostCompact),
         panelWidth: bounded(s.panelWidth, 740, 960, 900),
         mainReading: choice(s.mainReading, ["temperature", "rpm"], "temperature"),
+        panelGraph: choice(s.panelGraph, ["temperature", "rpm", "off"], "temperature"),
         typeEmphasis: choice(s.typeEmphasis, ["expressive", "restrained"], "expressive"),
         accentRole: choice(s.accentRole, accents, "primary"),
         temperatureUnit: choice(s.temperatureUnit, ["C", "F"], "C"),

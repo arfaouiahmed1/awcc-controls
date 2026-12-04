@@ -63,7 +63,7 @@ ShellRoot {
                     deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",fanAnimation:false};
                 }else if(step===3){
                     check(value.text==="2400"&&named(deck,"instrumentUnit").text==="rpm","RPM-first preference keeps measured value and unit");
-                    check(deck.histories.cpu.length===0&&deck.histories.gpu.length<=1,"switching mainReading clears incompatible trend history");
+                    check(deck.histories.cpu.length>0,"changing the big reading keeps the temperature graph (the Graph setting decides it)");
                     check(named(deck,"instrumentSecondary").text.indexOf("52")>=0,"RPM-first retains temperature");
                     check(heading.font.weight<800,"restrained emphasis changes type weight");
                     check(!dial.animating,"the Spinning fan toggle stops the panel fan");pausedPhase=dial.phase;
@@ -112,6 +112,12 @@ ShellRoot {
                     check(!named(deck,"instrumentAsleep").visible&&named(deck,"instrumentValue").text==="64","the CPU view is unaffected by GPU sleep");
                     deck.selectedSensor="gpu";sample(64,2400);settle(deck);
                     check(!named(deck,"instrumentAsleep").visible&&named(deck,"instrumentValue").visible,"waking restores the GPU reading");
+                    deck.settings={panelGraph:"off"};settle(deck);
+                    check(deck.histories.cpu.length===0&&!named(deck,"instrumentTrend").visible,"Graph: Off hides the line and keeps no history");
+                    deck.settings={panelGraph:"rpm"};deck.selectedSensor="gpu";
+                    for(var k=0;k<3;k++)deck.record("gpu");
+                    check(deck.histories.gpu.length===3&&deck.histories.gpu[2]===2400&&named(deck,"thermalInstrument").trendMetric==="rpm","Graph: Fan speed records RPM even with temperature as the big reading");
+                    deck.settings={};
                     if(visual){
                         console.info("DELL_TYPE_GEOMETRY: "+JSON.stringify({width:value.width,implicit:value.implicitWidth,size:value.font.pixelSize,style:value.font.styleName,axes:value.font.variableAxes}));
                         check(content.grabToImage(result=>{check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/dell-deck-native-light.png"),"native screenshot save");console.info("DELL_SMOKE_PASS: connected deck, true readings, stable type, motion and geometry");Qt.quit();}),"native screenshot request");stop();return;

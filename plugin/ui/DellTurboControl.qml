@@ -8,7 +8,6 @@ Grid {
     required property var service
     readonly property var identity: service?.displayIdentity ?? null
     readonly property int currentIndex: ["off","efficient","full"].indexOf(identity?.turbo)
-    readonly property bool fullAllowed: service?.canAct ?? false
     readonly property bool arrowKeysSelect: false
     readonly property real segmentMinimum: measure.advanceWidth("Efficient") + Theme.iconSize + Theme.spacingM*2 + Theme.spacingS
     columns: width >= segmentMinimum*3+spacing*2 ? 3 : width >= segmentMinimum*2+spacing ? 2 : 1
