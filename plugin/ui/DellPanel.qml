@@ -91,14 +91,14 @@ FocusScope {
                 id:header
                 width:parent.width
                 height:Math.max(brandTitle.implicitHeight, eyebrowText.visible ? eyebrowText.implicitHeight : 0)
-                Local.DellLogo {
+                Local.AlienwareLogo {
                     id:brandLogo
                     objectName:"brandLogo"
                     visible:root.options.showLogo
                     anchors.left:parent.left
                     anchors.verticalCenter:parent.verticalCenter
                     size:Math.round(brandTitle.implicitHeight*0.95)
-                    color:Theme.primary
+                    color:Theme.surfaceText
                 }
                 StyledText {
                     id:brandTitle

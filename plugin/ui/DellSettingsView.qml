@@ -81,7 +81,7 @@ Item {
             {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU utilization",description:"Show measured GPU activity beneath the instrument."},
             {section:"Telemetry cards",key:"showTccChip",label:"Thermal limit",description:"Show the active CPU temperature wall (TCC target). This does not change it."},
             {section:"Header & controls",key:"deviceName",label:"Device name",description:"The panel title. Leave it empty to use the model your laptop reports.",kind:"text"},
-            {section:"Header & controls",key:"showLogo",label:"Dell logo",description:"Show the Dell logo next to the title."},
+            {section:"Header & controls",key:"showLogo",label:"Alienware logo",description:"Show the Alienware logo next to the title, in black or white to match the theme."},
             {section:"Header & controls",key:"showTurboControls",label:"CPU turbo controls",description:"Show manual Off / Efficient / Full controls. Hiding them never changes policy."},
             {section:"Header & controls",key:"showTurboChip",label:"Turbo status",description:"Show the confirmed turbo policy alongside the readings."},
             {section:"Header & controls",key:"showEyebrow",label:"Section label",description:"Show the small label above the panel title."}
