@@ -28,6 +28,21 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Text size | 75–150 % | 100 |
 | Status badge | on / off | on |
 | Mode pop-up | on / off | on |
+| Sync with power profile | off, both ways, profile changes the mode, mode changes the profile | off |
+
+### Power profile sync
+
+Links thermal modes to power-profiles-daemon, the power saver / balanced / performance buttons in DMS's battery menu.
+
+| Power profile | Thermal mode |
+|---|---|
+| Power saver | Battery Saver |
+| Balanced | Balanced (Quiet also counts as balanced) |
+| Performance | Performance (G-Mode also counts as performance) |
+
+- Picking a profile switches the mode only when the current mode doesn't already match it, so Quiet stays Quiet on balanced.
+- Custom never changes the profile. Picking a profile while in Custom leaves Custom.
+- With CPU tuning on, power-profiles-daemon also sets the CPU's energy preference when the profile changes.
 
 ## Fans (bar fan pills)
 

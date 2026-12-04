@@ -126,7 +126,8 @@ Item {
             {section:"Mode chip",key:"barModeExtra",label:"Extra next to the mode",description:"Add the turbo state and/or the active CPU power limit (watts) after the mode name.",kind:"select",choices:[{label:"Nothing",value:"none"},{label:"Turbo state",value:"turbo"},{label:"Power cap",value:"watts"},{label:"Both",value:"both"}]},
             {section:"Mode chip",key:"barPillTextSize",label:"Text size",description:"Scale Dell mode text without changing other bar widgets.",kind:"slider",minimum:75,maximum:150,unit:"%"},
             {section:"Mode chip",key:"showStatusBadge",label:"Status badge",description:"Keep a visible warning or pending indicator when status needs attention."},
-            {section:"Pop-ups",key:"osdEnabled",label:"Mode pop-up",description:"Show the on-screen pop-up when the thermal mode changes or Alt+Q presses are queued."}
+            {section:"Pop-ups",key:"osdEnabled",label:"Mode pop-up",description:"Show the on-screen pop-up when the thermal mode changes or Alt+Q presses are queued."},
+            {section:"Power profile",key:"powerProfileSync",label:"Sync with power profile",description:"Link thermal modes to the power saver, balanced and performance profiles.",kind:"select",choices:[{label:"Off",value:"off"},{label:"Both ways",value:"both"},{label:"Profile changes the mode",value:"from_profile"},{label:"Mode changes the profile",value:"to_profile"}]}
         ];
         return [];
     }

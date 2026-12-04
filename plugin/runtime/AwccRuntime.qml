@@ -1,8 +1,10 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import qs.Common
 import "State.js" as State
+import "PowerSync.js" as PowerSync
 import "../ui" as DellUI
 import "../Model.js" as Model
 import "../CustomPolicy.js" as CustomPolicy
@@ -95,6 +97,29 @@ Item {
         stdout:StdioCollector {onStreamFinished:root.output=text}
         stderr:StdioCollector {onStreamFinished:root.errors=text}
         onExited:(code,status)=>{var id=root.requestId;Qt.callLater(function(){root.finish(id,code,root.state.kind==="read"&&code===0?root.output:root.errors+root.output);});}
+    }
+    // Optional sync with power-profiles-daemon, the DMS power-saver / balanced / performance buttons. Off by default.
+    function syncSetting() {return PowerSync.setting(SettingsData.getPluginSetting(pluginId,"powerProfileSync","off"));}
+    function profileSlug() {return PowerProfiles.profile===PowerProfile.PowerSaver?"power-saver":PowerProfiles.profile===PowerProfile.Balanced?"balanced":PowerProfiles.profile===PowerProfile.Performance?"performance":"";}
+    property string syncedMode: ""
+    property bool settingProfile: false
+    onConfirmedIdentityChanged: {
+        var mode=confirmedIdentity?.mode??"";
+        if(!mode||mode===syncedMode)return;
+        syncedMode=mode;
+        var want=PowerSync.profileFor(syncSetting(),mode,profileSlug());
+        var target=want==="power-saver"?PowerProfile.PowerSaver:want==="balanced"?PowerProfile.Balanced:want==="performance"&&PowerProfiles.hasPerformanceProfile?PowerProfile.Performance:-1;
+        if(target<0)return;
+        settingProfile=true;PowerProfiles.profile=target;settingProfile=false;
+    }
+    Connections {
+        target: PowerProfiles
+        function onProfileChanged() {
+            if(root.settingProfile)return;  // our own write, following the mode
+            // The confirmed mode, not displayIdentity: that binding can still hold the previous mode here.
+            var key=PowerSync.modeFor(root.syncSetting(),root.confirmedIdentity?.mode??root.displayIdentity?.mode??null,root.profileSlug());
+            if(key)root.act("mode",key);
+        }
     }
     Variants {
         model: SettingsData.getFilteredScreens("osd")

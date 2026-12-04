@@ -16,7 +16,7 @@ var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureU
     "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
     "fanPillMirrorStyle", "fanPillSeparator", "fanPillAccent", "fanPillAutoHide", "fanPillHideBelow",
     "desktopMainReading", "desktopShowTemperature", "desktopShowTrend", "desktopShowChip", "desktopFanAccent",
-    "desktopBackgroundOpacity", "desktopClickAction"];
+    "desktopBackgroundOpacity", "desktopClickAction", "powerProfileSync"];
 
 // Display name typed by the user: printable characters only, trimmed, at most 32 characters.
 function displayName(value) {
@@ -63,6 +63,7 @@ function options(source, hostCompact) {
         desktopFanAccent: choice(s.desktopFanAccent, accents, "primary"),
         desktopBackgroundOpacity: bounded(s.desktopBackgroundOpacity, 0, 100, 80),
         desktopClickAction: choice(s.desktopClickAction, ["panel", "none"], "panel"),
+        powerProfileSync: choice(s.powerProfileSync, ["off", "both", "from_profile", "to_profile"], "off"),
         fanPillMirrorCpu: flag(s.fanPillMirrorCpu, false),
         fanPillMirrorGpu: flag(s.fanPillMirrorGpu, true)
     };

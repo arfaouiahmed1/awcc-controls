@@ -2,6 +2,11 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
+## 2.0.0 – 2026-12-04
+
+### Added
+- Sync with power profiles, in Settings → Bar: off, both ways, profile changes the mode, or mode changes the profile.
+
 ## 1.1.1 – 2026-12-04
 
 ### Added

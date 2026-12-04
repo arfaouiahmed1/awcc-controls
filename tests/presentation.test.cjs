@@ -20,7 +20,7 @@ const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowC
 const CHOICES = {
   accentRole: ['primary','secondary','tertiary'], mainReading: ['temperature','rpm'], panelGraph: ['temperature','rpm','off'], temperatureUnit: ['C','F'],
   densityMode: ['host','comfortable','compact'], typeEmphasis: ['expressive','restrained'],
-  barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'],
+  barDisplay: ['icon_and_text','icon_only','text_only'], barModeExtra: ['none','watts','turbo','both'], powerProfileSync: ['off','both','from_profile','to_profile'],
   fanPillTrendMetric: ['temperature','rpm'], fanPillMirrorStyle: ['full','icons','order'], fanPillSeparator: ['dot','boxes','none'],
   fanPillAccent: ['primary','secondary','tertiary'], fanPillAutoHide: ['off','idle','cool'],
   desktopMainReading: ['rpm','temperature'], desktopFanAccent: ['primary','secondary','tertiary'], desktopClickAction: ['panel','none']
