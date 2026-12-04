@@ -2,6 +2,11 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
+## 2.1.1 – 2026-12-04
+
+### Fixed
+- The history widget drew stair steps and a jagged GPU line. Both lines are now smooth curves, with a soft fill under the CPU.
+
 ## 2.1.0 – 2026-12-04
 
 ### Added

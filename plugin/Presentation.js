@@ -217,6 +217,20 @@ function sparkPoints(values, width, height, padTop, padBottom, minimumSpan) {
 }
 
 // Catmull-Rom curve through the points as an SVG path.
+// History line on a shared scale: readings smoothed like sparkPoints (±3 samples), gaps dropped, x from time.
+function historyPoints(series, width, height, lo, hi, t0, t1) {
+    if (!series) return [];
+    var pts = [], n = series.values.length;
+    for (var i = 0; i < n; i++) {
+        if (series.values[i] === null) continue;
+        var sum = 0, count = 0;
+        for (var j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++)
+            if (series.values[j] !== null) { sum += series.values[j]; count++; }
+        pts.push([(series.times[i] - t0) / Math.max(1, t1 - t0) * width, height - (sum / count - lo) / Math.max(1e-6, hi - lo) * height]);
+    }
+    return pts;
+}
+
 function sparkPath(points) {
     if (!points || points.length < 2) return "";
     var d = "M" + points[0][0].toFixed(1) + " " + points[0][1].toFixed(1);

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Common
 import qs.DCommon.Widgets
 import "../Model.js" as Model
@@ -39,41 +40,49 @@ Item {
             }
         }
     }
-    Canvas {
+    Item {
         id: plot
         objectName: "historyPlot"
         x: root.pad; y: legend.y + legend.height + Theme.spacingM
         width: root.width - root.pad * 2
         height: Math.max(0, caption.y - y - Theme.spacingS)
-        property var data: [root.cpu, root.gpu, root.both]
-        onDataChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.reset();
-            var range = root.both;
-            if (!range) return;
-            var span = Math.max(range.max - range.min, root.metric === "rpm" ? 400 : 6);
-            var lo = range.min - span * 0.1, hi = range.min + span * 1.1;
-            var t0 = range.times[0], t1 = Math.max(t0 + 1, range.times[range.times.length - 1]);
-            function line(series, alpha) {
-                if (!series) return;
-                ctx.beginPath();
-                var open = false;
-                for (var i = 0; i < series.values.length; i++) {
-                    var v = series.values[i];
-                    if (v === null) { open = false; continue; }
-                    var x = (series.times[i] - t0) / (t1 - t0) * width, y = height - (v - lo) / (hi - lo) * height;
-                    if (open) ctx.lineTo(x, y); else { ctx.moveTo(x, y); open = true; }
+        // Shared scale with a little headroom, so both lines sit inside the card and a flat stretch isn't magnified.
+        readonly property var range: root.both
+        readonly property real span: range ? Math.max(range.max - range.min, root.metric === "rpm" ? 600 : 10) : 1
+        readonly property real lo: range ? (range.max + range.min) / 2 - span * 0.6 : 0
+        readonly property real hi: range ? (range.max + range.min) / 2 + span * 0.6 : 1
+        readonly property real t0: range ? range.times[0] : 0
+        readonly property real t1: range ? range.times[range.times.length - 1] : 1
+        readonly property string cpuPath: Presentation.sparkPath(Presentation.historyPoints(root.cpu, width, height, lo, hi, t0, t1))
+        readonly property string gpuPath: Presentation.sparkPath(Presentation.historyPoints(root.gpu, width, height, lo, hi, t0, t1))
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: LinearGradient {
+                    x1: 0; y1: 0; x2: 0; y2: plot.height
+                    GradientStop { position: 0; color: Theme.withAlpha(root.contentColor, 0.26) }
+                    GradientStop { position: 1; color: Theme.withAlpha(root.contentColor, 0.0) }
                 }
-                ctx.strokeStyle = Theme.withAlpha(root.contentColor, alpha);
-                ctx.lineWidth = 2.5;
-                ctx.lineJoin = "round"; ctx.lineCap = "round";
-                ctx.stroke();
+                PathSvg { path: plot.cpuPath === "" ? "" : plot.cpuPath + " L" + plot.width.toFixed(1) + " " + plot.height.toFixed(1) + " L0 " + plot.height.toFixed(1) + " Z" }
             }
-            line(root.gpu, 0.5);
-            line(root.cpu, 1);
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Theme.withAlpha(root.contentColor, 0.5)
+                strokeWidth: 2
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: plot.gpuPath }
+            }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.contentColor
+                strokeWidth: 3
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: plot.cpuPath }
+            }
         }
     }
     StyledText {

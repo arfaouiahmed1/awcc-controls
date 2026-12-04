@@ -228,3 +228,14 @@ test('history caption says how far back the line goes and its range', () => {
   assert.equal(P.historyCaption({times: [0], min: 1200, max: 2400}, 'rpm', 10000, {}), '1 min \u00b7 1200\u20132400 rpm');
   assert.equal(P.historyCaption(null, 'rpm', 0, {}), '');
 });
+
+test('history points share one scale, smooth single-step jitter and skip gaps', () => {
+  const P = presentation();
+  const series = {times: [0, 10, 20, 30, 40], values: [44, 45, null, 44, 45]};
+  const pts = JSON.parse(JSON.stringify(P.historyPoints(series, 100, 50, 40, 50, 0, 40)));
+  assert.equal(pts.length, 4, 'the gap is skipped');
+  assert.equal(pts[0][0], 0); assert.equal(pts[3][0], 100);
+  const ys = pts.map(p => p[1]);
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 2, 'a 1-degree wiggle is smoothed flat: ' + ys);
+  assert.deepEqual(JSON.parse(JSON.stringify(P.historyPoints(null, 1, 1, 0, 1, 0, 1))), []);
+});
