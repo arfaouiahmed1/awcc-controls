@@ -27,7 +27,7 @@ visual = "--visual" in sys.argv
 startup = fixture == "startup"
 fan_options = fixture == "fan-options"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from shell_env import shell_source, shot_dir, run_in_scratchpad
+from shell_env import shell_source, shot_dir, run_in_scratchpad, headless_compositor
 
 source = shell_source()
 shots = shot_dir()
@@ -82,12 +82,13 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
         env.pop(key, None)
     if startup:
         env["PATH"] = "/nonexistent-dell-startup-fixture"
+    # Screenshot fixtures render in a private headless compositor: steady frames, nothing on your screen.
     show = visual or fixture in ("native-visuals", "glyphs", "settings-shots")
-    result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=(150 if fan_options else 25), show=show)
-    # shortcut: a freshly shown scratchpad sometimes never sends the first frame, so a screenshot run
-    # that times out is tried once more; drop this if it ever hides a real failure.
-    if show and "DELL_SMOKE_PASS" not in result.stdout + result.stderr and "timeout" in result.stdout + result.stderr:
-        result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=25, show=show)
+    if show and shutil.which("labwc"):
+        with headless_compositor() as display:
+            result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], dict(env, WAYLAND_DISPLAY=display), timeout=60)
+    else:
+        result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], env, timeout=(150 if fan_options else 25), show=show)
     output = result.stdout + result.stderr
     print(output)
     print("Runner exit:", result.returncode)

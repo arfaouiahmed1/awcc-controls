@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Shapes
-import QtQuick.Window
 import qs.Common
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
@@ -30,24 +29,24 @@ Item {
     })
     // The drawn glyph trails `mode`: the old one tips away and shrinks, the new one springs in.
     property string shown: mode
-    readonly property bool onScreen: root.Window?.window?.visible !== false
-    readonly property bool animated: onScreen && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
+    // A function, not a binding: bindings on shared singletons log errors while a glyph is torn down.
+    function animated() { return visible && !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None; }
     readonly property var current: paths[shown] ?? null
     onModeChanged: {
         if (mode === shown) return;
-        if (!animated || !visible) { shown = mode; return; }
+        if (!animated()) { shown = mode; return; }
         swap.restart();
     }
     SequentialAnimation {
         id: swap
         ParallelAnimation {
             NumberAnimation { target: glyph; property: "scale"; to: 0.15; duration: 110; easing.type: Easing.InCubic }
-            NumberAnimation { target: glyph; property: "turn"; to: -70; duration: 110; easing.type: Easing.InCubic }
+            NumberAnimation { target: glyph; property: "rotation"; to: -70; duration: 110; easing.type: Easing.InCubic }
         }
-        ScriptAction { script: { root.shown = root.mode; glyph.turn = 70; } }
+        ScriptAction { script: { root.shown = root.mode; glyph.rotation = 70; } }
         ParallelAnimation {
             NumberAnimation { target: glyph; property: "scale"; to: 1; duration: 360; easing.type: Easing.OutBack; easing.overshoot: 2.0 }
-            NumberAnimation { target: glyph; property: "turn"; to: 0; duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+            NumberAnimation { target: glyph; property: "rotation"; to: 0; duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.5 }
         }
     }
     implicitWidth: size
@@ -56,10 +55,8 @@ Item {
     height: size
     Item {
         id: glyph
-        property real turn: 0
         anchors.fill: parent
         transformOrigin: Item.Center
-        rotation: glyph.turn || 0
         scale: 1
         Shape {
             visible: root.current !== null
@@ -68,7 +65,6 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 fillColor: root.color
-                Behavior on fillColor { enabled: root.animated; DC.DColorAnim {} }
                 // A same-colour rounded outline softens every corner and thickens thin parts (M3 Expressive).
                 strokeColor: root.color
                 strokeWidth: 1.2
@@ -85,6 +81,5 @@ Item {
         name: root.fallback
         size: root.size
         color: root.color
-        Behavior on color { enabled: root.animated; DC.DColorAnim {} }
     }
 }

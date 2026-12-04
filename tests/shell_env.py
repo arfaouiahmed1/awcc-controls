@@ -95,3 +95,34 @@ def run_in_scratchpad(argv, env, timeout, show=False):
         if opened and scratchpad_open():
             toggle()
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def headless_compositor():
+    """A private headless labwc; yields its WAYLAND_DISPLAY (an absolute socket path)."""
+    import subprocess, time
+    runtime = Path(tempfile.mkdtemp(prefix="dell-wl-"))
+    runtime.chmod(0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), WLR_BACKENDS="headless", WLR_LIBINPUT_NO_DEVICES="1", WLR_RENDERER="pixman")
+    env.pop("WAYLAND_DISPLAY", None)
+    compositor = subprocess.Popen(["labwc"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            sockets = [p for p in runtime.glob("wayland-*") if not p.name.endswith(".lock")]
+            if sockets:
+                break
+            time.sleep(0.1)
+        if not sockets:
+            raise RuntimeError("headless labwc did not start")
+        yield str(sockets[0])
+    finally:
+        compositor.terminate()
+        try:
+            compositor.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            compositor.kill()
+        import shutil
+        shutil.rmtree(runtime, ignore_errors=True)

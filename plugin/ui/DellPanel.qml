@@ -142,9 +142,9 @@ FocusScope {
                         width:parent.width
                         readonly property var order:["Battery Saver","Quiet","Balanced","Performance","Custom"]
                         currentIndex:order.indexOf(root.identity?.mode)
-                        // Custom needs CPU tuning, so it is offered only while tuning is on.
-                        model:[{text:"Battery Saver",mode:"Battery Saver",value:"battery"},{text:"Quiet",mode:"Quiet",value:"quiet"},{text:"Balanced",mode:"Balanced",value:"balanced"},{text:"Performance",mode:"Performance",value:"performance"}]
-                            .concat(root.service?.tuningOn ? [{text:"Custom",mode:"Custom",value:"custom"}] : [])
+                        model:[{text:"Battery Saver",mode:"Battery Saver",value:"battery"},{text:"Quiet",mode:"Quiet",value:"quiet"},{text:"Balanced",mode:"Balanced",value:"balanced"},{text:"Performance",mode:"Performance",value:"performance"},{text:"Custom",mode:"Custom",value:"custom"}]
+                        // Custom needs CPU tuning; hiding the tile (not rebuilding the list) keeps the other tiles alive.
+                        customShown:root.service?.tuningOn ?? false
                         controlsEnabled:(root.service?.canAct??false)&&root.service?.identity?.mode!=="G-Mode"
                         customSelected:root.customActive
                         customEnabled:(root.service?.canAct??false)&&root.identity?.mode!=="G-Mode"&&!!root.service?.customPolicy?.available

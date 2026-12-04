@@ -14,13 +14,14 @@ Item {
     property bool gmodeEnabled: true
     property bool customSelected: false
     property bool customEnabled: true
+    property bool customShown: true
     signal gmodeActivated()
     function focusGMode() { gcell.forceActiveFocus(Qt.OtherFocusReason); }
     readonly property bool arrowKeysSelect: false
     readonly property bool motionOk: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     FontMetrics {id:labels;font.family:DC.Style.fontFor("ui");font.pixelSize:Theme.fontSizeSmall;font.weight:Font.Bold}
     readonly property real minimumCell: labels.advanceWidth("Battery Saver") + Theme.iconSizeSmall + Theme.spacingS + Theme.spacingM * 2
-    readonly property int totalCells: model.length + 1
+    readonly property int totalCells: model.length + 1 - (customShown ? 0 : 1)
     readonly property int columns: width >= minimumCell * 3 + grid.spacing * 2 ? 3
         : width >= minimumCell * 2 + grid.spacing ? 2 : 1
     readonly property real rowHeight: Math.max(44, Theme.buttonHeightS)
@@ -30,6 +31,9 @@ Item {
     function requestFocus(backwards, reason) { focusItem(Math.max(0, currentIndex)); }
     function focusItem(index) {
         var clamped = Math.max(0, Math.min(root.model.length, index));
+        // A hidden Custom tile is skipped: moving right lands on G-Mode, moving left on the tile before it.
+        if (!root.customShown && root.model[clamped]?.mode === "Custom")
+            clamped = repeater.itemAt(clamped - 1)?.activeFocus ? root.model.length : clamped - 1;
         if (clamped === root.model.length) { gcell.forceActiveFocus(Qt.TabFocusReason); return; }
         var item = repeater.itemAt(clamped);
         if (item) item.forceActiveFocus(Qt.TabFocusReason);
@@ -48,6 +52,7 @@ Item {
                 readonly property bool selected: root.currentIndex === index
                 readonly property bool live: modelData.mode === "Custom" ? root.customEnabled : root.controlsEnabled
                 objectName: modelData.mode === "Custom" ? "openCustom" : ""
+                visible: modelData.mode !== "Custom" || root.customShown
                 readonly property int rowCells: Math.min(root.columns, root.totalCells - Math.floor(index / root.columns) * root.columns)
                 width: (root.width - grid.spacing * (rowCells - 1)) / rowCells
                 height: root.rowHeight
@@ -119,7 +124,8 @@ Item {
         Item {
             id: gcell
             objectName: "gmodeAction"
-            readonly property int rowIndex: root.model.length
+            // G-Mode's place in the grid counts only visible tiles.
+            readonly property int rowIndex: root.totalCells - 1
             readonly property int rowCells: Math.min(root.columns, root.totalCells - Math.floor(rowIndex / root.columns) * root.columns)
             width: (root.width - grid.spacing * (rowCells - 1)) / rowCells
             height: root.rowHeight
@@ -135,7 +141,7 @@ Item {
             function click() { if (live) root.gmodeActivated(); }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { click(); event.accepted = true; }
-                else if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) { root.focusItem(rowIndex - 1); event.accepted = true; }
+                else if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) { root.focusItem(root.model.length - 1); event.accepted = true; }
             }
             Rectangle {
                 id: gface
