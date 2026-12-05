@@ -10,7 +10,7 @@ function bounded(value, minimum, maximum, fallback) {
 
 // Every stored preference. Anything else found in a user's settings (older keys) is ignored.
 var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation", "panelGraph",
-    "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showTurboControls", "showTurboChip", "showEyebrow",
+    "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showCpuDetails", "showIgpu", "fanPillIgpu", "showTurboControls", "showTurboChip", "showEyebrow",
     "barDisplay", "barModeExtra", "barPillTextSize", "showStatusBadge", "osdEnabled",
     "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillTemperature",
     "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
@@ -71,7 +71,7 @@ function options(source, hostCompact) {
     };
     for (var off of ["fanPillShowUsage", "fanPillTrend", "fanPillIcons", "desktopShowChip"])
         result[off] = flag(s[off], false);
-    for (var on of ["showLogo", "fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showTurboControls", "showTurboChip",
+    for (var on of ["showLogo", "fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showCpuDetails", "showIgpu", "fanPillIgpu", "showTurboControls", "showTurboChip",
                     "showEyebrow", "showStatusBadge", "osdEnabled", "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm",
                     "fanPillShowUnit", "fanPillTemperature", "desktopShowTemperature", "desktopShowTrend"])
         result[on] = flag(s[on], true);
@@ -165,6 +165,7 @@ function tempText(celsius, source, withUnit) {
 function historyCaption(series, metric, now, source) {
     if (!series || !series.times.length) return "";
     var minutes = Math.max(1, Math.min(30, Math.round((now - series.times[0]) / 60000)));
+    if (metric === "rpm" && series.max === 0) return minutes + " min \u00b7 stopped";
     var range = metric === "rpm" ? Math.round(series.min) + "\u2013" + Math.round(series.max) + " rpm"
         : tempText(series.min, source, false) + "\u2013" + tempText(series.max, source, false);
     return minutes + " min \u00b7 " + range;
@@ -201,18 +202,53 @@ function modeExtra(source, watts, turbo) {
 
 // ---- Trend lines ----------------------------------------------------------------------------------
 // Averages neighbours, scales to the box and returns [x, y] points; flat data sits mid-box.
-function sparkPoints(values, width, height, padTop, padBottom, minimumSpan) {
-    var raw = values || [], n = raw.length, v = [];
+// How many neighbours on each side a point is averaged with: none for a short history (a few points would
+// average flat while the caption shows the real range), up to 3 once there are 18 or more.
+function smoothRadius(n) {
+    return Math.min(3, Math.floor(n / 6));
+}
+
+// The panel graph's fixed scale. Fan speed: 0 to the fan's top speed (0%–100%), so a stopped fan lies on the floor.
+// Temperature: 30° to the temp wall, stretched to fit a reading outside that.
+function graphScale(metric, values, maxRpm, wallC, source) {
+    var real = (values || []).filter(function(v) { return typeof v === "number" && isFinite(v); });
+    if (metric === "rpm") {
+        var known = typeof maxRpm === "number" && maxRpm > 0;
+        var top = known ? maxRpm : Math.max(6000, Math.max.apply(null, real.concat([0])));
+        return {lo: 0, hi: top, loLabel: known ? "0%" : "0", hiLabel: known ? "100%" : String(Math.round(top))};
+    }
+    var wall = typeof wallC === "number" && wallC > 0 ? wallC : 90;
+    var lo = Math.min(30, Math.floor(Math.min.apply(null, real.concat([30])))), hi = Math.max(wall, Math.ceil(Math.max.apply(null, real.concat([0]))));
+    return {lo: lo, hi: hi, loLabel: tempText(lo, source, false), hiLabel: tempText(hi, source, false)};
+}
+
+// Panel header: what the laptop is doing right now. Unknown parts drop out instead of showing a placeholder.
+function headerStatus(mode, cpuW, gpuW, battery) {
+    var parts = [];
+    if (mode) parts.push(mode);
+    if (typeof cpuW === "number" && isFinite(cpuW)) parts.push(Math.round(cpuW + (typeof gpuW === "number" && isFinite(gpuW) ? gpuW : 0)) + " W");
+    if (battery && battery.available) {
+        var pct = battery.level > 0 ? Math.round(battery.level) + "%" : "";
+        parts.push(battery.pluggedIn ? (battery.charging && pct ? "Charging " + pct : "Plugged in") : pct ? "Battery " + pct : "On battery");
+    }
+    return parts.join(" \u00b7 ");
+}
+
+// Without lo and hi the line fits its own range (at least minimumSpan tall); with them it uses that fixed scale.
+function sparkPoints(values, width, height, padTop, padBottom, minimumSpan, lo, hi) {
+    var raw = values || [], n = raw.length, v = [], r = smoothRadius(n);
     for (var i = 0; i < n; i++) {
         var sum = 0, count = 0;
-        for (var j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { sum += raw[j]; count++; }
+        for (var j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { sum += raw[j]; count++; }
         v.push(sum / count);
     }
     if (n === 0) return [];
-    var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
-    var span = Math.max(hi - lo, minimumSpan || 8), base = (hi + lo) / 2 - span / 2;
+    var fixed = typeof lo === "number" && typeof hi === "number" && hi > lo;
+    var vlo = Math.min.apply(null, v), vhi = Math.max.apply(null, v);
+    var span = fixed ? hi - lo : Math.max(vhi - vlo, minimumSpan || 8), base = fixed ? lo : (vhi + vlo) / 2 - span / 2;
     var top = padTop, bottom = height - padBottom, pts = [];
-    for (var k = 0; k < n; k++) pts.push([k / Math.max(1, n - 1) * width, bottom - (v[k] - base) / span * (bottom - top)]);
+    for (var k = 0; k < n; k++)
+        pts.push([k / Math.max(1, n - 1) * width, Math.max(top, Math.min(bottom, bottom - (v[k] - base) / span * (bottom - top)))]);
     return pts;
 }
 
@@ -223,8 +259,8 @@ function historyPoints(series, width, height, lo, hi, t0, t1) {
     var pts = [], n = series.values.length;
     for (var i = 0; i < n; i++) {
         if (series.values[i] === null) continue;
-        var sum = 0, count = 0;
-        for (var j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++)
+        var sum = 0, count = 0, r = smoothRadius(n);
+        for (var j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++)
             if (series.values[j] !== null) { sum += series.values[j]; count++; }
         pts.push([(series.times[i] - t0) / Math.max(1, t1 - t0) * width, height - (sum / count - lo) / Math.max(1e-6, hi - lo) * height]);
     }

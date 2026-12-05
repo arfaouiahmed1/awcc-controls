@@ -16,8 +16,8 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Panel density | follow DMS, comfortable, compact | follow DMS |
 | Type style | expressive, restrained | expressive |
 | Spinning fans | on / off (panel, bar and desktop) | on |
-| Power and VRAM, GPU utilization, Thermal limit, Board temperatures | on / off | on |
-| CPU turbo controls, Turbo status, Section label | on / off | on |
+| Power and VRAM, Integrated GPU, GPU load and clock, CPU load, clock and memory, Thermal limit, Board temperatures | on / off | on |
+| CPU turbo controls, Turbo status, Live status (mode, power draw, battery) | on / off | on |
 
 ## Bar
 
@@ -59,6 +59,7 @@ Links thermal modes to power-profiles-daemon, the power saver / balanced / perfo
 | Fan icon colour | primary, secondary, tertiary | primary |
 | In each pill | fan icon, name, speed, RPM unit, temperature, usage, trend line | icon, name, speed, unit, temperature |
 | Trend line follows | temperature, fan speed | temperature |
+| Integrated GPU while asleep | on / off (the GPU pill shows the integrated GPU's load while NVIDIA sleeps) | on |
 | Auto-hide | always show, while the fan is stopped, while cool | always show |
 | Cool means below | 30–80 °C | 55 |
 

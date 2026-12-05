@@ -33,6 +33,9 @@ Item {
     readonly property bool rpmOk: rpm >= 0
     // A sleeping dGPU has no load or GPU temperature to show; the pill says so instead of printing 0%.
     readonly property bool asleep: !cpu && (controller?.gpuAsleep ?? false)
+    // While the dGPU sleeps the built-in GPU is doing the work: its load takes the pill's place, if wanted.
+    readonly property var igpuLoad: asleep && opts.fanPillIgpu && controller?.snapshot?.igpu_present === true
+        ? (controller?.metricNumber?.("igpu_load_pct") ?? null) : null
     readonly property var opts: Presentation.options(shared, false)
     // Both fans follow one shared accent role, so the CPU and GPU chips always match.
     readonly property color accent: opts.fanPillAccent === "secondary" ? Theme.secondary
@@ -303,7 +306,8 @@ Item {
         }
     }
     readonly property string tooltip: asleep
-        ? "GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\nBoard sensor near the GPU: "
+        ? "GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\n"
+            + (igpuLoad === null ? "" : "Integrated GPU: " + Presentation.usageText(igpuLoad) + " load\n") + "Board sensor near the GPU: "
             + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "unavailable") + " · fan " + (rpm === 0 ? "stopped" : rpmOk ? rpm + " RPM" : "unavailable")
         : deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
         + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the panel"
@@ -418,9 +422,9 @@ Item {
                 Accessible.ignored: true
             }
             StyledText {
-                visible: root.opts.fanPillShowLabel
+                visible: root.opts.fanPillShowLabel || root.igpuLoad !== null
                 anchors.verticalCenter: parent.verticalCenter
-                text: "GPU"
+                text: root.igpuLoad === null ? "GPU" : "iGPU"
                 font.pixelSize: root.textSize
                 font.weight: Font.DemiBold
                 color: root.textColor
@@ -428,8 +432,10 @@ Item {
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Asleep"
+                objectName: "asleepValue"
+                text: root.igpuLoad === null ? "Asleep" : Presentation.usageText(root.igpuLoad)
                 font.pixelSize: root.textSize
+                font.features: ({tnum: 1})
                 color: Theme.surfaceVariantText
                 LayoutMirroring.enabled: false
             }
@@ -439,7 +445,8 @@ Item {
             cursorShape: Qt.ArrowCursor
             stateColor: "transparent"
             enableRipple: false
-            tooltipText: root.tooltip
+            // No hover tooltip: it covered the readings it repeated. Screen readers still get the text.
+            Accessible.description: root.tooltip
         }
       }
     }

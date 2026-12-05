@@ -9,6 +9,8 @@ import "../FanCurve.js" as Curve
 Column {
     id: root
     required property var service
+    // The panel lowers this (down to 90) when the screen is short, so Custom fits without scrolling.
+    property real graphHeight: 130
     property var fanCurve: null
     property string fan: "cpu"
     // The CPU's temperature wall: the CPU never gets hotter, so curve points past it never apply.
@@ -198,7 +200,7 @@ Column {
         objectName: "fanCurveGraph"
         visible: root.fanMode === "curve"
         width: parent.width
-        height: 130
+        height: root.graphHeight
         readonly property real padL: 42
         readonly property real padB: 18
         readonly property real plotW: width - padL - 8

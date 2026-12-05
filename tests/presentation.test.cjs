@@ -13,7 +13,7 @@ function presentation() {
 }
 
 // Every stored setting: its default, values it accepts, and junk that must fall back to the default.
-const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showBoardTemps','showTurboControls','showTurboChip','showEyebrow',
+const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showBoardTemps','showCpuDetails','showIgpu','fanPillIgpu','showTurboControls','showTurboChip','showEyebrow',
   'showStatusBadge','osdEnabled','fanPillShowIcon','fanPillShowLabel','fanPillShowRpm','fanPillShowUnit','fanPillTemperature',
   'desktopShowTemperature','desktopShowTrend','fanPillMirrorGpu'];
 const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowChip','fanPillMirrorCpu'];
@@ -198,6 +198,10 @@ test('usage text and the dial progress never invent a reading', () => {
   assert.equal(P.rpmProgress(2000, 4000), 0.5);
   assert.equal(P.rpmProgress(3000, 0), 0.5);
   assert.equal(P.fanPercent(2150, 4300), 50);
+  assert.deepEqual([0, 5, 6, 11, 12, 18, 60].map(P.smoothRadius), [0, 0, 1, 1, 2, 3, 3]);
+  // Six points (the first minute) are drawn raw: the line spans the full range, not a flattened average.
+  const early = P.sparkPoints([60, 50, 50, 50, 50, 50], 50, 20, 0, 0, 1).map(p => p[1]);
+  assert.equal(Math.max(...early) - Math.min(...early), 20);
   assert.equal(P.fanPercent(0, 4000), 0);
   assert.equal(P.fanPercent(4600, 4300), 100);
   for (const [rpm, max] of [[null, 4000], [2000, null], [2000, 0], [-1, 4000], [NaN, 4000]]) assert.equal(P.fanPercent(rpm, max), null);
@@ -235,13 +239,33 @@ test('history caption says how far back the line goes and its range', () => {
   assert.equal(P.historyCaption(null, 'rpm', 0, {}), '');
 });
 
-test('history points share one scale, smooth single-step jitter and skip gaps', () => {
+test('history points share one scale, smooth single-step jitter once there is history, and skip gaps', () => {
   const P = presentation();
   const series = {times: [0, 10, 20, 30, 40], values: [44, 45, null, 44, 45]};
   const pts = JSON.parse(JSON.stringify(P.historyPoints(series, 100, 50, 40, 50, 0, 40)));
   assert.equal(pts.length, 4, 'the gap is skipped');
   assert.equal(pts[0][0], 0); assert.equal(pts[3][0], 100);
-  const ys = pts.map(p => p[1]);
+  const long = {times: [...Array(24).keys()].map(i => i * 10), values: [...Array(24).keys()].map(i => 44 + i % 2)};
+  const ys = JSON.parse(JSON.stringify(P.historyPoints(long, 100, 50, 40, 50, 0, 230))).slice(3, -3).map(p => p[1]);
   assert.ok(Math.max(...ys) - Math.min(...ys) < 2, 'a 1-degree wiggle is smoothed flat: ' + ys);
   assert.deepEqual(JSON.parse(JSON.stringify(P.historyPoints(null, 1, 1, 0, 1, 0, 1))), []);
+});
+
+test('graphs use a fixed scale: 0-100% of the fan max, and at least 30 to the temp wall', () => {
+  const P = presentation();
+  const fan = P.graphScale('rpm', [0, 0, 0], 4000, 80, {});
+  assert.deepEqual([fan.lo, fan.hi, fan.loLabel, fan.hiLabel], [0, 4000, '0%', '100%']);
+  assert.equal(P.graphScale('rpm', [7000], 0, 80, {}).hi, 7000, 'no known max: the scale grows to fit');
+  const temp = P.graphScale('temperature', [52, 61], 0, 85, {});
+  assert.deepEqual([temp.lo, temp.hi], [30, 85]);
+  assert.deepEqual([P.graphScale('temperature', [24, 97], 0, 85, {}).lo, P.graphScale('temperature', [24, 97], 0, 85, {}).hi], [24, 97]);
+  assert.equal(P.historyCaption({times: [0], min: 0, max: 0}, 'rpm', 120000, {}), '2 min · stopped');
+});
+
+test('the header status drops what it does not know', () => {
+  const P = presentation();
+  assert.equal(P.headerStatus('Balanced', 24.6, 18, {available: true, level: 80, pluggedIn: true, charging: true}), 'Balanced \u00b7 43 W \u00b7 Charging 80%');
+  assert.equal(P.headerStatus('Quiet', 9.2, null, {available: true, level: 64, pluggedIn: false}), 'Quiet \u00b7 9 W \u00b7 Battery 64%');
+  assert.equal(P.headerStatus('Quiet', null, null, {available: true, level: 90, pluggedIn: true, charging: false}), 'Quiet \u00b7 Plugged in');
+  assert.equal(P.headerStatus('', null, null, {available: false}), '');
 });

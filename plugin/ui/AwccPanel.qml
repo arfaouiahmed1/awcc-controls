@@ -24,9 +24,12 @@ FocusScope {
     readonly property var options:Presentation.options(settings,DC.Style.densityLevel<0)
     readonly property var identity:service?.displayIdentity??null
     readonly property string statusText:service?.error ? service.error : (service?.stale&&!service?.busy&&!service?.pending ? "Dell controller isn't responding" : "")
-    // Custom's fan curve needs more room; AwccControls.qml grows the popout to match.
-    readonly property int maxHeight:service?.displayIdentity?.mode==="Custom"?960:690
+    // As tall as the screen allows, the way DMS's own popouts size themselves, so the panel never scrolls on a normal screen.
+    readonly property int maxHeight:Math.max(480,(root.Window.window?.screen?.height??Screen.height)-Theme.barHeight-Theme.spacingXL*2)
     implicitHeight:Math.min(body.implicitHeight,maxHeight-PopoutMetrics.contentPadding*2)
+    // The fan curve shrinks (130 to 90 px) before the panel scrolls; set imperatively, since it feeds body's height.
+    property real curveHeight:130
+    function fitCurve(){var room=maxHeight-PopoutMetrics.contentPadding*2,natural=body.implicitHeight-curveHeight+130;curveHeight=Math.max(90,Math.min(130,130-(natural-room)));}
     height:implicitHeight
     Accessible.role:Accessible.Pane
     Accessible.name:"AWCC Controls"
@@ -88,6 +91,7 @@ FocusScope {
         Column {
             id:body
             width:viewport.width
+            onImplicitHeightChanged:Qt.callLater(root.fitCurve)
             spacing:root.options.compact?Theme.spacingXS:Theme.spacingS
             Item {
                 id:header
@@ -123,7 +127,9 @@ FocusScope {
                     anchors.right:parent.right
                     anchors.baseline:brandTitle.baseline
                     visible:root.options.showEyebrow
-                    text:"Thermal controls"
+                    text:Presentation.headerStatus(root.identity?.mode??"",root.service?.metricNumber?.("cpu_power_w")??null,root.service?.metricNumber?.("gpu_power_w")??null,
+                        {available:BatteryService.batteryAvailable,level:BatteryService.batteryLevel,pluggedIn:BatteryService.isPluggedIn,charging:BatteryService.isCharging})
+                    font.features:({tnum:1})
                     font.pixelSize:Theme.fontSizeSmall
                     font.weight:Font.Medium
                     color:Theme.surfaceVariantText
@@ -133,7 +139,8 @@ FocusScope {
             Column {
                 width:parent.width
                 spacing:root.options.compact?Theme.spacingXS:Theme.spacingS
-                Local.AwccThermalDeck {id:deck;objectName:"thermalDeck";width:parent.width;service:root.service;settings:root.settings;paused:root.paused}
+                Local.AwccThermalDeck {id:deck;objectName:"thermalDeck";width:parent.width;service:root.service;settings:root.settings;paused:root.paused
+                    onGraphPicked: value => root.pluginService?.savePluginData?.("awccControls", "panelGraph", value)}
                 Column {
                     width:parent.width
                     spacing:Theme.spacingXS
@@ -177,6 +184,7 @@ FocusScope {
                     sourceComponent:Component {
                         Local.AwccCustomControl {
                             service:root.service
+                            curveHeight:root.curveHeight
                             onApplyRequested:policy=>root.service.act("custom",policy)
                         }
                     }

@@ -86,17 +86,18 @@ ShellRoot {
                     check(root.actions.length===1,"selecting the active Custom tile again dispatches nothing");
                     var editor=loader.item;
                     var cleanHeight=editor.height;
-                    check(named(editor,"applyCustom").visible&&!named(editor,"applyCustom").enabled,"Apply stays inline and disabled while clean and managed");
-                    check(named(editor,"resetCustom").visible&&!named(editor,"resetCustom").enabled,"Reset stays inline and disabled while clean");
+                    check(!named(editor,"applyCustom")&&!named(editor,"resetCustom"),"no Apply or Reset buttons: edits apply on their own");
                     named(editor,"customPowerSlider").forceActiveFocus(Qt.TabFocusReason);
                     named(editor,"customPowerSlider").stepBy(-1);
                     editor.editTarget(85);
                     check(editor.height===cleanHeight,"editing sliders causes zero vertical height jump");
-                    check(editor.draft.power_w===44&&editor.dirty&&named(editor,"applyCustom").enabled&&named(editor,"resetCustom").enabled,"slider edits enable Reset and Apply");
+                    check(root.actions.length===2&&JSON.stringify(root.actions[1].value)===JSON.stringify({power_w:44,target_c:90}),"a key press on a slider applies at once, without an Apply button");
+                    check(editor.dirty&&editor.draft.target_c===85,"an edit made while applying stays in the draft");
+                    root.actions=root.actions.slice(0,1);service.pending=false;
                     service.customPolicy=policy({power_w:45,target_c:90},true);
                     check(editor.draft.power_w===44&&root.actions.length===1,"poll keeps dirty draft");
-                    named(editor,"resetCustom").clicked();
-                    check(editor.draft.power_w===45&&editor.draft.target_c===90&&!editor.dirty,"Reset restores saved values without hardware writes");
+                    editor.discard();
+                    check(editor.draft.power_w===45&&editor.draft.target_c===90&&!editor.dirty,"discard restores saved values without hardware writes");
                     named(editor,"presetEco").apply();
                     check(root.actions.length===2&&JSON.stringify(root.actions[1])===JSON.stringify({kind:"custom",value:{power_w:25,target_c:75}}),"a preset applies in one click");
                     named(editor,"presetEco").apply();
@@ -113,23 +114,24 @@ ShellRoot {
                 } else if(root.step===3) {
                     var editor=loader.item;
                     editor.editPower(35);editor.editTarget(80);
-                    named(editor,"applyCustom").clicked();
+                    editor.commit();
                     check(root.actions.length===2&&JSON.stringify(root.actions[1])===JSON.stringify({kind:"custom",value:{power_w:35,target_c:80}}),"one explicit Custom payload");
-                    check(!named(editor,"applyCustom").enabled&&!named(editor,"resetCustom").enabled,"pending disables Apply and Reset so it cannot be sent twice");
+                    editor.commit();
+                    check(root.actions.length===2,"pending: the same edit is not sent twice");
                     service.pending=false;service.error="Injected verification failure";
                     service.customPolicy=policy({power_w:45,target_c:90},true);
-                    check(editor.draft.power_w===35&&editor.dirty&&named(editor,"applyCustom").enabled,"failure keeps the draft and enables Apply again");
+                    check(editor.draft.power_w===35&&editor.dirty&&editor.needsApply&&root.actions.length===2,"failure keeps the draft and does not retry on its own");
                 } else if(root.step===4) {
                     service.error="";service.customPolicy=policy({power_w:35,target_c:80},true);
                     check(named(panel,"presetGroup").currentIndex===4,"verified Custom selects its peer mode tile");
-                    check(!loader.item.dirty&&!named(loader.item,"applyCustom").enabled,"verified saved values settle the draft and disable Apply");
+                    check(!loader.item.dirty&&!loader.item.needsApply,"verified saved values settle the draft");
                     service.customPolicy=policy({power_w:35,target_c:80},false);
-                    check(named(loader.item,"applyCustom").enabled,"unmanaged firmware Custom enables Apply to establish a verified policy");
+                    check(loader.item.needsApply&&named(loader.item,"customStatus").text.indexOf("Unmanaged")===0,"unmanaged firmware Custom asks for a preset or slider to establish a verified policy");
                     panel.width=340;Theme.fontScale=2;SettingsData.reduceMotion=true;
                 } else if(root.step===5) {
                     var editor=loader.item;settle(editor);
                     check(editor.width===340,"narrow editor width");
-                    for(var key of ["customPowerSlider","customTargetSlider","resetCustom","applyCustom"]) {
+                    for(var key of ["customPowerSlider","customTargetSlider"]) {
                         var item=named(editor,key);var p=item.mapToItem(editor,0,0);
                         check(item.width<=340&&p.x+item.width<=340.5,"bounded controls at 200%: "+key+" x="+p.x+" w="+item.width+" editor="+editor.width);
                         check(item.height>=44,"accessible control target: "+key+" h="+item.height);
@@ -170,7 +172,7 @@ ShellRoot {
                     var turboRow=named(panel,"turboSection");
                     check(turboRow.visible,"leaving Custom brings the turbo row back");
                     check(viewport.contentHeight<=root.withEditor-root.editorHeight+turboRow.height+Theme.spacingM+1,"leaving Custom gives back the whole editor slot: before="+root.withEditor+" editor="+root.editorHeight+" after="+viewport.contentHeight);
-                    check(root.actions.length===2,"navigation and polling cause no extra actions");
+                    check(root.actions.length===2,"navigation and polling cause no extra actions: "+JSON.stringify(root.actions));
                     service.customPolicy={available:false,managed:false,saved:null,active:null,limits:null};
                 } else if(root.step===10) {
                     var tile=named(panel,"openCustom");
@@ -184,7 +186,7 @@ ShellRoot {
                     service.displayIdentity={mode:"Custom",turbo:"full"};
                     service.customPolicy={available:false,managed:false,saved:null,active:null,limits:null};
                 } else if(root.step===12) {
-                    check(loader.active&&!named(loader.item,"applyCustom").enabled,"missing capabilities disable Apply");
+                    check(loader.active&&!loader.item.canApply,"missing capabilities: edits cannot apply");
                     Theme.customThemeData=Object.assign({},Theme.currentThemeData,{primaryContainer:"#22509b",onPrimaryContainer:"#d9e3ff"});
                     Theme.currentTheme="custom";
                     Theme.onPrimaryContainer="#111111";

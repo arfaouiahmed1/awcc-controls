@@ -11,6 +11,8 @@ Rectangle {
     property string label: ""
     property string value: ""
     property color accent: Theme.primary
+    // One letter on the icon's corner, "i" or "d", when the laptop has both an integrated and a discrete GPU.
+    property string badge: ""
     readonly property string text: label + " " + value
     readonly property bool motionAllowed: !DC.Style.reduceMotion && DC.Style.currentAnimationSpeed !== DC.Style.AnimationSpeed.None
     implicitHeight: Math.max(46, textCol.implicitHeight + Theme.spacingXS * 2)
@@ -34,6 +36,22 @@ Rectangle {
             glyphScale: 0.56
             color: root.accent
             anchors.verticalCenter: parent.verticalCenter
+            Rectangle {
+                objectName: "statBadge"
+                visible: root.badge !== ""
+                x: parent.width - width * 0.7; y: parent.height - height * 0.8
+                width: 17; height: 17; radius: 8.5
+                color: root.accent
+                border.width: 1.5
+                border.color: Theme.surfaceContainerHigh
+                StyledText {
+                    anchors.centerIn: parent
+                    text: root.badge
+                    font.pixelSize: 11
+                    font.weight: Font.Black
+                    color: Theme.surfaceContainerHigh
+                }
+            }
         }
         Column {
             id: textCol

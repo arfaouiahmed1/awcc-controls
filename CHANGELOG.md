@@ -2,6 +2,27 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
+## Unreleased
+
+### Added
+- Fan speed shows its percentage of the fan's top speed, and the desktop dial fills to the real maximum.
+- Board temperatures in the panel: CPU and GPU voltage regulators, VRAM, ambient and battery, where the laptop has them.
+- Integrated GPU load, clock and power, for Intel and AMD. While the NVIDIA GPU sleeps, the GPU tab and the fan pill show the integrated GPU instead.
+- More panel cards: GPU clock, CPU load and clock, and memory. Each group can be turned off in Settings.
+- A dGPU | iGPU switch on the GPU tab when the laptop has both.
+- The trend graph has its own switch (off, temperature, fan) and shows its scale: 0–100% for fans, degrees for temperature.
+
+### Changed
+- The panel header shows live status (mode, power draw, plugged in or battery level) instead of "Thermal controls".
+- Panel cards sit on one aligned grid. With the graph off, the cards fill the space next to the reading.
+- The panel no longer scrolls on a 1080p screen: in Custom, the fan curve gets shorter when room runs out.
+- Custom has no Apply or Reset buttons: a slider applies when you let go of it, and a preset applies when you click it.
+- A stopped fan reads *Fan stopped* instead of 0 rpm · 0%.
+
+### Fixed
+- Hovering a fan pill no longer opens a tooltip over its own readings.
+- On some models (such as the G15 5530) G-Mode was reported as failed after switching. The read-back now checks the firmware directly when the kernel's answer disagrees.
+
 ## 2.1.2 – 2026-12-05
 
 ### Changed

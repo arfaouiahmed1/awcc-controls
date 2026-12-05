@@ -84,14 +84,16 @@ Item {
             {section:"Appearance & layout",key:"typeEmphasis",label:"Type style",description:"Heavy, wide sensor names with light numbers, or plainer headings.",kind:"select",choices:[{label:"Expressive",value:"expressive"},{label:"Restrained",value:"restrained"}]},
             {section:"Appearance & layout",key:"fanAnimation",label:"Spinning fans",description:"Fans in the panel, bar and desktop turn at their measured speed. They stop when covered, idle, or with reduced motion."},
             {section:"Telemetry cards",key:"showPowerLine",label:"Power and VRAM",description:"Show package/GPU power and graphics memory use."},
-            {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU utilization",description:"Show measured GPU activity beneath the instrument."},
+            {section:"Telemetry cards",key:"showIgpu",label:"Integrated GPU",description:"Show the built-in GPU's load, clock and power on the GPU tab, where the laptop has one."},
+            {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU load and clock",description:"Show how busy the graphics card is and its clock speed."},
+            {section:"Telemetry cards",key:"showCpuDetails",label:"CPU load, clock and memory",description:"Show CPU usage, average clock speed and memory in use on the CPU tab."},
             {section:"Telemetry cards",key:"showTccChip",label:"Thermal limit",description:"Show the active CPU temperature wall (TCC target). This does not change it."},
             {section:"Telemetry cards",key:"showBoardTemps",label:"Board temperatures",description:"Show the voltage regulator, VRAM, ambient and battery sensors, where the laptop has them."},
             {section:"Header & controls",key:"deviceName",label:"Device name",description:"The panel title. Leave it empty to use the model your laptop reports.",kind:"text"},
             {section:"Header & controls",key:"showLogo",label:"Alienware logo",description:"Show the Alienware logo next to the title, in black or white to match the theme."},
             {section:"Header & controls",key:"showTurboControls",label:"CPU turbo controls",description:"Show manual Off / Efficient / Full controls. Hiding them never changes policy."},
             {section:"Header & controls",key:"showTurboChip",label:"Turbo status",description:"Show the confirmed turbo policy alongside the readings."},
-            {section:"Header & controls",key:"showEyebrow",label:"Section label",description:"Show the small label above the panel title."}
+            {section:"Header & controls",key:"showEyebrow",label:"Live status",description:"Mode, power draw and battery next to the panel title."}
         ];
         if (category === "fan") {
             var showChips = [{key:"fanPillShowIcon",label:"Fan icon"},{key:"fanPillShowLabel",label:"Name"},{key:"fanPillShowRpm",label:"Speed"},
@@ -106,6 +108,7 @@ Item {
                 {kind:"header",label:"What to show"},
                 {kind:"chips",key:"show",label:"In each pill",description:"Pick what each pill shows. With nothing picked, the fan icon stays.",chips:showChips},
                 {key:"fanPillTrendMetric",label:"Trend line follows",description:"What the little line draws.",kind:"select",choices:[{label:"Temperature",value:"temperature"},{label:"Fan speed",value:"rpm"}]},
+                {key:"fanPillIgpu",label:"Integrated GPU while asleep",description:"While the NVIDIA card sleeps, the GPU pill shows the built-in GPU's load next to the moon."},
                 {kind:"header",label:"Visibility"},
                 {key:"fanPillAutoHide",label:"Auto-hide",description:"Hide a pill while its fan is stopped or the chip is cool. It comes back when the fan spins up or the temperature rises.",kind:"select",choices:[{label:"Always show",value:"off"},{label:"While the fan is stopped",value:"idle"},{label:"While cool",value:"cool"}]},
                 {key:"fanPillHideBelow",label:"Cool means below",description:"Set in °C. The pill returns 3 °C above this, so it does not flicker.",kind:"slider",minimum:30,maximum:80,unit:" °C"}

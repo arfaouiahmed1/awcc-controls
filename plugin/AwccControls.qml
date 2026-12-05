@@ -10,8 +10,8 @@ PluginComponent {
     id: root
     layerNamespacePlugin: "awccControls"
     popoutWidth: Presentation.options(settingsData,false).panelWidth
-    // Matches AwccPanel.maxHeight: taller in Custom, for the fan curve.
-    popoutHeight: controller?.displayIdentity?.mode === "Custom" ? 960 : 690
+    // Only the first frame: DMS then follows the panel's own height, which AwccPanel caps at the screen.
+    popoutHeight: 690
     // One plugin, three bar widgets. DMS sets variantId after creation for "awccControls:cpu" / "awccControls:gpu";
     // a bare "awccControls" entry (no variant) is the thermal-mode chip.
     property string variantId: ""

@@ -35,6 +35,31 @@ Rectangle {
     }
     onMainValueChanged: { if (histories[selectedSensor].length === 0) record(selectedSensor); }
     readonly property var options: Presentation.options(settings, DC.Style.densityLevel < 0)
+    // The switch in the hero's corner; the panel saves it as the Graph setting.
+    signal graphPicked(string value)
+    readonly property bool sideBySide: graph === "off" && width >= Theme.fontSizeMedium * 40
+    // An old backend says nothing about the dGPU: assume it is there, as before.
+    readonly property bool dgpuPresent: root.service?.snapshot?.dgpu_present !== false
+    readonly property bool igpuPresent: root.service?.snapshot?.igpu_present === true
+    readonly property bool bothGpus: dgpuPresent && igpuPresent && options.showIgpu
+    // Which GPU the GPU tab's cards describe: the iGPU while NVIDIA sleeps, the dGPU when it wakes, until you pick.
+    property string gpuPick: ""
+    onGpuSleepingChanged: gpuPick = ""
+    readonly property string gpuView: gpuPick || (gpuSleeping ? "i" : "d")
+    readonly property bool showDgpu: !bothGpus || gpuView === "d"
+    readonly property bool showIgpuCards: !bothGpus || gpuView === "i"
+    readonly property string dBadge: dgpuPresent && igpuPresent ? "d" : ""
+    readonly property string iBadge: dgpuPresent && igpuPresent ? "i" : ""
+    readonly property var igpuLoad: igpuPresent && options.showIgpu ? (root.service?.metricNumber("igpu_load_pct") ?? null) : null
+    function boardValue(key) { return root.service?.sensorNumber(key) ?? null; }
+    function percentText(v) { return v === null ? "Unavailable" : Presentation.usageText(v); }
+    function mhzText(v) { return v === null ? "Unavailable" : v === 0 ? "Idle" : Math.round(v) + " MHz"; }
+    function wattText(v) { return v === null ? "Unavailable" : Presentation.numberLabel(v, v === 0 ? 0 : 1) + " W"; }
+    readonly property string memoryText: {
+        var used = root.service?.metricNumber("ram_used_gb") ?? null, total = root.service?.metricNumber("ram_total_gb") ?? null;
+        if (used === null) return "Unavailable";
+        return Presentation.numberLabel(used, 1) + (total !== null ? " / " + Math.round(total) : "") + " GB";
+    }
     readonly property bool gpu: selectedSensor === "gpu"
     // The popout keeps its content alive while hidden, so motion follows the window.
     readonly property bool onScreen: root.Window?.window?.visible !== false
@@ -144,7 +169,7 @@ Rectangle {
                         }
                         StyledText {
                             anchors.right: parent.right; anchors.rightMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
-                            text: modelData === "gpu" && root.gpuSleeping ? "Asleep"
+                            text: modelData === "gpu" && root.gpuSleeping ? "Asleep" + (root.igpuLoad === null ? "" : " · iGPU " + Presentation.usageText(root.igpuLoad))
                                 : Presentation.tempText(root.service?.sensorNumber(modelData + "_temp") ?? null, root.settings, false)
                             font.pixelSize: Theme.fontSizeMedium
                             font.weight: Font.Bold
@@ -157,98 +182,220 @@ Rectangle {
                 }
             }
         }
-        Local.AwccInstrument {
-            id: instrument
-            objectName: "thermalInstrument"
+        // Graph off and room to spare: the cards sit beside the reading instead of under it.
+        Item {
+            id: body
             width: parent.width
-            sensor: root.gpu ? "gpu" : "cpu"
-            temperature: root.selectedTemp
-            rpm: root.selectedRpm
-            maxRpm: root.service?.sensorNumber(root.selectedSensor + "_max_rpm") ?? null
-            mainReading: root.options.mainReading
-            typeEmphasis: root.options.typeEmphasis
-            accentRole: root.options.accentRole
-            compact: root.options.compact
-            deck: true
-            showTurboStatus: root.options.showTurboChip
-            turboLabel: root.service?.displayIdentity?.turbo ?? ""
-            temperatureUnit: root.options.temperatureUnit
-            asleep: root.gpu && root.gpuSleeping
-            trend: root.graph === "off" ? [] : root.historySeries ? root.historySeries.values.filter(v => v !== null) : (root.histories[root.selectedSensor] ?? [])
-            trendCaption: Presentation.historyCaption(root.historySeries, root.graph, root.service?.now ?? Date.now(), root.settings)
-            trendMetric: root.graph
-            motionEnabled: root.motionOk && root.options.fanAnimation
-        }
-        Flow {
-            id: meta
-            width: parent.width
-            spacing: Theme.spacingXS
-            topPadding: Theme.spacingXS
-            readonly property int shown: (root.gpu
-                ? [root.options.showPowerLine, root.options.showPowerLine, root.options.showGpuUtilization]
-                : [root.options.showPowerLine, root.options.showTccChip, root.options.showGpuUtilization]
-            ).filter(function(v) { return v; }).length
-            readonly property int columns: width < Theme.fontSizeMedium * 24 ? Math.min(2, Math.max(1, shown)) : Math.max(1, shown)
-            readonly property real cell: (width - spacing * (columns - 1)) / columns
-            Local.AwccStatCard {
-                objectName: "powerValue"
-                width: meta.cell
-                visible: root.options.showPowerLine
-                icon: "bolt"
-                accent: Theme.primary
-                label: root.gpu ? "GPU power" : "Package"
-                value: root.gpu ? root.gpuPowerText : root.cpuPowerText
+            height: root.sideBySide ? Math.max(instrument.implicitHeight, grid.implicitHeight)
+                : instrument.height + (grid.implicitHeight > 0 ? Theme.spacingXS + grid.implicitHeight : 0)
+            Local.AwccInstrument {
+                id: instrument
+                objectName: "thermalInstrument"
+                // Beside the cards, the reading sits right under its own tab and is exactly as wide.
+                readonly property real sideX: root.sideBySide && root.gpu ? selector.tabWidth + Theme.spacingXXS : 0
+                x: sideX
+                Behavior on x { enabled: root.motionOk; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                width: root.sideBySide ? selector.tabWidth : parent.width
+                // Beside the cards, the reading is as tall as they are, so both columns end on one line.
+                height: root.sideBySide ? body.height : implicitHeight
+                sensor: root.gpu ? "gpu" : "cpu"
+                temperature: root.selectedTemp
+                rpm: root.selectedRpm
+                maxRpm: root.service?.sensorNumber(root.selectedSensor + "_max_rpm") ?? null
+                mainReading: root.options.mainReading
+                typeEmphasis: root.options.typeEmphasis
+                accentRole: root.options.accentRole
+                compact: root.options.compact
+                deck: true
+                showTurboStatus: root.options.showTurboChip
+                turboLabel: root.service?.displayIdentity?.turbo ?? ""
+                temperatureUnit: root.options.temperatureUnit
+                asleep: root.gpu && root.gpuSleeping
+                trend: root.graph === "off" ? [] : root.historySeries ? root.historySeries.values.filter(v => v !== null) : (root.histories[root.selectedSensor] ?? [])
+                trendCaption: Presentation.historyCaption(root.historySeries, root.graph, root.service?.now ?? Date.now(), root.settings)
+                trendMetric: root.graph
+                // The CPU graph tops out at its temp wall; the GPU has none of ours, so it uses 90°.
+                trendScale: root.graph === "off" ? null : Presentation.graphScale(root.graph, trend,
+                    root.service?.sensorNumber(root.selectedSensor + "_max_rpm") ?? null, root.gpu ? null : root.service?.metricNumber("tcc_target_c") ?? null, root.settings)
+                motionEnabled: root.motionOk && root.options.fanAnimation
+                graphSwitch: true
+                gpuSwitch: root.gpu && root.bothGpus
+                gpuView: root.gpuView
+                onGpuPicked: value => root.gpuPick = value
+                graphValue: root.graph
+                onGraphPicked: value => root.graphPicked(value)
             }
-            Local.AwccStatCard {
-                objectName: "tccChip"
-                width: meta.cell
-                visible: !root.gpu && root.options.showTccChip
-                icon: "thermo"
-                accent: Theme.tertiary
-                label: "Temp wall"
-                value: root.service?.metricNumber("tcc_target_c") === null ? "Unavailable" : Presentation.tempText(root.service?.metricNumber("tcc_target_c") ?? null, root.settings, true)
-            }
-            Local.AwccStatCard {
-                objectName: "vramValue"
-                width: meta.cell
-                visible: root.gpu && root.options.showPowerLine
-                icon: "vram"
-                accent: Theme.secondary
-                label: "VRAM"
-                value: root.vramText
-            }
-            Local.AwccStatCard {
-                objectName: "usageValue"
-                width: meta.cell
-                visible: root.options.showGpuUtilization
-                icon: "card"
-                accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
-                label: root.gpu ? "GPU load" : "GPU"
-                value: root.gpuSleeping ? "Asleep" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
-            }
-        }
-        // Embedded-controller temperatures near the selected chip. Laptops without these sensors show no row.
-        Flow {
-            id: board
-            objectName: "boardTemps"
-            width: parent.width
-            spacing: Theme.spacingXS
-            readonly property var cards: root.gpu
-                ? [{key: "gpu_vr_temp", label: "GPU VRM"}, {key: "vram_temp", label: "VRAM temp"}]
-                : [{key: "cpu_vr_temp", label: "CPU VRM"}, {key: "ambient_temp", label: "Ambient"}, {key: "battery_temp", label: "Battery"}]
-            readonly property var values: cards.map(c => root.service?.sensorNumber(c.key) ?? null)
-            visible: root.options.showBoardTemps && values.some(v => v !== null)
-            Repeater {
-                model: board.cards
+            // Every card on one grid, so all edges line up. A short last row stretches across the full width.
+            Flow {
+                id: grid
+                objectName: "deckCards"
+                x: root.sideBySide && !root.gpu ? selector.tabWidth + Theme.spacingXXS : 0
+                Behavior on x { enabled: root.motionOk; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                y: root.sideBySide ? 0 : instrument.height + Theme.spacingXS
+                width: root.sideBySide ? parent.width - selector.tabWidth - Theme.spacingXXS : parent.width
+                spacing: Theme.spacingXS
+                readonly property var shownCards: children.filter(c => c.visible)
+                readonly property int columns: root.sideBySide || width < Theme.fontSizeMedium * 24 ? 2 : 3
+                readonly property real cell: (width - spacing * (columns - 1)) / columns
+                // Cards slide to their new places and fade in when the view changes.
+                move: Transition { enabled: root.motionOk; NumberAnimation { properties: "x,y"; duration: 280; easing.type: Easing.OutCubic } }
+                add: Transition { enabled: root.motionOk; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 240; easing.type: Easing.OutCubic } }
+                function cellFor(card) {
+                    var count = shownCards.length, rest = count % columns, at = shownCards.indexOf(card);
+                    return rest && at >= count - rest ? (width - spacing * (rest - 1)) / rest : cell;
+                }
                 Local.AwccStatCard {
-                    required property var modelData
-                    required property int index
-                    objectName: modelData.key
-                    width: (board.width - board.spacing * (board.cards.length - 1)) / board.cards.length
+                    objectName: "powerValue"
+                    width: grid.cellFor(this)
+                    visible: root.options.showPowerLine && (!root.gpu || root.dgpuPresent && root.showDgpu)
+                    badge: root.gpu ? root.dBadge : ""
+                    icon: "bolt"
+                    accent: Theme.primary
+                    label: root.gpu ? "GPU power" : "Package"
+                    value: root.gpu ? root.gpuPowerText : root.cpuPowerText
+                }
+                Local.AwccStatCard {
+                    objectName: "tccChip"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showTccChip
                     icon: "thermo"
                     accent: Theme.tertiary
-                    label: modelData.label
-                    value: board.values[index] === null ? "Unavailable" : Presentation.tempText(board.values[index], root.settings, true)
+                    label: "Temp wall"
+                    value: root.service?.metricNumber("tcc_target_c") === null ? "Unavailable" : Presentation.tempText(root.service?.metricNumber("tcc_target_c") ?? null, root.settings, true)
+                }
+                Local.AwccStatCard {
+                    objectName: "vramValue"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.dgpuPresent && root.showDgpu && root.options.showPowerLine
+                    badge: root.dBadge
+                    icon: "vram"
+                    accent: Theme.secondary
+                    label: "VRAM"
+                    value: root.vramText
+                }
+                Local.AwccStatCard {
+                    objectName: "usageValue"
+                    width: grid.cellFor(this)
+                    visible: root.options.showGpuUtilization && root.dgpuPresent && (!root.gpu || root.showDgpu)
+                    badge: root.dBadge
+                    icon: "card"
+                    accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
+                    label: root.gpu ? "GPU load" : "GPU"
+                    value: root.gpuSleeping ? "Asleep" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
+                }
+                Local.AwccStatCard {
+                    objectName: "gpuClockValue"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.dgpuPresent && root.showDgpu && root.options.showGpuUtilization
+                    badge: root.dBadge
+                    icon: "gauge"
+                    accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
+                    label: "GPU clock"
+                    value: root.gpuSleeping ? "Asleep" : root.mhzText(root.service?.metricNumber("gpu_clock_mhz") ?? null)
+                }
+                Local.AwccStatCard {
+                    objectName: "cpuUsageValue"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showCpuDetails
+                    icon: "chip"
+                    accent: Theme.primary
+                    label: "CPU load"
+                    value: root.percentText(root.service?.metricNumber("cpu_utilization_pct") ?? null)
+                }
+                Local.AwccStatCard {
+                    objectName: "cpuClockValue"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showCpuDetails
+                    icon: "gauge"
+                    accent: Theme.primary
+                    label: "CPU clock"
+                    value: root.mhzText(root.service?.metricNumber("cpu_avg_mhz") ?? null)
+                }
+                Local.AwccStatCard {
+                    objectName: "memoryValue"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showCpuDetails
+                    icon: "vram"
+                    accent: Theme.secondary
+                    label: "Memory"
+                    value: root.memoryText
+                }
+                // Embedded-controller temperatures near the selected chip; a sensor the laptop lacks has no card.
+                Local.AwccStatCard {
+                    objectName: "cpu_vr_temp"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showBoardTemps && root.boardValue("cpu_vr_temp") !== null
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: "CPU VRM"
+                    value: Presentation.tempText(root.boardValue("cpu_vr_temp"), root.settings, true)
+                }
+                Local.AwccStatCard {
+                    objectName: "ambient_temp"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showBoardTemps && root.boardValue("ambient_temp") !== null
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: "Ambient"
+                    value: Presentation.tempText(root.boardValue("ambient_temp"), root.settings, true)
+                }
+                Local.AwccStatCard {
+                    objectName: "battery_temp"
+                    width: grid.cellFor(this)
+                    visible: !root.gpu && root.options.showBoardTemps && root.boardValue("battery_temp") !== null
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: "Battery"
+                    value: Presentation.tempText(root.boardValue("battery_temp"), root.settings, true)
+                }
+                Local.AwccStatCard {
+                    objectName: "gpu_vr_temp"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.showDgpu && root.options.showBoardTemps && root.boardValue("gpu_vr_temp") !== null
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: "GPU VRM"
+                    value: Presentation.tempText(root.boardValue("gpu_vr_temp"), root.settings, true)
+                }
+                Local.AwccStatCard {
+                    objectName: "vram_temp"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.showDgpu && root.options.showBoardTemps && root.boardValue("vram_temp") !== null
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: "VRAM temp"
+                    value: Presentation.tempText(root.boardValue("vram_temp"), root.settings, true)
+                }
+                // The integrated GPU last; it keeps working while the NVIDIA card sleeps.
+                Local.AwccStatCard {
+                    objectName: "igpuLoad"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
+                    badge: root.iBadge
+                    icon: "card"
+                    accent: Theme.tertiary
+                    label: "iGPU load"
+                    value: root.percentText(root.service?.metricNumber("igpu_load_pct") ?? null)
+                }
+                Local.AwccStatCard {
+                    objectName: "igpuClock"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
+                    badge: root.iBadge
+                    icon: "gauge"
+                    accent: Theme.tertiary
+                    label: "iGPU clock"
+                    value: root.mhzText(root.service?.metricNumber("igpu_clock_mhz") ?? null)
+                }
+                Local.AwccStatCard {
+                    objectName: "igpuPower"
+                    width: grid.cellFor(this)
+                    visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
+                    badge: root.iBadge
+                    icon: "bolt"
+                    accent: Theme.tertiary
+                    label: "iGPU power"
+                    value: root.wattText(root.service?.metricNumber("igpu_power_w") ?? null)
                 }
             }
         }

@@ -90,6 +90,9 @@ RAPL_CACHE_FILE = RUNTIME_CACHE_DIR / "rapl_power_cache.json"
 CPU_STAT_CACHE_FILE = RUNTIME_CACHE_DIR / "cpu_stat_cache.json"
 PROC_STAT = Path("/proc/stat")
 GPU_CACHE_FILE = RUNTIME_CACHE_DIR / "gpu_telemetry_cache.json"
+IGPU_CACHE_FILE = RUNTIME_CACHE_DIR / "igpu_telemetry_cache.json"
+DRM_BASE = Path("/sys/class/drm")
+PROC_BASE = Path("/proc")
 RAPL_BASE = Path("/sys/class/powercap/intel-rapl")
 LOCK_FILE = STATE_DIR / "cli.lock"
 AWCC_TIMEOUT_S = 8
@@ -327,10 +330,22 @@ def read_platform_profile_mode():
     return None
 
 
+# The kernel profile names map to Dell modes differently per model (on some, G-Mode still reads "balanced").
+# When the kernel and AWCC disagree, AWCC is right: this marker, holding the model name, turns sysfs off for it.
+SYSFS_MODE_UNTRUSTED = STATE_DIR / "sysfs-mode-untrusted"
+
+
+def sysfs_mode_trusted():
+    try:
+        return SYSFS_MODE_UNTRUSTED.read_text().strip() != (read_device_model() or "")
+    except OSError:
+        return True
+
+
 def get_current_mode(prefer_sysfs=True):
     """Query the thermal mode via alienware-wmi sysfs (a live firmware read, ~75 ms faster than
     spawning awcc), else the awcc CLI."""
-    if prefer_sysfs:
+    if prefer_sysfs and sysfs_mode_trusted():
         sysfs_mode = read_platform_profile_mode()
         if sysfs_mode is not None:
             return sysfs_mode
@@ -379,6 +394,16 @@ def load_prev_mode():
 
 def _verify_mode(expected_display):
     actual = get_current_mode()
+    if actual != expected_display and sysfs_mode_trusted():
+        # Ask AWCC before calling it a failure; if it agrees with the request, the kernel's mapping is wrong here.
+        direct = get_current_mode(prefer_sysfs=False)
+        if direct == expected_display:
+            try:
+                STATE_DIR.mkdir(parents=True, exist_ok=True)
+                SYSFS_MODE_UNTRUSTED.write_text((read_device_model() or "") + "\n")
+            except OSError:
+                pass
+            actual = direct
     return (actual == expected_display, actual)
 
 
@@ -1840,6 +1865,15 @@ def _gpu_utilization(value):
     return value if type(value) in (int, float) and 0 <= value <= 100 else None
 
 
+def nvidia_gpu_present():
+    """An NVIDIA display controller on the PCI bus (asleep or not). False when the mux or BIOS hides it."""
+    try:
+        return any((dev / "vendor").read_text().strip().lower() == "0x10de"
+                   and (dev / "class").read_text().strip().lower().startswith("0x03") for dev in PCI_DEVICES_BASE.iterdir())
+    except OSError:
+        return False
+
+
 def is_nvidia_gpu_suspended():
     """Return True if the NVIDIA discrete GPU is currently in runtime D3cold/suspended state."""
     try:
@@ -1855,6 +1889,115 @@ def is_nvidia_gpu_suspended():
     except Exception:
         pass
     return False
+
+
+def read_gpu_clock():
+    """dGPU core clock in MHz from the sample read_gpu_stats() just took or reused; None if asleep or unknown."""
+    if is_nvidia_gpu_suspended():
+        return None
+    value = _number((_read_cache(GPU_CACHE_FILE) or {}).get("clock_mhz"))
+    return int(value) if value is not None and 0 <= value <= 5000 else None
+
+
+def find_igpu():
+    """The integrated GPU's DRM card and PCI device, or None (no iGPU, or it is off in the BIOS / mux)."""
+    for card in sorted(DRM_BASE.glob("card[0-9]*")):
+        if "-" in card.name:
+            continue
+        try:
+            dev = (card / "device").resolve()
+            vendor = (dev / "vendor").read_text().strip().lower()
+            if vendor == "0x8086" and dev.name.startswith("0000:00:"):
+                return card, dev, "intel"
+            # shortcut: an AMD GPU with under 4 GiB of its own VRAM is taken as the APU; upgrade if a laptop proves otherwise.
+            if vendor == "0x1002" and int((dev / "mem_info_vram_total").read_text()) < 4 << 30:
+                return card, dev, "amd"
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _igpu_engine_ns(dev):
+    """Busy time per engine (ns) summed over this user's GPU clients, from /proc/*/fdinfo (what nvtop reads)."""
+    try:
+        nodes = {"/dev/dri/" + name for name in os.listdir(dev / "drm")}
+    except OSError:
+        return None
+    engines, seen = {}, set()
+    for pid in os.listdir(PROC_BASE):
+        if not pid.isdigit():
+            continue
+        try:
+            fds = os.listdir(PROC_BASE / pid / "fd")
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                if os.readlink(PROC_BASE / pid / "fd" / fd) not in nodes:
+                    continue
+                text = (PROC_BASE / pid / "fdinfo" / fd).read_text()
+            except OSError:
+                continue
+            client = re.search(r"^drm-client-id:\s*(\d+)", text, re.M)
+            if client is None or client.group(1) in seen or f"drm-pdev:\t{dev.name}" not in text:
+                continue
+            seen.add(client.group(1))
+            for name, ns in re.findall(r"^drm-engine-([\w-]+):\s*(\d+) ns", text, re.M):
+                engines[name] = engines.get(name, 0) + int(ns)
+    return engines
+
+
+def _igpu_clock_mhz(card, dev, vendor):
+    if vendor == "amd":
+        try:
+            line = next(l for l in (dev / "pp_dpm_sclk").read_text().splitlines() if l.rstrip().endswith("*"))
+            return int(re.search(r"(\d+)\s*Mhz", line, re.I).group(1))
+        except (OSError, StopIteration, AttributeError, ValueError):
+            return None
+    for path in (card / "gt_act_freq_mhz", dev / "tile0" / "gt0" / "freq0" / "act_freq"):
+        value = _read_int_file(path)
+        if value is not None and 0 <= value <= 5000:
+            return value
+    return None
+
+
+def _igpu_energy_uj(vendor):
+    """Intel's uncore RAPL counter (mostly the graphics block). AMD's hwmon power covers the whole APU, so none."""
+    if vendor != "intel":
+        return None
+    for zone in sorted(RAPL_BASE.glob("intel-rapl:0/intel-rapl:0:*")):
+        try:
+            if (zone / "name").read_text().strip() == "uncore":
+                return _read_int_file(zone / "energy_uj")
+        except OSError:
+            continue
+    return None
+
+
+def read_igpu_stats():
+    """{"present", "load_pct", "clock_mhz", "power_w"} for the iGPU; load and power need the previous poll's sample."""
+    found = find_igpu()
+    if found is None:
+        return {"present": False, "load_pct": None, "clock_mhz": None, "power_w": None}
+    card, dev, vendor = found
+    now = time.monotonic()
+    engines, energy = _igpu_engine_ns(dev), _igpu_energy_uj(vendor)
+    cached = _read_cache(IGPU_CACHE_FILE) or {}
+    _write_cache(IGPU_CACHE_FILE, {"t": now, "engines": engines, "energy": energy, "pdev": dev.name})
+    load = power = None
+    then = _number(cached.get("t"))
+    if then is not None and 0.2 <= now - then <= 60 and cached.get("pdev") == dev.name:
+        span = now - then
+        before = cached.get("engines") if isinstance(cached.get("engines"), dict) else None
+        if engines is not None and before is not None:
+            # The busiest engine, like nvtop's GPU %; a new client has no earlier sample and counts from zero.
+            shares = [(ns - _number(before.get(name)) if _number(before.get(name)) is not None else 0) / (span * 1e9)
+                      for name, ns in engines.items()]
+            load = round(max([0.0] + [min(1.0, max(0.0, x)) for x in shares]) * 100)
+        old = _number(cached.get("energy"))
+        if energy is not None and old is not None and energy >= old:
+            power = round((energy - old) / (span * 1e6), 2)
+    return {"present": True, "load_pct": load, "clock_mhz": _igpu_clock_mhz(card, dev, vendor), "power_w": power}
 
 
 def read_gpu_stats():
@@ -1877,10 +2020,10 @@ def read_gpu_stats():
         c_t = _number(c.get("t"))
         if c_t is not None and 0 <= now - c_t < ttl:
             return c_pstate, _number(c.get("power_w")), c_vram, _number(c.get("vram_total_mb")), c_util
-    pstate = power_w = vram_used = vram_total = util_pct = None
+    pstate = power_w = vram_used = vram_total = util_pct = clock_mhz = None
     try:
         proc = subprocess.run(
-            [NVIDIA_SMI, "--query-gpu=pstate,power.draw,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+            [NVIDIA_SMI, "--query-gpu=pstate,power.draw,memory.used,memory.total,utilization.gpu,clocks.gr", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=0.6,
@@ -1905,6 +2048,10 @@ def read_gpu_stats():
                     util_pct = _gpu_utilization(float(parts[4]))
                 except Exception:
                     pass
+                try:
+                    clock_mhz = int(float(parts[5]))
+                except Exception:
+                    pass
         _write_cache(GPU_CACHE_FILE, {
             "t": now,
             "pstate": pstate,
@@ -1912,6 +2059,7 @@ def read_gpu_stats():
             "vram_used_mb": vram_used,
             "vram_total_mb": vram_total,
             "utilization_pct": util_pct,
+            "clock_mhz": clock_mhz,
         })
     except Exception:
         pass
@@ -1923,6 +2071,7 @@ def get_telemetry_extra():
     avg_mhz = read_cpu_avg_mhz()
     gpu_suspended = is_nvidia_gpu_suspended()
     gpu_pstate, gpu_w, vram_u, vram_t, gpu_util = read_gpu_stats()
+    igpu = read_igpu_stats()
     cpu_util = read_cpu_utilization()
     ram_u, ram_t, swap_u = read_mem_stats()
     tcc = read_tcc_offset()
@@ -1938,6 +2087,12 @@ def get_telemetry_extra():
         "gpu_vram_used_mb": vram_u,
         "gpu_vram_total_mb": vram_t,
         "gpu_utilization_pct": gpu_util,
+        "gpu_clock_mhz": read_gpu_clock(),
+        "dgpu_present": nvidia_gpu_present(),
+        "igpu_present": igpu["present"],
+        "igpu_load_pct": igpu["load_pct"],
+        "igpu_clock_mhz": igpu["clock_mhz"],
+        "igpu_power_w": igpu["power_w"],
         "cpu_utilization_pct": cpu_util,
         "ram_used_gb": ram_u,
         "ram_total_gb": ram_t,
@@ -2041,6 +2196,12 @@ def get_status_dict(include_telemetry=True):
         "gpu_vram_used_mb": extra["gpu_vram_used_mb"],
         "gpu_vram_total_mb": extra["gpu_vram_total_mb"],
         "gpu_utilization_pct": extra["gpu_utilization_pct"],
+        "gpu_clock_mhz": extra["gpu_clock_mhz"],
+        "dgpu_present": extra["dgpu_present"],
+        "igpu_present": extra["igpu_present"],
+        "igpu_load_pct": extra["igpu_load_pct"],
+        "igpu_clock_mhz": extra["igpu_clock_mhz"],
+        "igpu_power_w": extra["igpu_power_w"],
         "cpu_utilization_pct": extra.get("cpu_utilization_pct"),
         "ram_used_gb": extra["ram_used_gb"],
         "ram_total_gb": extra["ram_total_gb"],

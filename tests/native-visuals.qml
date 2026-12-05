@@ -54,7 +54,10 @@ ShellRoot {
             custom_policy:{available:true,managed:mode==="Custom",limits:limits,saved:{power_w:35,target_c:80},active:mode==="Custom"?{power_w:35,target_c:80}:null,
                 fan_curve:{curve:fanCurve,defaults:fanCurve,running:mode==="Custom",temps:{cpu:64,gpu:52},boost:{cpu:5,gpu:0}}},
             gpu_suspended:asleep,gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:37,
-            sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400}};
+            gpu_vram_total_mb:4096,gpu_clock_mhz:asleep?null:1530,dgpu_present:true,cpu_utilization_pct:18,cpu_avg_mhz:2100,ram_used_gb:9.4,ram_total_gb:16,
+            igpu_present:true,igpu_load_pct:asleep?14:6,igpu_clock_mhz:asleep?450:300,igpu_power_w:asleep?1.2:0.6,
+            sensors:{sampled_at_ms:stamp,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true,cpu_max_rpm:true,gpu_max_rpm:true,cpu_vr_temp:true,gpu_vr_temp:true,ambient_temp:true,vram_temp:true,battery_temp:true},
+                cpu_temp:64,gpu_temp:asleep?41:52,cpu_rpm:1800,gpu_rpm:asleep?0:2400,cpu_max_rpm:4000,gpu_max_rpm:4300,cpu_vr_temp:55,gpu_vr_temp:asleep?40:49,ambient_temp:42,vram_temp:asleep?39:47,battery_temp:29}};
         Dell.AwccService.now=stamp;Dell.AwccService.healthy=true;
     }
     // Declared before its first use: a PluginComponent completes while a later
@@ -90,8 +93,9 @@ ShellRoot {
         // Visual fixture adapter: retain real Model validation without acquiring a backend lease.
         property int telemetrySubscribers:0
         readonly property bool gpuAsleep: Dell.AwccService.gpuAsleep
-        property var snapshot:null
+        readonly property var snapshot:Dell.AwccService.snapshot
         function sensorNumber(key){return Dell.AwccService.sensorNumber(key);}
+        function metricNumber(key){return Dell.AwccService.metricNumber(key);}
     }
     Component.onCompleted:{
         DC.Style.theme=Theme;DC.Style.settings=SettingsData;
@@ -103,11 +107,18 @@ ShellRoot {
         Qt.callLater(advance);
     }
     Timer {
-        id:capture;interval:100;repeat:true
+        id:capture;interval:700;repeat:true
         onTriggered:{try{
             if(!window.visible)return;
             stop();
             if(!root.fans)canvas.height=panel.height+32;
+            if(!root.fans){
+                // 1080p minus the bar and margins, as AwccPanel caps itself: every scene must fit without scrolling.
+                var content=panel.children.filter(function(c){return c.contentHeight!==undefined;})[0].contentHeight;
+                var room=1080-Theme.barHeight-Theme.spacingXL*2-PopoutMetrics.contentPadding*2;
+                console.info("DELL_PANEL_CONTENT: "+scenes[scene].name+" "+Math.round(content)+" of "+Math.round(room));
+                check(content<=room,scenes[scene].name+" fits a 1080p screen without scrolling ("+Math.round(content)+" > "+Math.round(room)+")");
+            }
             check(canvas.grabToImage(result=>{
                 try {
                     check(result.saveToFile(Quickshell.env("DELL_SHOT_DIR")+"/"+scenes[scene].name+".png"),"native screenshot saved");

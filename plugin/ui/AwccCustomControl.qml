@@ -18,13 +18,13 @@ Rectangle {
     readonly property bool canApply: !!customPolicy?.available && Policy.valid(draft, limits) && !!service?.canAct
     readonly property bool needsApply: !pending && (dirty || !customPolicy?.managed)
     readonly property bool narrow: width < 460
+    property real curveHeight: 130
     readonly property real padX: Theme.spacingM
     readonly property real padY: Theme.spacingM
     readonly property string statusTag: {
         if (pending) return "Applying…";
         if (!customPolicy?.available) return customPolicy?.stale ? "Status stale · refresh" : "Controls unavailable";
-        if (!customPolicy?.managed) return "Unmanaged · click Apply";
-        if (dirty) return "Unsaved edits";
+        if (!customPolicy?.managed) return "Unmanaged · pick a preset or move a slider";
         return "";
     }
     // Clamped to this machine's limits (never above the CPU's power cap); a preset that lands on the same values
@@ -54,8 +54,14 @@ Rectangle {
         savedDraft = Policy.draft(customPolicy?.saved, l);
         draft = Policy.draft(customPolicy?.saved, l);
     }
-    function editPower(value) { draft={power_w:Math.round(value),target_c:draft.target_c}; }
-    function editTarget(value) { draft={power_w:draft.power_w,target_c:Math.round(value)}; }
+    // No Apply button: a slider applies when you let go of it, or shortly after the last key press.
+    function commit() { commitTimer.stop(); if (canApply && needsApply) applyRequested({power_w: draft.power_w, target_c: draft.target_c}); }
+    function editPower(value) { draft={power_w:Math.round(value),target_c:draft.target_c}; commitTimer.restart(); }
+    function editTarget(value) { draft={power_w:draft.power_w,target_c:Math.round(value)}; commitTimer.restart(); }
+    Timer { id: commitTimer; interval: 700; onTriggered: root.commit() }
+    // An edit made while the previous one was still applying goes out once it lands; a failure waits for the next edit.
+    onPendingChanged: if (!pending && dirty) retryTimer.restart()
+    Timer { id: retryTimer; interval: 700; onTriggered: if (root.dirty && !root.service?.error) root.commit() }
     onCustomPolicyChanged: {
         if (!dirty || !Policy.dirty(draft,customPolicy?.saved)) discard();
     }
@@ -69,15 +75,15 @@ Rectangle {
         id: content
         x: root.padX; y: root.padY
         width: parent.width - root.padX * 2
-        spacing: Theme.spacingM
+        spacing: Theme.spacingS
         Flow {
             id: headerBar
             width: parent.width
             spacing: Theme.spacingS
             Row {
                 id: titleRow
-                width: root.narrow ? parent.width : Math.max(0, parent.width - actionsRow.width - parent.spacing)
-                height: root.narrow ? implicitHeight : actionsRow.height
+                width: parent.width
+                height: 32
                 spacing: Theme.spacingS
                 Local.ModeGlyph { mode: "Custom"; filled: true; size: Theme.iconSizeSmall; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
                 StyledText { text: "Custom CPU"; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Bold; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
@@ -89,28 +95,6 @@ Rectangle {
                     color: Theme.withAlpha(Theme.onSecondaryContainer, 0.78)
                     elide: Text.ElideRight
                     anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-            Row {
-                id: actionsRow
-                spacing: Theme.spacingXS
-                readonly property int btnH: root.narrow ? 44 : 32
-                DButton {
-                    objectName: "resetCustom"
-                    text: "Reset"
-                    variant: "text"
-                    textColor: Theme.onSecondaryContainer
-                    buttonHeight: actionsRow.btnH
-                    enabled: root.dirty && !root.pending
-                    onClicked: root.discard()
-                }
-                DButton {
-                    objectName: "applyCustom"
-                    text: "Apply"
-                    variant: "filled"
-                    buttonHeight: actionsRow.btnH
-                    enabled: root.canApply && root.needsApply
-                    onClicked: if (root.canApply && root.needsApply) root.applyRequested({power_w:root.draft.power_w,target_c:root.draft.target_c})
                 }
             }
         }
@@ -137,7 +121,7 @@ Rectangle {
                         if (root.canApply && root.needsApply) root.applyRequested({power_w: targetW, target_c: targetC});
                     }
                     width: (presetGrid.width - presetGrid.spacing * (presetGrid.columns - 1)) / presetGrid.columns
-                    height: 48
+                    height: 44
                     radius: on ? height / 2 : DC.Style.cornerRadiusM
                     Behavior on radius { enabled: root.motionOk; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
                     color: on ? Theme.primary : hover.containsMouse ? Theme.withAlpha(Theme.onSecondaryContainer, 0.14) : Theme.withAlpha(Theme.onSecondaryContainer, 0.08)
@@ -193,7 +177,7 @@ Rectangle {
                     enabled:!!root.customPolicy?.available && !root.pending
                     Accessible.name:"CPU power limit, watts"
                     onSliderValueChanged: value=>root.editPower(value)
-                    onSliderDragFinished: value=>root.editPower(value)
+                    onSliderDragFinished: value=>{root.editPower(value);root.commit();}
                 }
             }
             Column {
@@ -211,13 +195,14 @@ Rectangle {
                     enabled:!!root.customPolicy?.available && !root.pending
                     Accessible.name:"CPU temperature target, degrees Celsius"
                     onSliderValueChanged: value=>root.editTarget(value)
-                    onSliderDragFinished: value=>root.editTarget(value)
+                    onSliderDragFinished: value=>{root.editTarget(value);root.commit();}
                 }
             }
         }
         Local.AwccFanCurve {
             objectName: "fanCurve"
             width: parent.width
+            graphHeight: root.curveHeight
             visible: !!root.customPolicy?.managed && !!root.customPolicy?.fan_curve?.curve
             service: root.service
             fanCurve: root.customPolicy?.fan_curve ?? null

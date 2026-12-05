@@ -31,6 +31,10 @@ Item {
     property string trendCaption: ""
     // What the panel graph draws: "temperature" or "rpm" (sets the smallest span so noise stays flat).
     property string trendMetric: "temperature"
+    // The graph's fixed scale from Presentation.graphScale ({lo, hi, loLabel, hiLabel}); null lets the line fit itself.
+    property var trendScale: null
+    onTrendMetricChanged: if (animOk) graphFade.restart()
+    NumberAnimation { id: graphFade; target: spark; property: "opacity"; from: 0; to: 1; duration: 320; easing.type: Easing.OutCubic }
     property bool showTrend: true
     property bool mirrored: false
     property bool showBackground: true
@@ -41,7 +45,16 @@ Item {
     property bool showDialArc: false
     // The fan's firmware top speed, when known: scales the arc and adds the fan's percentage.
     property var maxRpm: null
-    readonly property var fanPercent: Presentation.fanPercent(rpm, maxRpm)
+    // A stopped fan says so in words; "0 rpm · 0%" would say it twice.
+    readonly property var fanPercent: rpm === 0 ? null : Presentation.fanPercent(rpm, maxRpm)
+    // Deck only: the graph switch in the top corner (off, temperature, fan speed) replaces the kind label.
+    property bool graphSwitch: false
+    property string graphValue: "temperature"
+    signal graphPicked(string value)
+    // Deck only, GPU tab with both GPUs: the dGPU | iGPU switch takes the turbo chip's place (turbo is CPU-only).
+    property bool gpuSwitch: false
+    property string gpuView: "d"
+    signal gpuPicked(string value)
     property real dialProgress: Presentation.rpmProgress(rpm, maxRpm)
     property bool showUsageChip: false
     property string usageLabel: ""
@@ -144,7 +157,7 @@ Item {
         objectName: "instrumentDial"
         width: Math.max(0, root.fanSide)
         height: width
-        x: root.stacked ? (root.width - width) / 2 : root.mirrored ? root.width - root.pad - width : root.pad
+        x: root.stacked && !root.deck ? (root.width - width) / 2 : root.stacked ? root.pad : root.mirrored ? root.width - root.pad - width : root.pad
         y: root.stacked ? root.pad + root.topInset : root.topInset + (root.height - root.topInset - height) / 2
         rpm: root.rpm
         reverse: root.sensor === "gpu"
@@ -194,16 +207,21 @@ Item {
             Behavior on color { enabled: root.animOk; DC.DColorAnim {} }
         }
     }
-    Row {
+    // Narrow (stacked) deck: the fan sits left and these stay in the corner beside it, one per row if they don't fit.
+    Grid {
         id: deckTopMeta
+        objectName: "deckTopMeta"
+        readonly property real rowWidth: children.reduce((w, c) => c.visible ? w + c.implicitWidth + (w > 0 ? spacing : 0) : w, 0)
         anchors.right: parent.right; anchors.rightMargin: root.pad
         y: root.pad - 2
         spacing: Theme.spacingS
-        visible: root.deck && !root.stacked
+        columns: !root.stacked || rowWidth <= root.width - root.pad * 2 - root.fanSide - root.gap ? 4 : 1
+        horizontalItemAlignment: Grid.AlignRight
+        verticalItemAlignment: Grid.AlignVCenter
+        visible: root.deck
         Rectangle {
             objectName: "turboChip"
-            visible: root.showTurboStatus
-            anchors.verticalCenter: parent.verticalCenter
+            visible: root.showTurboStatus && !root.gpuSwitch
             implicitWidth: turboChipText.implicitWidth + Theme.spacingS * 2
             implicitHeight: turboChipText.implicitHeight + 4
             radius: height / 2
@@ -219,9 +237,32 @@ Item {
                 Behavior on color { enabled: root.animOk; DC.DColorAnim {} }
             }
         }
+        // GPU tab only, with both GPUs: which one the cards below describe.
+        Local.AwccSegmented {
+            objectName: "gpuSwitch"
+            visible: root.gpuSwitch
+            options: [{value: "i", text: "iGPU", name: "Integrated GPU cards"}, {value: "d", text: "dGPU", name: "Discrete GPU cards"}]
+            value: root.gpuView
+            contentColor: root.contentColor
+            containerColor: root.containerColor
+            motionEnabled: root.motionEnabled
+            onPicked: value => root.gpuPicked(value)
+        }
+        Local.AwccSegmented {
+            objectName: "graphSwitch"
+            visible: root.graphSwitch
+            options: [{value: "off", icon: "hide_source", name: "No graph"},
+                      {value: "temperature", icon: "thermostat", name: "Temperature graph"},
+                      {value: "rpm", icon: "mode_fan", name: "Fan speed graph"}]
+            value: root.graphValue
+            contentColor: root.contentColor
+            containerColor: root.containerColor
+            motionEnabled: root.motionEnabled
+            onPicked: value => root.graphPicked(value)
+        }
         StyledText {
             objectName: "instrumentKind"
-            anchors.verticalCenter: parent.verticalCenter
+            visible: !root.graphSwitch
             text: root.mainReading === "rpm" ? "Fan speed" : "Temperature"
             font.pixelSize: Theme.fontSizeSmall
             font.weight: Font.Medium
@@ -316,6 +357,7 @@ Item {
                     + (root.rpm === 0 ? "fan stopped" : root.rpm === null ? "fan unavailable" : Presentation.numberLabel(root.rpm, 0) + " rpm")
                 : root.mainReading === "rpm"
                 ? (root.temperature === null ? "Temperature unavailable" : Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + (root.fanPercent === null ? "" : " · fan " + root.fanPercent + "%") + root.detail)
+                : root.rpm === 0 ? "Fan stopped" + root.detail
                 : (root.rpm === null ? "Fan speed unavailable" : Presentation.numberLabel(root.rpm, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm" + (root.fanPercent === null ? "" : " · " + root.fanPercent + "%") + root.detail)
             font.pixelSize: root.deck ? Theme.fontSizeMedium : Theme.fontSizeSmall
             font.weight: root.deck ? Font.DemiBold : Font.Medium
@@ -377,7 +419,8 @@ Item {
         width: Math.max(0, root.width - root.pad - trendX)
         height: Math.max(0, root.height - root.pad - y - 4)
         visible: root.deck && !root.stacked && !root.asleep && root.trend.length >= 3 && width > 120
-        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 12, 14, root.trendMetric === "rpm" ? 400 : 8) : []
+        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 12, 14, root.trendMetric === "rpm" ? 400 : 8,
+            root.trendScale?.lo, root.trendScale?.hi) : []
         readonly property string trendPath: Presentation.sparkPath(trendPoints)
         Shape {
             anchors.fill: parent
@@ -410,14 +453,36 @@ Item {
             font.features: ({tnum: 1})
             color: Theme.withAlpha(root.contentColor, 0.72)
         }
-        // The live point: a small M3 shape in a soft halo.
+        // The scale's ends, quiet on the left edge: 100% / 0% for fan speed, the wall / 30° for temperature.
+        Repeater {
+            model: root.trendScale ? [{text: root.trendScale.hiLabel, top: true}, {text: root.trendScale.loLabel, top: false}] : []
+            StyledText {
+                required property var modelData
+                objectName: modelData.top ? "trendScaleTop" : "trendScaleBottom"
+                x: 0
+                y: modelData.top ? 0 : spark.height - 14 - implicitHeight / 2
+                text: modelData.text
+                font.pixelSize: Theme.fontSizeXSmall
+                font.features: ({tnum: 1})
+                color: Theme.withAlpha(root.contentColor, 0.6)
+            }
+        }
+        // The live point: the graph's own glyph (a fan or a thermometer) on its M3 shape; it pops when the graph changes.
         Item {
             objectName: "trendHead"
             readonly property var last: spark.trendPoints.length ? spark.trendPoints[spark.trendPoints.length - 1] : [0, 0]
             x: last[0] - width / 2; y: last[1] - height / 2
             width: 26; height: 26
+            Behavior on y { enabled: root.animOk; NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
             Rectangle { anchors.fill: parent; radius: width / 2; color: Theme.withAlpha(root.contentColor, 0.18) }
-            DMaterialShape { anchors.centerIn: parent; width: 15; height: 15; shape: "cookie4"; rotation: 45; color: root.contentColor }
+            Local.ShapeIcon {
+                objectName: "trendHeadIcon"
+                anchors.centerIn: parent
+                size: 20
+                glyphScale: 0.62
+                glyph: root.trendMetric === "rpm" ? "fan" : "thermo"
+                color: root.contentColor
+            }
         }
     }
     // Match Qt Quick's rendered variable-font metrics, not QFontMetrics' differing advance.

@@ -87,7 +87,7 @@ ShellRoot {
                 if (!root.require(deck && deck.height > 0, "confirmed mode needs the connected thermal deck")) return;
                 if (!root.require(root.named(root.view,"cpuSensor")&&root.named(root.view,"gpuSensor"),"both sensor choices remain available")) return;
                 if (!root.require(root.named(root.view,"instrumentValue").text === "60", "CPU temperature must use the real fixture reading")) return;
-                if (!root.require(root.named(root.view,"instrumentSecondary").text.indexOf("0") >= 0, "valid zero fan speed must stay visible")) return;
+                if (!root.require(root.named(root.view,"instrumentSecondary").text.indexOf("Fan stopped") === 0, "a valid zero fan speed reads as stopped, never unavailable")) return;
                 if (!root.require(root.named(root.view,"powerValue").text.indexOf("0") >= 0, "valid zero package power must stay visible")) return;
                 if (!root.require(root.named(root.view, "presetGroup").currentIndex === 1, "only confirmed Quiet preset should be selected")) return;
                 if (!root.require(root.named(root.view, "turboGroup").currentIndex === 1, "confirmed efficient turbo should be selected")) return;
