@@ -8,7 +8,7 @@ import "./Dell/ui" as UI
 // Screenshots of every settings page with fixture readings. No hardware, no settings writes.
 ShellRoot {
     id: root
-    readonly property var pages: ["panel", "bar", "fan", "desktop", "tuning"]
+    readonly property var pages: ["panel", "bar", "fan", "desktop"]
     property int index: 0
     QtObject {
         id: fake
@@ -35,7 +35,7 @@ ShellRoot {
         visible: true; implicitWidth: 980; implicitHeight: 1100; color: Theme.surface
         Rectangle {
             id: canvas; width: 960; height: view.implicitHeight + 40; color: Theme.surface
-            UI.AwccSettingsView { id: view; x: 20; y: 20; width: 920; service: fake; settings: ({}) }
+            UI.AwccSettingsView { id: view; x: 20; y: 20; width: 920; service: fake; settings: ({}); keybindProvider: "hyprland" }
         }
     }
     Component.onCompleted: { DC.Style.theme = Theme; DC.Style.settings = SettingsData; view.category = pages[0]; shot.start(); }

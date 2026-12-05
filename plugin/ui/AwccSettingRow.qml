@@ -78,24 +78,55 @@ Rectangle {
             property alias control: dropdown
             Title { width: parent.width }
             StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
-            DDropdown {
+            // Every choice in view as a chip, the current one filled: one click, no menu to open.
+            Flow {
                 id: dropdown
                 width: parent.width
-                // In DDropdown, showLabel:false also hides the selected value.
-                // Empty built-in labels retain a compact, readable value trigger.
-                showLabel: true
-                dropdownWidth: width
-                triggerHeight: Math.max(48,Theme.buttonHeightXS)
-                options: root.choices.map(option => option.label)
-                optionValues: root.choices.map(option => option.value)
-                text: ""
-                focusPolicy: Qt.StrongFocus
+                spacing: Theme.spacingXS
+                Accessible.role: Accessible.RadioButton
                 Accessible.name: root.label
                 Accessible.description: root.description
-                downKeyOpens: false
-                menuBlurEnabled: false
-                Binding on currentValue { value: String(root.value) }
-                onValueChanged: value => { if (optionValues.indexOf(value) >= 0) root.userEdited(value); }
+                readonly property var optionValues: root.choices.map(option => String(option.value))
+                readonly property string currentValue: String(root.value)
+                // Kept for keyboard and test use: pick by index, then confirm.
+                property int selectedIndex: optionValues.indexOf(currentValue)
+                function selectCurrent() { const v = root.choices[selectedIndex]?.value; if (v !== undefined && String(v) !== currentValue) root.userEdited(v); }
+                Repeater {
+                    model: root.choices
+                    Rectangle {
+                        id: chip
+                        required property var modelData
+                        required property int index
+                        readonly property bool chosen: String(modelData.value) === dropdown.currentValue
+                        width: chipLabel.implicitWidth + 32
+                        height: 38
+                        radius: height / 2
+                        color: chosen ? Theme.primary : chipMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                        Behavior on color { enabled: !DC.Style.reduceMotion; ColorAnimation { duration: 180 } }
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: modelData.label
+                        Accessible.checked: chosen
+                        Keys.onReturnPressed: { dropdown.selectedIndex = index; dropdown.selectCurrent(); }
+                        Keys.onSpacePressed: { dropdown.selectedIndex = index; dropdown.selectCurrent(); }
+                        border.width: activeFocus ? 2 : 0
+                        border.color: Theme.primary
+                        StyledText {
+                            id: chipLabel
+                            anchors.centerIn: parent
+                            text: chip.modelData.label
+                            font.weight: chip.chosen ? Font.Bold : Font.Medium
+                            color: chip.chosen ? Theme.onPrimary : Theme.surfaceText
+                        }
+                        MouseArea {
+                            id: chipMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { dropdown.selectedIndex = chip.index; dropdown.selectCurrent(); }
+                        }
+                    }
+                }
             }
         }
     }

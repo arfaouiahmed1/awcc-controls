@@ -99,6 +99,7 @@ ShellRoot {
         assert call("set", "gmode").startswith("ERROR:")
         assert call("cycle", "bogus").startswith("ERROR:")
         assert (root / "calls.jsonl").read_text() == before
+        assert call("window") == "OPENED" and call("window") == "CLOSED", "window toggles the Alienware Control Panel"
         # Strict FIFO: slow the inert writes so four quick presses overlap; three queue, the fourth is refused.
         (root / "action_delay").write_text("0.8")
         assert call("set", "balanced").startswith("ACCEPTED:")
@@ -112,8 +113,10 @@ ShellRoot {
         assert not status["pending"] and not status["error"] and status["mode"] == "Quiet", status
         sets = [c for c in (json.loads(l) for l in (root / "calls.jsonl").read_text().splitlines()) if c[:1] == ["set"]][-4:]
         assert sets == [["set", "balanced"], ["set", "performance"], ["set", "battery"], ["set", "quiet"]], sets
-        print("PASS: shortcut IPC routes and Custom, exact Custom read-back, invalid requests rejected, FIFO queue of three with rejection")
+        print("PASS: shortcut IPC routes and Custom, exact Custom read-back, invalid requests rejected, FIFO queue of three with rejection, Control Panel toggle")
     finally:
         if process.poll() is None:
             process.terminate()
-        process.communicate(timeout=5)
+        tail = process.communicate(timeout=5)[0]
+        bad = [l for l in tail.splitlines() if "ControlPanel" in l or "TypeError" in l or "ReferenceError" in l]
+        assert not bad, "\n".join(bad)

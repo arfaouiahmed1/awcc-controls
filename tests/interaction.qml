@@ -47,7 +47,7 @@ ShellRoot {
                 named(editor,"customPowerSlider").forceActiveFocus(Qt.TabFocusReason);
                 keys.keyClick(Qt.Key_Right,Qt.NoModifier,0);
             }else{
-                check(named(panel,"customEditorLoader").item.draft.power_w===46,"native slider Right updates draft only");
+                check(named(panel,"customEditorLoader").item.draft.power_w===46,"native slider Right updates the draft (and applies it, there is no Apply button)");
                 check(!Dell.AwccService.busy,"slider keyboard edit never dispatches");
                 console.info("DELL_SMOKE_PASS: keyboard Space/Tab/Escape/Enter and modal focus are non-mutating");stop();Qt.quit();
             }

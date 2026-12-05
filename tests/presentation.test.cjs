@@ -259,7 +259,7 @@ test('graphs use a fixed scale: 0-100% of the fan max, and at least 30 to the te
   const temp = P.graphScale('temperature', [52, 61], 0, 85, {});
   assert.deepEqual([temp.lo, temp.hi], [30, 85]);
   assert.deepEqual([P.graphScale('temperature', [24, 97], 0, 85, {}).lo, P.graphScale('temperature', [24, 97], 0, 85, {}).hi], [24, 97]);
-  assert.equal(P.historyCaption({times: [0], min: 0, max: 0}, 'rpm', 120000, {}), '2 min · stopped');
+  assert.equal(P.historyCaption({times: [0], min: 0, max: 0}, 'rpm', 120000, {}), '2 min · 0 rpm');
 });
 
 test('the header status drops what it does not know', () => {

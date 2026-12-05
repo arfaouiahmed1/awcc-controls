@@ -23,6 +23,14 @@ Item {
     property bool showTurboStatus: false
     // Sleeping dGPU: the headline says so and the remaining readings are labelled as board/fan readings.
     property bool asleep: false
+    // With both GPUs, say which one sleeps: the iGPU cards below stay live.
+    property string asleepText: "Asleep"
+    // Another device's reading in place of this sensor's, e.g. the iGPU while you look at it on the GPU tab.
+    property string altHeading: ""
+    property string altValue: ""
+    property string altUnit: ""
+    property string altSecondary: ""
+    readonly property bool alt: altValue !== ""
     property string turboLabel: ""
     property string temperatureUnit: "C"
     // Recent readings of the main value, oldest first; drawn as a quiet trend line.
@@ -45,8 +53,7 @@ Item {
     property bool showDialArc: false
     // The fan's firmware top speed, when known: scales the arc and adds the fan's percentage.
     property var maxRpm: null
-    // A stopped fan says so in words; "0 rpm · 0%" would say it twice.
-    readonly property var fanPercent: rpm === 0 ? null : Presentation.fanPercent(rpm, maxRpm)
+    readonly property var fanPercent: Presentation.fanPercent(rpm, maxRpm)
     // Deck only: the graph switch in the top corner (off, temperature, fan speed) replaces the kind label.
     property bool graphSwitch: false
     property string graphValue: "temperature"
@@ -173,7 +180,7 @@ Item {
     }
     DIcon {
         objectName: "instrumentAsleepBadge"
-        visible: root.asleep
+        visible: root.asleep && !root.alt
         name: "bedtime"
         size: Math.max(14, fan.width * 0.34)
         color: root.contentColor
@@ -283,7 +290,7 @@ Item {
             id: heading
             objectName: "instrumentHeading"
             width: parent.width
-            text: root.sensor === "gpu" ? "GPU" : "CPU"
+            text: root.altHeading || (root.sensor === "gpu" ? "GPU" : "CPU")
             font.family: root.uiFont
             font.styleName: root.uiFont.indexOf("Google Sans Flex") >= 0 ? "Regular" : ""
             font.pixelSize: root.miniature ? Theme.fontSizeSmall : root.deck ? Theme.fontSizeLarge : Theme.fontSizeXLarge
@@ -296,9 +303,9 @@ Item {
         }
         StyledText {
             objectName: "instrumentAsleep"
-            visible: root.asleep
+            visible: root.asleep && !root.alt
             width: parent.width
-            text: "Asleep"
+            text: root.asleepText
             elide: Text.ElideRight
             font.family: root.uiFont
             font.pixelSize: Math.max(Theme.fontSizeLarge, root.mainSize * 0.6)
@@ -308,7 +315,7 @@ Item {
         }
         Item {
             id: reading
-            visible: !root.asleep
+            visible: !root.asleep || root.alt
             width: parent.width
             height: number.height
             readonly property real numWidth: Math.max(0, Math.min(Math.max(reserve.implicitWidth, number.implicitWidth), reading.width - unit.implicitWidth - Theme.spacingXS))
@@ -320,7 +327,7 @@ Item {
                 id: number
                 objectName: "instrumentValue"
                 x: reading.pairOffset
-                text: Presentation.numberLabel(root.mainReading === "rpm" ? root.rpm : (root.temperature === null ? null : Presentation.tempConvert(root.temperature, root.temperatureUnit)), 0)
+                text: root.alt ? root.altValue : Presentation.numberLabel(root.mainReading === "rpm" ? root.rpm : (root.temperature === null ? null : Presentation.tempConvert(root.temperature, root.temperatureUnit)), 0)
                 width: reading.numWidth
                 font.family: root.uiFont
                 font.styleName: root.uiFont.indexOf("Google Sans Flex") >= 0 ? "Regular" : ""
@@ -338,7 +345,7 @@ Item {
             StyledText {
                 id: unit
                 objectName: "instrumentUnit"
-                text: root.mainReading === "rpm" ? "rpm" : (root.temperatureUnit === "F" ? "°F" : "°C")
+                text: root.alt ? root.altUnit : root.mainReading === "rpm" ? "rpm" : (root.temperatureUnit === "F" ? "°F" : "°C")
                 font.pixelSize: root.miniature ? Theme.fontSizeSmall : Theme.fontSizeLarge
                 font.weight: Font.Bold
                 color: root.contentColor
@@ -349,15 +356,16 @@ Item {
             }
         }
         StyledText {
+            id: secondary
             objectName: "instrumentSecondary"
             width: parent.width
             visible: root.miniature ? root.showTemperature : (root.mainReading !== "rpm" || root.showTemperature)
-            text: root.asleep
+            text: root.alt ? root.altSecondary
+                : root.asleep
                 ? (root.temperature === null ? "" : "Board " + Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + " · ")
-                    + (root.rpm === 0 ? "fan stopped" : root.rpm === null ? "fan unavailable" : Presentation.numberLabel(root.rpm, 0) + " rpm")
+                    + (root.rpm === null ? "fan unavailable" : "fan " + Presentation.numberLabel(root.rpm, 0) + " rpm")
                 : root.mainReading === "rpm"
                 ? (root.temperature === null ? "Temperature unavailable" : Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + (root.fanPercent === null ? "" : " · fan " + root.fanPercent + "%") + root.detail)
-                : root.rpm === 0 ? "Fan stopped" + root.detail
                 : (root.rpm === null ? "Fan speed unavailable" : Presentation.numberLabel(root.rpm, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm" + (root.fanPercent === null ? "" : " · " + root.fanPercent + "%") + root.detail)
             font.pixelSize: root.deck ? Theme.fontSizeMedium : Theme.fontSizeSmall
             font.weight: root.deck ? Font.DemiBold : Font.Medium
@@ -417,71 +425,90 @@ Item {
         x: trendX
         y: headerFloor
         width: Math.max(0, root.width - root.pad - trendX)
-        height: Math.max(0, root.height - root.pad - y - 4)
-        visible: root.deck && !root.stacked && !root.asleep && root.trend.length >= 3 && width > 120
-        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, width, height, 12, 14, root.trendMetric === "rpm" ? 400 : 8,
+        // The graph stops above the reading's detail line, so the line never runs through the text.
+        height: Math.max(0, (root.deck && secondary.visible ? words.y + secondary.y - 6 : root.height - root.pad) - y - 4)
+        visible: root.deck && !root.stacked && (!root.asleep || root.alt) && root.trend.length >= 3 && width > 120
+        // The scale's labels get their own gutter on the left and the caption its own band on top, so neither sits on the line;
+        // the right edge leaves room for the live point's badge.
+        readonly property real gutter: root.trendScale ? Math.max(scaleTop.implicitWidth, scaleBottom.implicitWidth) + 6 : 0
+        readonly property real band: root.trendCaption !== "" ? caption.implicitHeight + 2 : 0
+        readonly property real plotW: Math.max(0, width - gutter - 13)
+        readonly property real plotH: Math.max(0, height - band)
+        readonly property var trendPoints: visible ? Presentation.sparkPoints(root.trend, plotW, plotH, 12, 14, root.trendMetric === "rpm" ? 400 : 8,
             root.trendScale?.lo, root.trendScale?.hi) : []
         readonly property string trendPath: Presentation.sparkPath(trendPoints)
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: 0; y2: spark.height
-                    GradientStop { position: 0; color: Theme.withAlpha(root.contentColor, 0.30) }
-                    GradientStop { position: 1; color: Theme.withAlpha(root.contentColor, 0.0) }
-                }
-                PathSvg { path: spark.trendPath + " L" + spark.width.toFixed(1) + " " + spark.height.toFixed(1) + " L0 " + spark.height.toFixed(1) + " Z" }
-            }
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.contentColor
-                strokeWidth: 3
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-                PathSvg { path: spark.trendPath }
-            }
-        }
         StyledText {
+            id: caption
             objectName: "trendCaption"
             visible: root.trendCaption !== ""
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
+            y: 0
             text: root.trendCaption
             font.pixelSize: Theme.fontSizeXSmall
             font.features: ({tnum: 1})
             color: Theme.withAlpha(root.contentColor, 0.72)
         }
-        // The scale's ends, quiet on the left edge: 100% / 0% for fan speed, the wall / 30° for temperature.
-        Repeater {
-            model: root.trendScale ? [{text: root.trendScale.hiLabel, top: true}, {text: root.trendScale.loLabel, top: false}] : []
-            StyledText {
-                required property var modelData
-                objectName: modelData.top ? "trendScaleTop" : "trendScaleBottom"
-                x: 0
-                y: modelData.top ? 0 : spark.height - 14 - implicitHeight / 2
-                text: modelData.text
-                font.pixelSize: Theme.fontSizeXSmall
-                font.features: ({tnum: 1})
-                color: Theme.withAlpha(root.contentColor, 0.6)
-            }
+        // The scale's ends, quiet in the gutter: 100% / 0% for fan speed, the wall / 30° for temperature.
+        StyledText {
+            id: scaleTop
+            objectName: "trendScaleTop"
+            visible: !!root.trendScale
+            x: 0; y: spark.band + 12 - implicitHeight / 2
+            text: root.trendScale?.hiLabel ?? ""
+            font.pixelSize: Theme.fontSizeXSmall
+            font.features: ({tnum: 1})
+            color: Theme.withAlpha(root.contentColor, 0.6)
         }
-        // The live point: the graph's own glyph (a fan or a thermometer) on its M3 shape; it pops when the graph changes.
+        StyledText {
+            id: scaleBottom
+            objectName: "trendScaleBottom"
+            visible: !!root.trendScale
+            x: 0; y: spark.height - 14 - implicitHeight / 2
+            text: root.trendScale?.loLabel ?? ""
+            font.pixelSize: Theme.fontSizeXSmall
+            font.features: ({tnum: 1})
+            color: Theme.withAlpha(root.contentColor, 0.6)
+        }
         Item {
-            objectName: "trendHead"
-            readonly property var last: spark.trendPoints.length ? spark.trendPoints[spark.trendPoints.length - 1] : [0, 0]
-            x: last[0] - width / 2; y: last[1] - height / 2
-            width: 26; height: 26
-            Behavior on y { enabled: root.animOk; NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
-            Rectangle { anchors.fill: parent; radius: width / 2; color: Theme.withAlpha(root.contentColor, 0.18) }
-            Local.ShapeIcon {
-                objectName: "trendHeadIcon"
-                anchors.centerIn: parent
-                size: 20
-                glyphScale: 0.62
-                glyph: root.trendMetric === "rpm" ? "fan" : "thermo"
-                color: root.contentColor
+            x: spark.gutter; y: spark.band
+            width: spark.plotW; height: spark.plotH
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: 0; x2: 0; y2: spark.plotH
+                        GradientStop { position: 0; color: Theme.withAlpha(root.contentColor, 0.30) }
+                        GradientStop { position: 1; color: Theme.withAlpha(root.contentColor, 0.0) }
+                    }
+                    PathSvg { path: spark.trendPath + " L" + spark.plotW.toFixed(1) + " " + spark.plotH.toFixed(1) + " L0 " + spark.plotH.toFixed(1) + " Z" }
+                }
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: root.contentColor
+                    strokeWidth: 3
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: spark.trendPath }
+                }
+            }
+            // The live point: the graph's own glyph (a fan or a thermometer) on its M3 shape.
+            Item {
+                objectName: "trendHead"
+                readonly property var last: spark.trendPoints.length ? spark.trendPoints[spark.trendPoints.length - 1] : [0, 0]
+                x: last[0] - width / 2; y: last[1] - height / 2
+                width: 26; height: 26
+                Behavior on y { enabled: root.animOk; NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
+                Rectangle { anchors.fill: parent; radius: width / 2; color: Theme.withAlpha(root.contentColor, 0.18) }
+                Local.ShapeIcon {
+                    objectName: "trendHeadIcon"
+                    anchors.centerIn: parent
+                    size: 20
+                    glyphScale: 0.62
+                    glyph: root.trendMetric === "rpm" ? "fan" : "thermo"
+                    color: root.contentColor
+                }
             }
         }
     }

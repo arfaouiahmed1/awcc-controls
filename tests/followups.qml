@@ -119,7 +119,7 @@ ShellRoot {
                     root.page.saveValue("showTurboChip",true);
                     root.page.saveValue("showTccChip",true);
                 } else if (step === 3) {
-                    root.check(root.named(root.host,"powerValue").visible && root.named(root.host,"usageValue").visible, "settings restore content without reopening");
+                    root.check(root.named(root.host,"powerValue").visible && root.named(root.host,"tccChip").visible, "settings restore content without reopening");
                     root.named(root.page,"settingsView").category="desktop";
                     var addPair=root.named(root.page,"addFanPair");
                     root.check(addPair !== null, "desktop pair has an actionable add button");

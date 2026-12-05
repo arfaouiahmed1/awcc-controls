@@ -26,6 +26,7 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 
 ## Features
 
+- **The Alienware Control Panel:** a window for everything beyond quick switching. Your laptop's photo with your wallpaper on its screen, live gauges and five-minute graphs of temperatures, fans and power, then pages for CPU tuning and Custom, GPUs, fan curves, automatic switching, and system health (SSD wear, battery capacity, versions). Open it from the panel, with Alt+Shift+A, or `dms ipc call awcc-controls window`.
 - **Five thermal modes, each with its own colour:** Battery Saver (green), Quiet, Balanced, Performance (orange) and G-Mode (red). Colours come from your DMS theme.
 - **Switch from anywhere:** the bar chip, the panel, or Alt+Q / Alt+Shift+Q. Quick presses queue in order, and every change is read back from the firmware before it shows as done.
 - **Automatic switching** (optional): pick a mode for battery and one for when you plug in, and sync with DMS's power saver / balanced / performance buttons, one way or both.
@@ -38,6 +39,25 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 ## Screenshots
 
 <p align="center"><img src="docs/screenshots/stage-panel.png" alt="The thermal panel in dark and light themes, and in G-Mode" width="100%"></p>
+
+### Alienware Control Panel
+
+<p align="center"><img src="docs/screenshots/cp-overview.png" alt="Control Panel overview: the laptop with the wallpaper on its screen, gauges and five-minute graphs" width="100%"></p>
+
+<details><summary><b>Every page</b></summary>
+<br>
+
+| CPU | GPU | Fans |
+|---|---|---|
+| <img src="docs/screenshots/cp-cpu.png" alt="CPU page: modes, Custom, turbo and the tuning table"> | <img src="docs/screenshots/cp-gpu.png" alt="GPU page: integrated and NVIDIA readings"> | <img src="docs/screenshots/cp-fans.png" alt="Fans page: both fans and the curve editor"> |
+
+| Power | Health |
+|---|---|
+| <img src="docs/screenshots/cp-power.png" alt="Power page: battery and plug-in rules, power profile sync"> | <img src="docs/screenshots/cp-health.png" alt="Health page: SSD wear, battery capacity and versions"> |
+
+</details>
+
+The laptop photo is downloaded once from Dell's public image server and kept in `~/.cache/awcc-controls`; models without a photo get a drawn laptop. This project isn't affiliated with Dell or Alienware.
 
 ### In the bar
 
@@ -64,7 +84,7 @@ Set your own power cap, temperature ceiling and fan curve. When the NVIDIA GPU p
 
 ### Settings
 
-Five tabs in Settings → Plugins → AWCC Controls, each with a live preview of what it changes.
+Settings → Plugins → AWCC Controls now holds only how things look, each tab with a live preview. Tuning, Custom, fan curves and automatic switching moved to the Control Panel.
 
 <p align="center"><img src="docs/screenshots/stage-settings.png" alt="The Bar, Panel and CPU tuning settings tabs" width="100%"></p>
 
@@ -104,7 +124,7 @@ Then:
 
 1. Turn on **AWCC Controls** in Settings → Plugins.
 2. Add **Thermal mode**, **CPU fan** and **GPU fan** to your bar in Settings → Bar.
-3. Optional: run `sh system/setup-shortcuts.sh` for Alt+Q. It shows the commands and asks first.
+3. Optional: add keyboard shortcuts in Settings → Plugins → AWCC Controls → Keyboard shortcuts, or run `sh system/setup-shortcuts.sh` (it shows the commands and asks first).
 
 To update later, run the curl command again, or from the repo folder:
 
@@ -122,7 +142,8 @@ The [install guide](docs/INSTALL.md) covers CPU tuning permissions, desktop widg
 |---|---|
 | Bar chip | Shows the current mode in its colour. Click it to open the panel. |
 | Bar fans | CPU and GPU fan speed and temperature. Click to open the panel. |
-| Panel | Mode tiles, CPU and GPU tabs with live readings, and turbo when tuning is on. |
+| Panel | Mode tiles, CPU and GPU tabs with live readings, and turbo when tuning is on. The header buttons open the plugin's settings and the Control Panel. |
+| Alt+Shift+A | Opens or closes the Alienware Control Panel. |
 | Alt+Q / Alt+Shift+Q | Next / previous mode. From G-Mode or Custom, the first press goes back to your last preset. |
 | Desktop | CPU, GPU or combined fan dials (Settings → Plugins → AWCC Controls → Desktop). |
 
@@ -132,6 +153,7 @@ From a script or another keybind tool:
 dms ipc call awcc-controls cycle next     # or: previous
 dms ipc call awcc-controls set balanced   # battery, quiet, balanced, performance
 dms ipc call awcc-controls status
+dms ipc call awcc-controls window         # open or close the Control Panel
 ```
 
 Every setting and command is listed in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).

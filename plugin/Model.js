@@ -35,7 +35,7 @@ function gpuAsleep(data, now) {
 // Returns the same list when nothing is added, so bindings don't fire on every poll.
 var HISTORY_MS = 30 * 60 * 1000, HISTORY_STEP_MS = 10000;
 function appendHistory(list, sample, now) {
-    var keys = ["cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm"];
+    var keys = ["cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "cpu_power_w", "gpu_power_w", "igpu_power_w"];
     if (!sample || !keys.some(function(k) { return typeof sample[k] === "number"; })) return list;
     var last = list.length ? list[list.length - 1] : null;
     if (last && now - last.t < HISTORY_STEP_MS) return list;

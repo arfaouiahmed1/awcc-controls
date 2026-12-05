@@ -18,6 +18,16 @@ with (directory / "calls.jsonl").open("a") as trace:
     trace.write(json.dumps(args) + "\n")
 state_file = directory / "fixture.json"
 state = json.loads(state_file.read_text()) if state_file.exists() else {"mode": "Quiet", "turbo_mode": "efficient"}
+if args == ["health"]:
+    print(json.dumps({"kernel": "6.0.0-fixture", "model": "Dell G15 5520", "awcc": True, "acpi_call": True, "alienware_wmi": True,
+                      "drives": [{"model": "Fixture NVMe 512GB", "size_bytes": 512110190592, "kind": "nvme", "percent_used": 12, "spare_pct": 100,
+                                  "spare_threshold_pct": 10, "written_bytes": 21000000000000, "read_bytes": 30000000000000, "media_errors": 0,
+                                  "unsafe_shutdowns": 14, "power_cycles": 800, "power_on_hours": 2400, "warnings": [], "temp_c": 38}],
+                      "battery": {"health_pct": 91, "cycles": 120, "full_wh": 50.2, "design_wh": 56.0, "charge_pct": 80, "status": "Not charging", "model": "DELL DVG8M2B",
+                                  "maker": "BYD", "chemistry": "Li-poly", "made": "2022-11", "charge_limit_pct": 80, "temp_c": 26, "voltage_v": 11.76}}))
+    sys.exit(0)
+if args[:1] == ["photo"]:
+    sys.exit(1)  # never downloads: the fixture shows the drawn laptop
 if args[:1] == ["custom"]:
     watts, target = map(int, args[1:])
     if not 15 <= watts <= 115 or not 65 <= target <= 95:
@@ -65,10 +75,15 @@ if args == ["json"]:
                            "battery_temp": 29, "gpu_vr_temp": 47, "vram_temp": 45})
     result["sensors"]["valid"] = {k: True for k in result["sensors"] if k != "sampled_at_ms"}
 result.update(gpu_utilization_pct=37, cpu_utilization_pct=22, gpu_suspended=False, gpu_clock_mhz=1500, dgpu_present=True,
-              igpu_present=True, igpu_load_pct=12, igpu_clock_mhz=350, igpu_power_w=0.4)
+              igpu_present=True, igpu_load_pct=12, igpu_clock_mhz=350, igpu_power_w=0.4,
+              igpu_info={"name": "Intel Iris Xe Graphics (Alder Lake-P GT2)", "driver": "i915", "clock_min_mhz": 100, "clock_max_mhz": 1300, "clock_cap_mhz": 1300,
+                         "requested_mhz": 350, "sleep_pct": 80, "throttle": [], "engines": {"Render": 12, "Video": 0}},
+              dgpu_info={"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "asleep": False, "mem_clock_mhz": 405.0, "encoder_pct": 0.0, "decoder_pct": 0.0,
+                         "clock_max_mhz": 2100.0, "power_limit_w": None, "driver": "620.85.02", "pstate": "P8"})
 if (directory / "gpu_asleep").exists():
     # Mirrors the real backend: a runtime-suspended dGPU reports no GPU-side numbers at all.
-    result.update(gpu_suspended=True, gpu_utilization_pct=None, gpu_power_w=None, gpu_vram_used_mb=None, gpu_clock_mhz=None)
+    result.update(gpu_suspended=True, gpu_utilization_pct=None, gpu_power_w=None, gpu_vram_used_mb=None, gpu_clock_mhz=None,
+                  dgpu_info={"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "asleep": True})
 override_file = directory / "sensors.json"
 if override_file.exists():
     override = json.loads(override_file.read_text())

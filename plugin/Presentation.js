@@ -165,8 +165,7 @@ function tempText(celsius, source, withUnit) {
 function historyCaption(series, metric, now, source) {
     if (!series || !series.times.length) return "";
     var minutes = Math.max(1, Math.min(30, Math.round((now - series.times[0]) / 60000)));
-    if (metric === "rpm" && series.max === 0) return minutes + " min \u00b7 stopped";
-    var range = metric === "rpm" ? Math.round(series.min) + "\u2013" + Math.round(series.max) + " rpm"
+    var range = metric === "rpm" ? (Math.round(series.min) === Math.round(series.max) ? "" : Math.round(series.min) + "\u2013") + Math.round(series.max) + " rpm"
         : tempText(series.min, source, false) + "\u2013" + tempText(series.max, source, false);
     return minutes + " min \u00b7 " + range;
 }

@@ -145,6 +145,15 @@ class GpuTelemetryTests(unittest.TestCase):
         self.assertEqual(self.read(), ("P3", 14.0, 512, 4096, 40.0))
         self.assertEqual(len(self.calls), 3)
 
+    def test_name_and_nvtop_extras_are_cached(self):
+        self.response = "P8, 6.8, 307, 4096, 7, 210, NVIDIA GeForce RTX 3050 Laptop GPU\x1b, 405, 0, [N/A], 2100, [N/A], 620.85.02"
+        self.assertEqual(self.read(), ("P8", 6.8, 307, 4096, 7.0))
+        cache = json.loads(self.ns["GPU_CACHE_FILE"].read_text())
+        self.assertEqual(cache["name"], "NVIDIA GeForce RTX 3050 Laptop GPU", "control characters are dropped")
+        self.assertEqual((cache["mem_clock_mhz"], cache["encoder_pct"], cache["decoder_pct"], cache["clock_max_mhz"]), (405.0, 0.0, None, 2100.0))
+        self.assertIsNone(cache["power_limit_w"], "[N/A] is unknown, never zero")
+        self.assertEqual(cache["driver"], "620.85.02")
+
 
 if __name__ == "__main__":
     unittest.main()

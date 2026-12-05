@@ -19,6 +19,11 @@ Rectangle {
     readonly property bool needsApply: !pending && (dirty || !customPolicy?.managed)
     readonly property bool narrow: width < 460
     property real curveHeight: 130
+    // Collapsed shows the presets and what is set; expanded adds the sliders and the fan settings.
+    property bool collapsible: false
+    property bool expanded: true
+    signal expandToggled(bool expanded)
+    readonly property bool showAll: !collapsible || expanded
     readonly property real padX: Theme.spacingM
     readonly property real padY: Theme.spacingM
     readonly property string statusTag: {
@@ -89,12 +94,25 @@ Rectangle {
                 StyledText { text: "Custom CPU"; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Bold; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
                 StyledText {
                     objectName: "customStatus"
-                    width: Math.max(0, titleRow.width - x)
-                    text: root.statusTag
+                    width: Math.max(0, titleRow.width - x - (expandButton.visible ? expandButton.width + titleRow.spacing : 0))
+                    text: root.statusTag || (root.showAll ? "" : root.draft.power_w + " W · " + root.draft.target_c + " °C")
                     font.pixelSize: Theme.fontSizeXSmall
                     color: Theme.withAlpha(Theme.onSecondaryContainer, 0.78)
                     elide: Text.ElideRight
                     anchors.verticalCenter: parent.verticalCenter
+                }
+                DActionButton {
+                    id: expandButton
+                    objectName: "customExpand"
+                    visible: root.collapsible
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "expand_more"
+                    buttonSize: 30; iconSize: 20
+                    iconColor: Theme.onSecondaryContainer
+                    rotation: root.expanded ? 180 : 0
+                    Behavior on rotation { enabled: root.motionOk; NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                    Accessible.name: root.expanded ? "Fewer controls" : "More controls"
+                    onClicked: root.expandToggled(!root.expanded)
                 }
             }
         }
@@ -159,6 +177,7 @@ Rectangle {
         }
         Grid {
             id: values
+            visible: root.showAll
             width: parent.width
             columns: root.narrow ? 1 : 2
             spacing: Theme.spacingL
@@ -203,7 +222,7 @@ Rectangle {
             objectName: "fanCurve"
             width: parent.width
             graphHeight: root.curveHeight
-            visible: !!root.customPolicy?.managed && !!root.customPolicy?.fan_curve?.curve
+            visible: root.showAll && !!root.customPolicy?.managed && !!root.customPolicy?.fan_curve?.curve
             service: root.service
             fanCurve: root.customPolicy?.fan_curve ?? null
             wall: root.draft.target_c

@@ -308,7 +308,7 @@ Item {
     readonly property string tooltip: asleep
         ? "GPU is asleep\nThe driver has powered it down; it wakes when an app needs it.\n"
             + (igpuLoad === null ? "" : "Integrated GPU: " + Presentation.usageText(igpuLoad) + " load\n") + "Board sensor near the GPU: "
-            + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "unavailable") + " · fan " + (rpm === 0 ? "stopped" : rpmOk ? rpm + " RPM" : "unavailable")
+            + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "unavailable") + " · fan " + (rpmOk ? rpm + " RPM" : "unavailable")
         : deviceLabel + " fan\n" + (rpmOk ? rpm + " RPM" : "Fan speed unavailable") + " · "
         + (temperature >= 0 ? Presentation.tempText(rawTemperature, shared, true) : "Temperature unavailable") + "\nClick: open the panel"
 

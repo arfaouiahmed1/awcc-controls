@@ -40,6 +40,8 @@ ShellRoot {
         named(panel,"panelViewport").contentY=0;
         SettingsData.setPluginSetting("awccControls","deviceName",next.deviceName??"");
         var deck=named(panel,"thermalDeck");if(deck)deck.selectedSensor=next.gpu?"gpu":"cpu";
+        // A few minutes of readings, so the panel's graph has a line to draw.
+        if(deck)deck.histories={cpu:[52,53,55,58,57,60,62,61,63,64,62,63,64],gpu:[47,48,48,50,51,50,52,53,52,51,52,52,52]};
         canvas.width=fans?(next.scale===2?940:728):panel.width+32;
         canvas.height=fans?(next.scale===2?340:220):panel.height+32;
         refreshSample(next);

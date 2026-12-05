@@ -2,26 +2,51 @@
 
 Each release lists what was **Added**, **Changed** and **Fixed**.
 
-## Unreleased
+## 3.0.0 – 2026-12-05
 
 ### Added
+- **The Alienware Control Panel**, a window for everything beyond quick switching. Open it from the panel header, with Alt+Shift+A (rerun `sh system/setup-shortcuts.sh`), or `dms ipc call awcc-controls window`.
+  - **Overview:** your laptop's photo with your wallpaper on its screen, gauges for CPU and GPU temperature and both fans, graphs of temperatures, fans and power over the last five minutes, and every other sensor.
+  - **CPU:** modes, Custom, turbo with its power limits and temperature wall, live load, clock, memory and whole-laptop power, and the per-mode tuning table.
+  - **GPU:** integrated GPU on the left, NVIDIA on the right, each with its model name and driver. The iGPU shows its clock range, time asleep, per-engine load and what is holding it back; the NVIDIA GPU shows memory clock, P-state and encoder and decoder load.
+  - **Fans:** both fans live, and the Custom fan curve editor with more room.
+  - **Power:** automatic switching on battery and when plugged in, power profile sync, and what the whole laptop draws.
+  - **Health:** SSD wear, spare capacity and errors; battery capacity against new, charge, charge limit, temperature, voltage, cell maker and age; versions and kernel modules. No root needed.
+  - **About:** version, developer, and a button that checks GitHub for a newer release.
+  - The window sizes itself to your screen and pops in. Its background is your wallpaper as frosted glass lit in the mode's colours, and it fades to new colours when you change the mode, theme or wallpaper.
+  - Graphs scale to their readings on both axes. Pages scroll smoothly with DMS's own scroller, and pages that fit the window don't scroll. A page you've opened stays loaded, so switching back is instant.
+- **Keyboard shortcuts in Settings:** set, change or remove the keys for next mode, previous mode and the Control Panel. They're saved with your other Hyprland, niri or Sway binds through DMS.
+- Photos for 33 Dell G-series and Alienware models, downloaded once from Dell's image server and cached. Other models get a drawn laptop.
+- Panel header buttons for the plugin's settings and the Control Panel, and a Settings button in the Control Panel.
 - Fan speed shows its percentage of the fan's top speed, and the desktop dial fills to the real maximum.
-- Board temperatures in the panel: CPU and GPU voltage regulators, VRAM, ambient and battery, where the laptop has them.
+- Board temperatures, where the laptop has them: CPU and GPU voltage regulators and VRAM in the panel, plus ambient and battery in the Control Panel.
 - Integrated GPU load, clock and power, for Intel and AMD. While the NVIDIA GPU sleeps, the GPU tab and the fan pill show the integrated GPU instead.
 - More panel cards: GPU clock, CPU load and clock, and memory. Each group can be turned off in Settings.
 - A dGPU | iGPU switch on the GPU tab when the laptop has both.
 - The trend graph has its own switch (off, temperature, fan) and shows its scale: 0–100% for fans, degrees for temperature.
 
 ### Changed
+- Settings → Plugins → AWCC Controls keeps only how things look. CPU tuning, Custom and automatic switching moved to the Control Panel; your values carry over.
+- In the panel, the Custom card starts collapsed to the cap and wall. Its arrow shows the values and the fan curve.
+- The power graph history (CPU, GPU, iGPU) is kept for 30 minutes like temperatures and fans.
 - The panel header shows live status (mode, power draw, plugged in or battery level) instead of "Thermal controls".
 - Panel cards sit on one aligned grid. With the graph off, the cards fill the space next to the reading.
 - The panel no longer scrolls on a 1080p screen: in Custom, the fan curve gets shorter when room runs out.
 - Custom has no Apply or Reset buttons: a slider applies when you let go of it, and a preset applies when you click it.
-- A stopped fan reads *Fan stopped* instead of 0 rpm · 0%.
+- With both GPUs, the GPU tab's big reading follows the dGPU | iGPU switch: the iGPU's load, clock and power, or *dGPU asleep*. The iGPU cards drop the letter badge that looked like an info mark.
+- No more hover tooltips; screen readers still get the same text.
+- Choices in Settings and the Control Panel are chips you click instead of dropdown menus.
+- The panel header is the title over a status line, with a Control Panel button and a Settings button.
+- The CPU tab no longer shows GPU cards; they live on the GPU tab. A sleeping GPU's tab shows only the readings it still has.
+- With the graph off, the cards beside the reading stretch to its height, and the graph's scale and caption no longer sit on the line.
 
 ### Fixed
-- Hovering a fan pill no longer opens a tooltip over its own readings.
+- Readings no longer blink to unavailable and back on every update, which made the panel and Control Panel flicker.
+- The panel keeps its height while open, so switching tabs or a card appearing doesn't make it jump.
+- Switching the panel from the CPU tab to the GPU tab could leave it scrolled past its end, cut off at the top with a gap below.
 - On some models (such as the G15 5530) G-Mode was reported as failed after switching. The read-back now checks the firmware directly when the kernel's answer disagrees.
+- The graph shows on the GPU tab with the iGPU picked while the dGPU sleeps.
+- Turning the graph back on no longer leaves the reading card stretched.
 
 ## 2.1.2 – 2026-12-05
 

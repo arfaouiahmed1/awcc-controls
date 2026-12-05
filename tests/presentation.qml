@@ -122,7 +122,7 @@ ShellRoot {
                     check(named(view,"presetGroup").currentIndex === 2, "Balanced selection");
                     check(!named(view,"turboReadState").visible, "confirmed Efficient hides the reading hint");
                     check(named(view,"cpuSensor")!==null&&named(view,"gpuSensor")!==null,"both sensors remain available");
-                    check(named(view,"instrumentSecondary").text === "Fan stopped / processor fan", "zero fan reading");
+                    check(/^0 rpm( · 0%)? \/ processor fan$/.test(named(view,"instrumentSecondary").text), "zero fan reading");
                     check(named(view,"powerValue").text === "Package 0 W", "zero power reading");
                     named(view,"gpuSensor").click();check(named(view,"instrumentValue").text==="50","GPU selector uses measured GPU temperature");
                     named(view,"cpuSensor").click();

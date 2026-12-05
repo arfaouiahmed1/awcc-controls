@@ -319,7 +319,7 @@ DesktopPluginComponent {
         cursorShape: root.appearance.desktopClickAction === "panel" && root.kind !== "modes" ? Qt.PointingHandCursor : Qt.ArrowCursor
         stateColor: "transparent"
         enableRipple: false
-        tooltipText: root.tooltipDetails
+        Accessible.description: root.tooltipDetails
     }
     MouseArea {
         anchors.fill: parent

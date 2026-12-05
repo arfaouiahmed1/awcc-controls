@@ -41,7 +41,7 @@ Grid {
             checkable:true
             checked:root.currentIndex===index
             enabled:root.service?.canAct??false
-            tooltipText:modelData.tip
+            Accessible.description:modelData.tip
             onClicked:{if(enabled)root.service.act("turbo",modelData.value);}
         }
     }

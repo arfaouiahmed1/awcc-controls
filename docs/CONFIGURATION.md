@@ -28,6 +28,11 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Text size | 75–150 % | 100 |
 | Status badge | on / off | on |
 | Mode pop-up | on / off | on |
+
+## Automatic switching (Control Panel → Power)
+
+| Setting | Values | Default |
+|---|---|---|
 | On battery | don't switch, Battery Saver, Quiet, Balanced | don't switch |
 | Plugged in | don't switch, Quiet, Balanced, Performance | don't switch |
 | Sync with power profile | off, both ways, profile changes the mode, mode changes the profile | off |
@@ -76,7 +81,7 @@ Links thermal modes to power-profiles-daemon, the power saver / balanced / perfo
 | Background opacity | 0–100 % | 80 |
 | Click action | open the panel, nothing | open the panel |
 
-## Tuning (experimental)
+## Tuning (experimental, Control Panel → CPU)
 
 Off by default. When on, each of Battery Saver, Quiet, Balanced, Performance and G-Mode has:
 
@@ -118,6 +123,21 @@ The boost is added on top of Dell's curve, so the fans never run slower than sto
 
 A small service, `awcc-controls-fan-curve`, applies this every 2 seconds while Custom is active. It stops on its own when you leave Custom; if it's stopped while Custom is still on, it sets the boost back to 0. The panel says when it isn't running.
 
+## Alienware Control Panel
+
+Open it from the panel header, with a shortcut you set in the plugin settings (Alt+Shift+A by default), or `dms ipc call awcc-controls window`. Without a saved size it takes a share of the screen; after you resize it, it remembers.
+
+| Page | What's there |
+|---|---|
+| Overview | Laptop photo with your wallpaper, CPU/GPU temperature and fan gauges, graphs of temperatures, fans and power over the last five minutes, and every other sensor. |
+| CPU | Modes, Custom (always open), turbo and the per-mode tuning table. |
+| GPU | Integrated GPU on the left, NVIDIA on the right: load, clock, power, VRAM and temperatures. Readings only. |
+| Fans | Both fans live, and the Custom fan curve editor. |
+| Power | Plugged in or on battery, and the automatic switching rules above. |
+| Health | SSD wear, spare and errors (through UDisks2, no root), battery capacity against new and charge cycles, versions and kernel modules. |
+
+The photo comes from Dell's public image server (`i.dell.com`) the first time, then from `~/.cache/awcc-controls`. To never contact Dell, set `photoSource` to `drawn` in the plugin's settings file. In the panel, the Custom card starts collapsed; its arrow shows the values and the fan curve.
+
 ## Control Center
 
 Add *Thermal mode* to DMS's Control Center. A tap steps to the next mode; the arrow opens the mode switcher.
@@ -129,6 +149,7 @@ dms ipc call awcc-controls set battery|quiet|balanced|performance
 dms ipc call awcc-controls cycle next|previous
 dms ipc call awcc-controls custom <watts> <celsius>     # needs CPU tuning
 dms ipc call awcc-controls status
+dms ipc call awcc-controls window                         # open or close the Control Panel
 ```
 
 Replies are `ACCEPTED: …`, `ERROR: …` for invalid input, or `REJECTED: queue full`. Up to three changes queue and apply in order.
@@ -144,4 +165,7 @@ awcc-controls tuning reset balanced
 awcc-controls fan-curve get              # Custom mode fans: settings, and live temperatures and boost
 awcc-controls fan-curve set '{"cpu":[[55,0],[70,20],[82,50],[92,100]],"gpu":[[50,0],[65,20],[77,50],[87,100]],"modes":{"cpu":"curve","gpu":"offset"},"offsets":{"cpu":0,"gpu":30}}'
 awcc-controls fan-curve reset
+awcc-controls health                     # SSD, battery and version report, as JSON
+awcc-controls update-check <version>     # newest GitHub release, compared with <version>, as JSON
+awcc-controls photo <i.dell.com url>     # download a laptop photo once into the cache and print its path
 ```

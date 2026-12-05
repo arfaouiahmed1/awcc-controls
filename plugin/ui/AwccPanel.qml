@@ -17,9 +17,11 @@ FocusScope {
     property string screenName:""
     property bool paused:false
     property bool panelOpen:true
+    signal settingsRequested()
+    signal controlPanelRequested()
     // The tuning controls belong to the confirmed Custom mode; there is no separate open/closed state to go stale.
     readonly property bool customActive:identity?.mode==="Custom"
-    onPanelOpenChanged: if (!panelOpen) { gmodeAfterCustom=false; editorLoader.item?.discard(); }
+    onPanelOpenChanged: if (!panelOpen) { gmodeAfterCustom=false; editorLoader.item?.discard(); deck.resetHeight(); }
     onCustomActiveChanged: if (!customActive) { revealAnimation.stop(); Qt.callLater(viewport.returnToBounds); }
     readonly property var options:Presentation.options(settings,DC.Style.densityLevel<0)
     readonly property var identity:service?.displayIdentity??null
@@ -86,6 +88,10 @@ FocusScope {
         contentWidth:width
         contentHeight:body.implicitHeight
         boundsBehavior:Flickable.StopAtBounds
+        // Flickable keeps its scroll offset when the content gets shorter (CPU tab to GPU tab), which shifts everything up and leaves a gap below.
+        function clampScroll(){contentY=Math.max(0,Math.min(contentY,contentHeight-height));}
+        onContentHeightChanged:clampScroll()
+        onHeightChanged:clampScroll()
         flickableDirection:Flickable.VerticalFlick
         ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded}
         Column {
@@ -93,47 +99,60 @@ FocusScope {
             width:viewport.width
             onImplicitHeightChanged:Qt.callLater(root.fitCurve)
             spacing:root.options.compact?Theme.spacingXS:Theme.spacingS
+            // Title over a quiet status line on the left, two round icon buttons on the right; room below before the tabs.
             Item {
                 id:header
                 width:parent.width
-                height:Math.max(brandTitle.implicitHeight, eyebrowText.visible ? eyebrowText.implicitHeight : 0)
+                height:Math.max(titles.implicitHeight, 40) + Theme.spacingXS
                 Local.AlienwareLogo {
                     id:brandLogo
                     objectName:"brandLogo"
                     visible:root.options.showLogo
                     anchors.left:parent.left
-                    anchors.verticalCenter:parent.verticalCenter
-                    size:Math.round(brandTitle.implicitHeight*0.95)
+                    anchors.verticalCenter:titles.verticalCenter
+                    size:Math.round(titles.implicitHeight*0.8)
                     color:Theme.surfaceText
                 }
-                StyledText {
-                    id:brandTitle
-                    objectName:"brandTitle"
+                Column {
+                    id:titles
                     anchors.left:brandLogo.visible ? brandLogo.right : parent.left
                     anchors.leftMargin:brandLogo.visible ? Theme.spacingS : 0
-                    anchors.right:eyebrowText.visible ? eyebrowText.left : parent.right
-                    anchors.rightMargin:eyebrowText.visible ? Theme.spacingS : 0
-                    anchors.verticalCenter:parent.verticalCenter
-                    text:Presentation.panelTitle(root.settings, root.service?.snapshot?.device_model)
-                    font.pixelSize:Theme.fontSizeLarge
-                    font.weight:Font.Black
-                    font.variableAxes:({wght:850,wdth:90})
-                    elide:Text.ElideRight
-                    wrapMode:Text.NoWrap
+                    anchors.right:headerActions.left
+                    anchors.rightMargin:Theme.spacingS
+                    y:0
+                    StyledText {
+                        id:brandTitle
+                        objectName:"brandTitle"
+                        width:parent.width
+                        text:Presentation.panelTitle(root.settings, root.service?.snapshot?.device_model)
+                        font.pixelSize:Theme.fontSizeLarge
+                        font.weight:Font.Black
+                        font.variableAxes:({wght:850,wdth:90})
+                        elide:Text.ElideRight
+                        wrapMode:Text.NoWrap
+                    }
+                    StyledText {
+                        id:eyebrowText
+                        objectName:"modelEyebrow"
+                        width:parent.width
+                        visible:root.options.showEyebrow
+                        text:Presentation.headerStatus(root.identity?.mode??"",root.service?.metricNumber?.("cpu_power_w")??null,root.service?.metricNumber?.("gpu_power_w")??null,
+                            {available:BatteryService.batteryAvailable,level:BatteryService.batteryLevel,pluggedIn:BatteryService.isPluggedIn,charging:BatteryService.isCharging})
+                        font.features:({tnum:1})
+                        font.pixelSize:Theme.fontSizeSmall
+                        font.weight:Font.Medium
+                        color:Theme.surfaceVariantText
+                        elide:Text.ElideRight
+                        wrapMode:Text.NoWrap
+                    }
                 }
-                StyledText {
-                    id:eyebrowText
-                    objectName:"modelEyebrow"
+                Row {
+                    id:headerActions
                     anchors.right:parent.right
-                    anchors.baseline:brandTitle.baseline
-                    visible:root.options.showEyebrow
-                    text:Presentation.headerStatus(root.identity?.mode??"",root.service?.metricNumber?.("cpu_power_w")??null,root.service?.metricNumber?.("gpu_power_w")??null,
-                        {available:BatteryService.batteryAvailable,level:BatteryService.batteryLevel,pluggedIn:BatteryService.isPluggedIn,charging:BatteryService.isCharging})
-                    font.features:({tnum:1})
-                    font.pixelSize:Theme.fontSizeSmall
-                    font.weight:Font.Medium
-                    color:Theme.surfaceVariantText
-                    wrapMode:Text.NoWrap
+                    anchors.verticalCenter:titles.verticalCenter
+                    spacing:Theme.spacingXS
+                    DButton {objectName:"openControlPanel";anchors.verticalCenter:parent.verticalCenter;text:"Control Panel";variant:"tonal";buttonHeight:34;Accessible.name:"Open the Alienware Control Panel";onClicked:root.controlPanelRequested()}
+                    DActionButton {objectName:"openSettings";iconName:"settings";buttonSize:38;iconSize:20;Accessible.name:"Settings";onClicked:root.settingsRequested()}
                 }
             }
             Column {
@@ -185,6 +204,9 @@ FocusScope {
                         Local.AwccCustomControl {
                             service:root.service
                             curveHeight:root.curveHeight
+                            collapsible:true
+                            expanded:root.settings?.customExpanded === true
+                            onExpandToggled:value=>root.pluginService?.savePluginData?.("awccControls","customExpanded",value)
                             onApplyRequested:policy=>root.service.act("custom",policy)
                         }
                     }
@@ -252,9 +274,9 @@ FocusScope {
                     font.pixelSize:Theme.fontSizeSmall
                     wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight
                     Accessible.name:text
-                    StateLayer{acceptedButtons:Qt.NoButton;cursorShape:Qt.ArrowCursor;stateColor:"transparent";enableRipple:false;tooltipText:root.statusText}
+                    StateLayer{acceptedButtons:Qt.NoButton;cursorShape:Qt.ArrowCursor;stateColor:"transparent";enableRipple:false;Accessible.description:root.statusText}
                 }
-                DIconButton {id:refresh;objectName:"refreshStatus";iconName:"refresh";tooltipText:"Refresh status";buttonSize:Math.max(44,Theme.buttonHeightXS);width:buttonSize;enabled:!(root.service?.pending??true);onClicked:root.service.refresh()}
+                DIconButton {id:refresh;objectName:"refreshStatus";iconName:"refresh";Accessible.name:"Refresh status";buttonSize:Math.max(44,Theme.buttonHeightXS);width:buttonSize;enabled:!(root.service?.pending??true);onClicked:root.service.refresh()}
             }
         }
     }

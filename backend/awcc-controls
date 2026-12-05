@@ -1899,6 +1899,33 @@ def read_gpu_clock():
     return int(value) if value is not None and 0 <= value <= 5000 else None
 
 
+def _nvidia_pci_dev():
+    try:
+        for dev in PCI_DEVICES_BASE.iterdir():
+            if (dev / "vendor").read_text().strip().lower() == "0x10de" and (dev / "class").read_text().strip().lower().startswith("0x03"):
+                return dev
+    except OSError:
+        pass
+    return None
+
+
+def read_dgpu_info():
+    """The NVIDIA GPU's identity and the nvtop-style extras. The name outlives a sleep (cached, else lspci); nothing here wakes the GPU."""
+    cached = _read_cache(GPU_CACHE_FILE) or {}
+    asleep = is_nvidia_gpu_suspended()
+    name = cached.get("name") if isinstance(cached.get("name"), str) else None
+    if not name:
+        dev = _nvidia_pci_dev()
+        name = _igpu_name(dev) if dev is not None else None
+    info = {"name": name, "asleep": asleep}
+    if not asleep:
+        for key in ("mem_clock_mhz", "encoder_pct", "decoder_pct", "clock_max_mhz", "power_limit_w"):
+            info[key] = _number(cached.get(key))
+        info["driver"] = cached.get("driver") if isinstance(cached.get("driver"), str) else None
+        info["pstate"] = cached.get("pstate") if isinstance(cached.get("pstate"), str) else None
+    return info
+
+
 def find_igpu():
     """The integrated GPU's DRM card and PCI device, or None (no iGPU, or it is off in the BIOS / mux)."""
     for card in sorted(DRM_BASE.glob("card[0-9]*")):
@@ -1954,11 +1981,16 @@ def _igpu_clock_mhz(card, dev, vendor):
             return int(re.search(r"(\d+)\s*Mhz", line, re.I).group(1))
         except (OSError, StopIteration, AttributeError, ValueError):
             return None
-    for path in (card / "gt_act_freq_mhz", dev / "tile0" / "gt0" / "freq0" / "act_freq"):
+    # The actual frequency reads 0 while the GPU sleeps (RC6); the requested one still says what it would run at.
+    fallback = None
+    for path in (card / "gt_act_freq_mhz", dev / "tile0" / "gt0" / "freq0" / "act_freq", card / "gt_cur_freq_mhz", dev / "tile0" / "gt0" / "freq0" / "cur_freq"):
         value = _read_int_file(path)
-        if value is not None and 0 <= value <= 5000:
+        if value is None or not 0 <= value <= 5000:
+            continue
+        if value > 0:
             return value
-    return None
+        fallback = 0
+    return fallback
 
 
 def _igpu_energy_uj(vendor):
@@ -1974,17 +2006,80 @@ def _igpu_energy_uj(vendor):
     return None
 
 
+IGPU_ENGINE_NAMES = {"render": "Render", "video": "Video", "video-enhance": "Video enhance", "copy": "Copy", "compute": "Compute"}
+IGPU_THROTTLE_NAMES = {"pl1": "Sustained power limit", "pl2": "Boost power limit", "pl4": "Peak power limit", "prochot": "PROCHOT",
+                       "ratl": "Thermal limit", "thermal": "Thermal limit", "vr_tdc": "Regulator current", "vr_thermalert": "Regulator heat"}
+
+
+def _igpu_name(dev):
+    """A readable GPU name from lspci, e.g. "Intel Iris Xe Graphics (Alder Lake-P GT2)"; None without pciutils."""
+    try:
+        out = subprocess.run(["lspci", "-s", dev.name], capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.match(r"\S+\s+[^:]+:\s*(.*?)(?:\s*\(rev [0-9a-f]+\))?$", out)
+    if not match:
+        return None
+    vendor = "NVIDIA" if "NVIDIA" in match.group(1) else "AMD" if "AMD" in match.group(1) or "ATI" in match.group(1) else "Intel"
+    text = re.sub(r"^(Intel Corporation|NVIDIA Corporation|Advanced Micro Devices, Inc\. \[AMD/ATI\])\s*", "", match.group(1))
+    # "Alder Lake-P GT2 [Iris Xe Graphics]" reads better as "Intel Iris Xe Graphics (Alder Lake-P GT2)".
+    inner = re.match(r"(.*?)\s*\[(.+)\]$", text)
+    return f"{vendor} {inner.group(2)} ({inner.group(1).strip()})" if inner else f"{vendor} {text}"
+
+
+def _igpu_info(card, dev, vendor, cached, engines_pct, sleep_pct):
+    """The iGPU's identity and limits: model, driver, clock range, what is capping it right now, and per-engine load."""
+    gt = card / "gt" / "gt0"
+    reasons = []
+    for path in sorted(gt.glob("throttle_reason_*")):
+        key = path.name[len("throttle_reason_"):]
+        if key != "status" and _read_int_file(path) == 1:
+            label = IGPU_THROTTLE_NAMES.get(key, key)
+            if label not in reasons:
+                reasons.append(label)
+    driver = None
+    try:
+        driver = (dev / "driver").resolve().name
+    except OSError:
+        pass
+
+    def freq(*names):
+        for name in names:
+            value = _read_int_file(card / name)
+            if value is not None and 0 <= value <= 5000:
+                return value
+        return None
+
+    return {
+        "name": cached.get("name") or _igpu_name(dev) or ("AMD integrated graphics" if vendor == "amd" else "Intel integrated graphics"),
+        "driver": driver,
+        "clock_min_mhz": freq("gt_RPn_freq_mhz", "gt_min_freq_mhz"),
+        "clock_max_mhz": freq("gt_RP0_freq_mhz", "gt_max_freq_mhz"),
+        "clock_cap_mhz": freq("gt_max_freq_mhz"),
+        "requested_mhz": freq("gt_cur_freq_mhz"),
+        "sleep_pct": sleep_pct,
+        "throttle": reasons,
+        "engines": engines_pct,
+    }
+
+
 def read_igpu_stats():
-    """{"present", "load_pct", "clock_mhz", "power_w"} for the iGPU; load and power need the previous poll's sample."""
+    """{"present", "load_pct", "clock_mhz", "power_w", "info"} for the iGPU; load, power and sleep need the previous poll's sample."""
     found = find_igpu()
     if found is None:
-        return {"present": False, "load_pct": None, "clock_mhz": None, "power_w": None}
+        return {"present": False, "load_pct": None, "clock_mhz": None, "power_w": None, "info": None}
     card, dev, vendor = found
     now = time.monotonic()
     engines, energy = _igpu_engine_ns(dev), _igpu_energy_uj(vendor)
     cached = _read_cache(IGPU_CACHE_FILE) or {}
-    _write_cache(IGPU_CACHE_FILE, {"t": now, "engines": engines, "energy": energy, "pdev": dev.name})
-    load = power = None
+    rc6 = _read_int_file(card / "gt" / "gt0" / "rc6_residency_ms")
+    if rc6 is None:
+        rc6 = _read_int_file(card / "power" / "rc6_residency_ms")
+    name = cached.get("name") if cached.get("pdev") == dev.name else None
+    name = name or _igpu_name(dev)
+    _write_cache(IGPU_CACHE_FILE, {"t": now, "engines": engines, "energy": energy, "pdev": dev.name, "rc6": rc6, "name": name})
+    load = power = sleep = None
+    engines_pct = {}
     then = _number(cached.get("t"))
     if then is not None and 0.2 <= now - then <= 60 and cached.get("pdev") == dev.name:
         span = now - then
@@ -1994,10 +2089,17 @@ def read_igpu_stats():
             shares = [(ns - _number(before.get(name)) if _number(before.get(name)) is not None else 0) / (span * 1e9)
                       for name, ns in engines.items()]
             load = round(max([0.0] + [min(1.0, max(0.0, x)) for x in shares]) * 100)
+            for engine, share in zip(engines, shares):
+                if engine in IGPU_ENGINE_NAMES:
+                    engines_pct[IGPU_ENGINE_NAMES[engine]] = round(min(1.0, max(0.0, share)) * 100)
+        before_rc6 = _number(cached.get("rc6"))
+        if rc6 is not None and before_rc6 is not None and rc6 >= before_rc6:
+            sleep = round(min(1.0, (rc6 - before_rc6) / (span * 1000)) * 100)
         old = _number(cached.get("energy"))
         if energy is not None and old is not None and energy >= old:
             power = round((energy - old) / (span * 1e6), 2)
-    return {"present": True, "load_pct": load, "clock_mhz": _igpu_clock_mhz(card, dev, vendor), "power_w": power}
+    info = _igpu_info(card, dev, vendor, {"name": name}, engines_pct, sleep)
+    return {"present": True, "load_pct": load, "clock_mhz": _igpu_clock_mhz(card, dev, vendor), "power_w": power, "info": info}
 
 
 def read_gpu_stats():
@@ -2021,9 +2123,10 @@ def read_gpu_stats():
         if c_t is not None and 0 <= now - c_t < ttl:
             return c_pstate, _number(c.get("power_w")), c_vram, _number(c.get("vram_total_mb")), c_util
     pstate = power_w = vram_used = vram_total = util_pct = clock_mhz = None
+    extra = {}
     try:
         proc = subprocess.run(
-            [NVIDIA_SMI, "--query-gpu=pstate,power.draw,memory.used,memory.total,utilization.gpu,clocks.gr", "--format=csv,noheader,nounits"],
+            [NVIDIA_SMI, "--query-gpu=pstate,power.draw,memory.used,memory.total,utilization.gpu,clocks.gr,name,clocks.mem,utilization.encoder,utilization.decoder,clocks.max.gr,power.limit,driver_version", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=0.6,
@@ -2052,6 +2155,17 @@ def read_gpu_stats():
                     clock_mhz = int(float(parts[5]))
                 except Exception:
                     pass
+                # Identity and the rest of what nvtop shows, from the same query.
+                if len(parts) >= 13:
+                    name = re.sub(r"[^\x20-\x7e]", "", parts[6])[:64]
+                    extra["name"] = name or None
+                    for key, raw in (("mem_clock_mhz", parts[7]), ("encoder_pct", parts[8]), ("decoder_pct", parts[9]),
+                                     ("clock_max_mhz", parts[10]), ("power_limit_w", parts[11])):
+                        try:
+                            extra[key] = round(float(raw), 1)
+                        except ValueError:
+                            extra[key] = None
+                    extra["driver"] = re.sub(r"[^0-9.]", "", parts[12])[:16] or None
         _write_cache(GPU_CACHE_FILE, {
             "t": now,
             "pstate": pstate,
@@ -2060,6 +2174,7 @@ def read_gpu_stats():
             "vram_total_mb": vram_total,
             "utilization_pct": util_pct,
             "clock_mhz": clock_mhz,
+            **extra,
         })
     except Exception:
         pass
@@ -2093,6 +2208,8 @@ def get_telemetry_extra():
         "igpu_load_pct": igpu["load_pct"],
         "igpu_clock_mhz": igpu["clock_mhz"],
         "igpu_power_w": igpu["power_w"],
+        "igpu_info": igpu["info"],
+        "dgpu_info": read_dgpu_info(),
         "cpu_utilization_pct": cpu_util,
         "ram_used_gb": ram_u,
         "ram_total_gb": ram_t,
@@ -2103,6 +2220,161 @@ def get_telemetry_extra():
         "tcc_target_c": tcc_target_c,
     }
 
+
+
+POWER_SUPPLY = Path("/sys/class/power_supply")
+
+
+def _busctl_json(*args):
+    """busctl --json call/get, parsed; None when UDisks2 or busctl is missing. Read-only, no root."""
+    try:
+        out = subprocess.run(["busctl", "--json=short", *args], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0:
+        return None
+    try:
+        return json.loads(out.stdout)
+    except ValueError:
+        return None
+
+
+def _udisks_drives():
+    tree = subprocess.run(["busctl", "--list", "tree", "org.freedesktop.UDisks2"], capture_output=True, text=True, timeout=5) if Path("/usr/bin/busctl").exists() else None
+    if not tree or tree.returncode != 0:
+        return []
+    return [line.strip() for line in tree.stdout.splitlines() if line.strip().startswith("/org/freedesktop/UDisks2/drives/")]
+
+
+def read_drives():
+    """Each internal drive's health from UDisks2: wear, spare, hours, errors and temperature (Kelvin to °C)."""
+    drives = []
+    for path in _udisks_drives():
+        prop = lambda iface, name: (_busctl_json("get-property", "org.freedesktop.UDisks2", path, "org.freedesktop.UDisks2." + iface, name) or {}).get("data")
+        if prop("Drive", "Removable") is True:
+            continue
+        drive = {"model": (prop("Drive", "Model") or "").strip() or None, "size_bytes": prop("Drive", "Size")}
+        attrs = _busctl_json("call", "org.freedesktop.UDisks2", path, "org.freedesktop.UDisks2.NVMe.Controller", "SmartGetAttributes", "a{sv}", "0")
+        if attrs and attrs.get("data"):
+            a = {k: v.get("data") for k, v in attrs["data"][0].items()}
+            temp_k = prop("NVMe.Controller", "SmartTemperature")
+            drive.update({"kind": "nvme", "percent_used": a.get("percent_used"), "spare_pct": a.get("avail_spare"),
+                          "spare_threshold_pct": a.get("spare_thresh"), "written_bytes": a.get("total_data_written"),
+                          "read_bytes": a.get("total_data_read"), "media_errors": a.get("media_errors"),
+                          "unsafe_shutdowns": a.get("unsafe_shutdowns"), "power_cycles": a.get("power_cycles"),
+                          "power_on_hours": prop("NVMe.Controller", "SmartPowerOnHours"),
+                          "warnings": prop("NVMe.Controller", "SmartCriticalWarning") or [],
+                          "temp_c": round(temp_k - 273.15) if isinstance(temp_k, int) and temp_k > 0 else None})
+        else:
+            temp_k = prop("Drive.Ata", "SmartTemperature")
+            seconds = prop("Drive.Ata", "SmartPowerOnSeconds")
+            drive.update({"kind": "ata" if seconds is not None else "other", "failing": prop("Drive.Ata", "SmartFailing"),
+                          "power_on_hours": seconds // 3600 if isinstance(seconds, int) else None,
+                          "temp_c": round(temp_k - 273.15) if isinstance(temp_k, (int, float)) and temp_k > 0 else None})
+        drives.append(drive)
+    return drives
+
+
+def read_battery():
+    """Battery wear and identity from sysfs: capacity now against design, cycles, charge, maker and age."""
+    for bat in sorted(POWER_SUPPLY.glob("BAT*")):
+        def num(name):
+            try:
+                return int((bat / name).read_text().strip())
+            except (OSError, ValueError):
+                return None
+        def text(name):
+            try:
+                return re.sub(r"[^\x20-\x7e]", "", (bat / name).read_text().strip())[:40] or None
+            except OSError:
+                return None
+        full, design = num("energy_full") or num("charge_full"), num("energy_full_design") or num("charge_full_design")
+        # Charge-reporting batteries (µAh) convert to Wh at their design voltage.
+        volts = num("voltage_min_design")
+        wh = (lambda v: round(v / 1e6, 1)) if (bat / "energy_full").exists() else (lambda v: round(v * volts / 1e12, 1)) if volts else (lambda v: None)
+        year, month, temp = num("manufacture_year"), num("manufacture_month"), num("temp")
+        voltage = num("voltage_now")
+        return {"health_pct": round(full / design * 100) if full and design else None, "cycles": num("cycle_count"),
+                "full_wh": wh(full) if full else None, "design_wh": wh(design) if design else None,
+                "charge_pct": num("capacity"), "status": text("status"), "model": text("model_name"), "maker": text("manufacturer"),
+                "chemistry": text("technology"), "made": f"{year}-{month:02d}" if year and month else None,
+                "charge_limit_pct": num("charge_control_end_threshold"), "temp_c": round(temp / 10) if temp else None,
+                "voltage_v": round(voltage / 1e6, 2) if voltage else None}
+    return None
+
+
+def health_report():
+    try:
+        modules = Path("/proc/modules").read_text()
+    except OSError:
+        modules = ""
+    return {"kernel": os.uname().release, "model": read_device_model(), "awcc": Path(AWCC_BIN).exists(),
+            "acpi_call": any(line.startswith("acpi_call ") for line in modules.splitlines()),
+            "alienware_wmi": any(line.startswith("alienware_wmi ") for line in modules.splitlines()),
+            "drives": read_drives(), "battery": read_battery()}
+
+
+PHOTO_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "awcc-controls"
+PHOTO_PREFIX = "https://i.dell.com/is/image/DellContent/"
+
+
+def fetch_photo(url):
+    """Download a Dell product photo once into the cache; print its path. Only Dell's public image server is allowed."""
+    import hashlib
+    import urllib.request
+    if not url.startswith(PHOTO_PREFIX) or any(c in url for c in "?#\\ \n"):
+        print("Error: not a Dell product image URL", file=sys.stderr)
+        return None
+    target = PHOTO_CACHE / ("photo-" + hashlib.sha1(url.encode()).hexdigest()[:16] + ".png")
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+    PHOTO_CACHE.mkdir(parents=True, exist_ok=True)
+    try:
+        request = urllib.request.Request(url + "?fmt=png-alpha&wid=1000", headers={"User-Agent": "awcc-controls"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            if not (response.headers.get("Content-Type") or "").startswith("image/"):
+                raise OSError("not an image")
+            data = response.read(8 * 1024 * 1024 + 1)
+        if len(data) > 8 * 1024 * 1024 or not data.startswith(b"\x89PNG"):
+            raise OSError("unexpected image data")
+    except (OSError, ValueError) as error:
+        print(f"Error: could not download the photo: {error}", file=sys.stderr)
+        return None
+    tmp = target.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, target)
+    return target
+
+
+UPDATE_URL = "https://api.github.com/repos/arfaouiahmed1/awcc-controls/releases/latest"
+
+
+def _version_tuple(text):
+    """"v3.0.0" -> (3, 0, 0); anything without digits is None."""
+    parts = re.findall(r"\d+", str(text or "")[:32])
+    return tuple(int(p) for p in parts[:3]) if parts else None
+
+
+def update_check(current):
+    """Ask GitHub for the latest release and say whether it is newer than `current`. Sends nothing but a User-Agent."""
+    import urllib.error
+    import urllib.request
+    try:
+        request = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "awcc-controls", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(request, timeout=8) as response:
+            release = json.loads(response.read(1 << 20))
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return {"latest": None, "newer": False, "message": "No release is published yet."}
+        return {"error": f"GitHub answered {error.code}."}
+    except (OSError, ValueError) as error:
+        return {"error": f"Could not reach GitHub: {error}"}
+    latest = str(release.get("tag_name") or "").lstrip("v")[:32]
+    have, want = _version_tuple(current), _version_tuple(latest)
+    url = release.get("html_url")
+    return {"latest": latest or None, "newer": bool(have and want and want > have),
+            "url": url if isinstance(url, str) and url.startswith("https://github.com/") else None,
+            "published": str(release.get("published_at") or "")[:10] or None}
 
 
 def read_device_model():
@@ -2202,6 +2474,8 @@ def get_status_dict(include_telemetry=True):
         "igpu_load_pct": extra["igpu_load_pct"],
         "igpu_clock_mhz": extra["igpu_clock_mhz"],
         "igpu_power_w": extra["igpu_power_w"],
+        "igpu_info": extra.get("igpu_info"),
+        "dgpu_info": extra.get("dgpu_info"),
         "cpu_utilization_pct": extra.get("cpu_utilization_pct"),
         "ram_used_gb": extra["ram_used_gb"],
         "ram_total_gb": extra["ram_total_gb"],
@@ -2702,8 +2976,26 @@ def main():
         else:
             print("Error: usage: fan-boost get | fan-boost [cpu|gpu] get | fan-boost [cpu|gpu] [0|15|30|50]", file=sys.stderr)
             sys.exit(2)
+    elif a == "health":
+        if len(sys.argv) != 2:
+            print("Error: 'health' takes no arguments", file=sys.stderr)
+            sys.exit(2)
+        print(json.dumps(health_report()))
+    elif a == "update-check":
+        if len(sys.argv) != 3:
+            print("Error: usage: update-check <current version>", file=sys.stderr)
+            sys.exit(2)
+        print(json.dumps(update_check(sys.argv[2])))
+    elif a == "photo":
+        if len(sys.argv) != 3:
+            print("Error: usage: photo <dell image url>", file=sys.stderr)
+            sys.exit(2)
+        path = fetch_photo(sys.argv[2])
+        if path is None:
+            sys.exit(1)
+        print(path)
     else:
-        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|tuning status|on|off|set ...|reset <mode>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]|fan-curve get|set <json>|reset|run]", file=sys.stderr)
+        print(f"Usage: {sys.argv[0]} [get|status|json|mode-json|boot-start [--current]|governor|resume-reapply|session-start|sensors|toggle-g|cycle|set <mode>|custom <watts> <target_c>|tuning status|on|off|set ...|reset <mode>|turbo [off|efficient|full|toggle]|fan-boost get|fan-boost [cpu|gpu] get|fan-boost [cpu|gpu] [0|15|30|50]|fan-curve get|set <json>|reset|run|photo <url>|health|update-check <version>]", file=sys.stderr)
         sys.exit(2)
 
 

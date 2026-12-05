@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.Modules.Plugins
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
@@ -126,7 +127,7 @@ PluginComponent {
                     cursorShape: Qt.ArrowCursor
                     stateColor: "transparent"
                     enableRipple: false
-                    tooltipText: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
+                    Accessible.description: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
                 }
             }
             Item {
@@ -192,7 +193,7 @@ PluginComponent {
                         cursorShape: Qt.ArrowCursor
                         stateColor: "transparent"
                         enableRipple: false
-                        tooltipText: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
+                        Accessible.description: root.controller?.error || (root.controller?.stale ? "Last confirmed mode; status stale" : root.controller?.pending ? "Applying thermal control" : "Confirmed thermal mode")
                     }
                 }
             }
@@ -241,6 +242,16 @@ PluginComponent {
                 onStatusChanged: {
                     if (status === Loader.Error)
                         console.error("awccControls panel load failed: " + source);
+                }
+                Connections {
+                    target: panelLoader.item
+                    ignoreUnknownSignals: true
+                    function onControlPanelRequested() { root.closePopout(); root.controller?.openControlPanel?.(); }
+                    function onSettingsRequested() {
+                        root.closePopout();
+                        // Works before the settings window was ever built: the tab is kept until it loads.
+                        PopoutService.openSettingsWithTab("plugin:awccControls");
+                    }
                 }
             }
         }

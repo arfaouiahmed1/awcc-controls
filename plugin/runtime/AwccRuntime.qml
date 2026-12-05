@@ -63,9 +63,13 @@ Item {
     property string output: ""
     property string errors: ""
     function publish() {
+        // The clock moves first: a snapshot stamped after the old `now` would read as from the future, and every
+        // reading would blink to unavailable until the next tick.
+        now=Date.now();
+        healthy=state.healthy;
         snapshot = state.telemetry ? Object.assign({}, state.telemetry, state.snapshot) : state.snapshot;
         confirmedIdentity = state.display;
-        busy=state.busy; pending=state.pending; queueTargets=State.project(state); healthy=state.healthy; error=state.error; now=Date.now();
+        busy=state.busy; pending=state.pending; queueTargets=State.project(state); error=state.error;
     }
     function launch(args) {
         if(!args)return;
@@ -80,10 +84,11 @@ Item {
     }
     // Every poll reads the sensors (about 60 ms, and it never wakes an asleep dGPU), so history builds up in the background.
     function refresh() {launch(State.poll(state,true));}
-    // The last 30 minutes of temperatures and fan speeds, one sample per 10 s or more.
+    // The last 30 minutes of temperatures, fan speeds and power draw, one sample per 10 s or more.
     property var history: []
     onSnapshotChanged: history=Model.appendHistory(history,{cpu_temp:sensorNumber("cpu_temp"),gpu_temp:sensorNumber("gpu_temp"),
-        cpu_rpm:sensorNumber("cpu_rpm"),gpu_rpm:sensorNumber("gpu_rpm")},Date.now())
+        cpu_rpm:sensorNumber("cpu_rpm"),gpu_rpm:sensorNumber("gpu_rpm"),
+        cpu_power_w:metricNumber("cpu_power_w"),gpu_power_w:metricNumber("gpu_power_w"),igpu_power_w:metricNumber("igpu_power_w")},Date.now())
     function act(kind,value) {var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}
     function sensorNumber(key) {
         var data=snapshot?.sensors;
@@ -135,6 +140,20 @@ Item {
             if(key)root.act("mode",key);
         }
     }
+    // The Alienware Control Panel window: built on first open, and it holds a fast-poll lease while it is shown.
+    property bool controlPanelOpen: false
+    onControlPanelOpenChanged: telemetrySubscribers += controlPanelOpen ? 1 : -1
+    function openControlPanel() { controlPanel.active = true; controlPanelOpen = true; }
+    function toggleControlPanel() { if (controlPanelOpen) controlPanelOpen = false; else openControlPanel(); }
+    LazyLoader {
+        id: controlPanel
+        DellUI.ControlPanel {
+            service: root
+            pluginService: root.pluginService
+            visible: root.controlPanelOpen
+            onDismissed: root.controlPanelOpen = false
+        }
+    }
     Variants {
         model: SettingsData.getFilteredScreens("osd")
         delegate: DellUI.AwccModeOSD { controller: root }
@@ -154,6 +173,7 @@ Item {
             if(direction!=="next"&&direction!=="previous")return "ERROR: invalid direction";
             return root.act("cycle",direction==="next"?1:-1)?"ACCEPTED: "+direction:"REJECTED: queue full";
         }
+        function window():string {root.toggleControlPanel();return root.controlPanelOpen?"OPENED":"CLOSED";}
         function status():string {return JSON.stringify({mode:root.displayIdentity?.mode??null,stale:root.stale,busy:root.busy,pending:root.pending,queued:root.state.queue.length,error:root.error,revision:"stable-refresh-1"});}
     }
 }

@@ -16,6 +16,7 @@ Item {
     property string category: instanceId ? "desktop" : "panel"
     // Fan-pill plugins show only their own page, not the whole Dell settings tree.
     property bool fixedCategory: false
+    property string keybindProvider: ""
     property string heading: "AWCC Controls"
     signal settingEdited(string key, var value)
     signal addFanPairRequested()
@@ -134,9 +135,6 @@ Item {
             {section:"Mode chip",key:"barPillTextSize",label:"Text size",description:"Scale Dell mode text without changing other bar widgets.",kind:"slider",minimum:75,maximum:150,unit:"%"},
             {section:"Mode chip",key:"showStatusBadge",label:"Status badge",description:"Keep a visible warning or pending indicator when status needs attention."},
             {section:"Pop-ups",key:"osdEnabled",label:"Mode pop-up",description:"Show the on-screen pop-up when the thermal mode changes or Alt+Q presses are queued."},
-            {section:"Automatic switching",key:"onBatteryMode",label:"On battery",description:"Switch to this mode when you unplug.",kind:"select",choices:[{label:"Don't switch",value:"off"},{label:"Battery Saver",value:"battery"},{label:"Quiet",value:"quiet"},{label:"Balanced",value:"balanced"}]},
-            {section:"Automatic switching",key:"onAcMode",label:"Plugged in",description:"Switch to this mode when you plug in.",kind:"select",choices:[{label:"Don't switch",value:"off"},{label:"Quiet",value:"quiet"},{label:"Balanced",value:"balanced"},{label:"Performance",value:"performance"}]},
-            {section:"Automatic switching",key:"powerProfileSync",label:"Sync with power profile",description:"Link thermal modes to the power saver, balanced and performance profiles.",kind:"select",choices:[{label:"Off",value:"off"},{label:"Both ways",value:"both"},{label:"Profile changes the mode",value:"from_profile"},{label:"Mode changes the profile",value:"to_profile"}]}
         ];
         return [];
     }
@@ -166,6 +164,41 @@ Item {
                 color: Theme.surfaceText
             }
         }
+        // Tuning, fans and automatic switching live in the Control Panel; settings here are about how things look.
+        Rectangle {
+            objectName: "controlPanelLink"
+            visible: root.instanceId === "" && typeof root.service?.openControlPanel === "function"
+            width: parent.width
+            height: linkRow.implicitHeight + Theme.spacingM * 2
+            radius: 24
+            color: Theme.withAlpha(Theme.primary, 0.12)
+            Row {
+                id: linkRow
+                x: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - Theme.spacingM * 2
+                spacing: Theme.spacingM
+                StyledText {
+                    width: parent.width - openPanel.width - parent.spacing
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "CPU tuning, Custom, fan curves, automatic switching and system health are in the Alienware Control Panel."
+                    wrapMode: Text.WordWrap
+                    color: Theme.surfaceText
+                }
+                DButton { id: openPanel; text: "Open"; variant: "filled"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.service.openControlPanel() }
+            }
+        }
+        Column {
+            objectName: "shortcutsSection"
+            visible: root.instanceId === "" && !root.fixedCategory
+            width: parent.width
+            spacing: Theme.spacingS
+            Row {
+                spacing: Theme.spacingS
+                Local.ShapeIcon { icon: "keyboard"; shape: "cookie6"; size: 30; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                StyledText { text: "Keyboard shortcuts"; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.surfaceText; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Local.AwccShortcuts { width: parent.width; editingEnabled: root.editingEnabled; providerOverride: root.keybindProvider }
+        }
         StyledText {
             width: parent.width
             visible: !root.editingEnabled
@@ -181,9 +214,9 @@ Item {
             spacing: Theme.spacingXS
             // Each page's icon sits on its own M3 shape, like every other icon in the plugin.
             readonly property var choices: [{text:"Panel",value:"panel",glyph:"gauge",shape:"cookie4"},{text:"Bar",value:"bar",icon:"toolbar",shape:"square"},
-                {text:"Fans",value:"fan",glyph:"fan",shape:"cookie12"},{text:"Desktop",value:"desktop",icon:"desktop_windows",shape:"slanted"},{text:"Tuning",value:"tuning",glyph:"chip",shape:"gem"}]
+                {text:"Fans",value:"fan",glyph:"fan",shape:"cookie12"},{text:"Desktop",value:"desktop",icon:"desktop_windows",shape:"slanted"}]
             readonly property real minimum: Math.max.apply(null, choices.map(c => categoryFont.advanceWidth(c.text))) + 30 + Theme.spacingS + Theme.spacingM * 2
-            readonly property int columns: width>=minimum*5+spacing*4?5:width>=minimum*3+spacing*2?3:width>=minimum*2+spacing?2:1
+            readonly property int columns: width>=minimum*4+spacing*3?4:width>=minimum*2+spacing?2:1
             FontMetrics {id:categoryFont;font.family:DC.Style.fontFor("ui");font.pixelSize:Theme.fontSizeSmall;font.weight:Font.Medium}
             Flow {
                 objectName: "categoryTabs"
@@ -317,13 +350,6 @@ Item {
                         }
                     }
                     }
-                }
-                Local.AwccTuningView {
-                    objectName: "tuningView"
-                    visible: root.category === "tuning"
-                    width: parent.width
-                    service: root.service
-                    editingEnabled: root.editingEnabled
                 }
                 StyledText {
                     visible: root.category === "desktop" && root.instanceId === ""

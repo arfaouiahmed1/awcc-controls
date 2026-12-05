@@ -48,12 +48,10 @@ Rectangle {
     readonly property string gpuView: gpuPick || (gpuSleeping ? "i" : "d")
     readonly property bool showDgpu: !bothGpus || gpuView === "d"
     readonly property bool showIgpuCards: !bothGpus || gpuView === "i"
-    readonly property string dBadge: dgpuPresent && igpuPresent ? "d" : ""
-    readonly property string iBadge: dgpuPresent && igpuPresent ? "i" : ""
     readonly property var igpuLoad: igpuPresent && options.showIgpu ? (root.service?.metricNumber("igpu_load_pct") ?? null) : null
     function boardValue(key) { return root.service?.sensorNumber(key) ?? null; }
     function percentText(v) { return v === null ? "Unavailable" : Presentation.usageText(v); }
-    function mhzText(v) { return v === null ? "Unavailable" : v === 0 ? "Idle" : Math.round(v) + " MHz"; }
+    function mhzText(v) { return v === null ? "Unavailable" : Math.round(v) + " MHz"; }
     function wattText(v) { return v === null ? "Unavailable" : Presentation.numberLabel(v, v === 0 ? 0 : 1) + " W"; }
     readonly property string memoryText: {
         var used = root.service?.metricNumber("ram_used_gb") ?? null, total = root.service?.metricNumber("ram_total_gb") ?? null;
@@ -96,6 +94,12 @@ Rectangle {
         return Math.round(vramUsedVal) + (vramTotalVal !== null && vramTotalVal > 0 ? " / " + Math.round(vramTotalVal) : "") + " MiB";
     }
     implicitHeight: column.implicitHeight + pad * 2
+    // Start the deck's height over when its layout changes or the panel reopens.
+    // Again once the bindings settle: a layout switch passes through in-between heights that would latch.
+    function resetHeight() { body.tallest = 0; Qt.callLater(() => body.tallest = 0); }
+    onSettingsChanged: resetHeight()
+    onSideBySideChanged: resetHeight()
+    onWidthChanged: resetHeight()
     height: implicitHeight
     color: Theme.surfaceContainer
     Behavior on color { enabled: root.motionOk; DC.DColorAnim {} }
@@ -186,8 +190,13 @@ Rectangle {
         Item {
             id: body
             width: parent.width
-            height: root.sideBySide ? Math.max(instrument.implicitHeight, grid.implicitHeight)
-                : instrument.height + (grid.implicitHeight > 0 ? Theme.spacingXS + grid.implicitHeight : 0)
+            readonly property real natural: root.sideBySide ? Math.max(instrument.implicitHeight, grid.naturalHeight)
+                : instrument.implicitHeight + (grid.naturalHeight > 0 ? Theme.spacingXS + grid.naturalHeight : 0)
+            // The deck never shrinks while the panel is open: switching to the shorter tab, or a card going away,
+            // would make DMS glide the whole popout (cut-off top, gap below). The reading takes the spare room instead.
+            property real tallest: 0
+            onNaturalChanged: if (natural > tallest) tallest = natural
+            height: Math.max(natural, tallest)
             Local.AwccInstrument {
                 id: instrument
                 objectName: "thermalInstrument"
@@ -196,8 +205,8 @@ Rectangle {
                 x: sideX
                 Behavior on x { enabled: root.motionOk; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 width: root.sideBySide ? selector.tabWidth : parent.width
-                // Beside the cards, the reading is as tall as they are, so both columns end on one line.
-                height: root.sideBySide ? body.height : implicitHeight
+                // Beside the cards, the reading is as tall as they are, so both columns end on one line; above them it takes any spare room.
+                height: root.sideBySide ? body.height : implicitHeight + body.height - body.natural
                 sensor: root.gpu ? "gpu" : "cpu"
                 temperature: root.selectedTemp
                 rpm: root.selectedRpm
@@ -211,6 +220,16 @@ Rectangle {
                 turboLabel: root.service?.displayIdentity?.turbo ?? ""
                 temperatureUnit: root.options.temperatureUnit
                 asleep: root.gpu && root.gpuSleeping
+                asleepText: root.dgpuPresent && root.igpuPresent ? "dGPU asleep" : "Asleep"
+                // With the iGPU picked, the big reading is the iGPU's; the fan line stays, since the fan is the board's.
+                readonly property bool igpuHero: root.gpu && root.bothGpus && root.gpuView === "i"
+                readonly property var igpuLoad: root.service?.metricNumber("igpu_load_pct") ?? null
+                altHeading: igpuHero ? "iGPU" : ""
+                altValue: igpuHero ? (igpuLoad === null ? "–" : String(Math.round(igpuLoad))) : ""
+                altUnit: "%"
+                altSecondary: [root.service?.metricNumber("igpu_clock_mhz") ?? null, root.service?.metricNumber("igpu_power_w") ?? null].every(v => v === null) ? "Clock and power unavailable"
+                    : root.mhzText(root.service?.metricNumber("igpu_clock_mhz") ?? null) + " · " + root.wattText(root.service?.metricNumber("igpu_power_w") ?? null)
+                    + (root.selectedRpm === null ? "" : " · fan " + Math.round(root.selectedRpm) + " rpm")
                 trend: root.graph === "off" ? [] : root.historySeries ? root.historySeries.values.filter(v => v !== null) : (root.histories[root.selectedSensor] ?? [])
                 trendCaption: Presentation.historyCaption(root.historySeries, root.graph, root.service?.now ?? Date.now(), root.settings)
                 trendMetric: root.graph
@@ -240,6 +259,11 @@ Rectangle {
                 // Cards slide to their new places and fade in when the view changes.
                 move: Transition { enabled: root.motionOk; NumberAnimation { properties: "x,y"; duration: 280; easing.type: Easing.OutCubic } }
                 add: Transition { enabled: root.motionOk; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 240; easing.type: Easing.OutCubic } }
+                readonly property int rows: Math.ceil(shownCards.length / columns)
+                readonly property real cardHeight: shownCards.length ? shownCards[0].implicitHeight : 0
+                readonly property real naturalHeight: rows ? rows * cardHeight + (rows - 1) * spacing : 0
+                // Beside the reading, cards share its full height so nothing is left empty under them.
+                readonly property real rowHeight: root.sideBySide && rows ? Math.max(cardHeight, (body.height - (rows - 1) * spacing) / rows) : cardHeight
                 function cellFor(card) {
                     var count = shownCards.length, rest = count % columns, at = shownCards.indexOf(card);
                     return rest && at >= count - rest ? (width - spacing * (rest - 1)) / rest : cell;
@@ -247,8 +271,8 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "powerValue"
                     width: grid.cellFor(this)
-                    visible: root.options.showPowerLine && (!root.gpu || root.dgpuPresent && root.showDgpu)
-                    badge: root.gpu ? root.dBadge : ""
+                    height: grid.rowHeight
+                    visible: root.options.showPowerLine && (!root.gpu || root.dgpuPresent && root.showDgpu && !root.gpuSleeping)
                     icon: "bolt"
                     accent: Theme.primary
                     label: root.gpu ? "GPU power" : "Package"
@@ -257,6 +281,7 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "tccChip"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: !root.gpu && root.options.showTccChip
                     icon: "thermo"
                     accent: Theme.tertiary
@@ -266,8 +291,8 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "vramValue"
                     width: grid.cellFor(this)
-                    visible: root.gpu && root.dgpuPresent && root.showDgpu && root.options.showPowerLine
-                    badge: root.dBadge
+                    height: grid.rowHeight
+                    visible: root.gpu && root.dgpuPresent && root.showDgpu && !root.gpuSleeping && root.options.showPowerLine
                     icon: "vram"
                     accent: Theme.secondary
                     label: "VRAM"
@@ -276,26 +301,28 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "usageValue"
                     width: grid.cellFor(this)
-                    visible: root.options.showGpuUtilization && root.dgpuPresent && (!root.gpu || root.showDgpu)
-                    badge: root.dBadge
+                    height: grid.rowHeight
+                    // GPU only, and gone while it sleeps: the hero already says so.
+                    visible: root.gpu && root.options.showGpuUtilization && root.dgpuPresent && root.showDgpu && !root.gpuSleeping
                     icon: "card"
-                    accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
-                    label: root.gpu ? "GPU load" : "GPU"
-                    value: root.gpuSleeping ? "Asleep" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
+                    accent: Theme.secondary
+                    label: "GPU load"
+                    value: root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable"
                 }
                 Local.AwccStatCard {
                     objectName: "gpuClockValue"
                     width: grid.cellFor(this)
-                    visible: root.gpu && root.dgpuPresent && root.showDgpu && root.options.showGpuUtilization
-                    badge: root.dBadge
+                    height: grid.rowHeight
+                    visible: root.gpu && root.dgpuPresent && root.showDgpu && !root.gpuSleeping && root.options.showGpuUtilization
                     icon: "gauge"
-                    accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
+                    accent: Theme.secondary
                     label: "GPU clock"
-                    value: root.gpuSleeping ? "Asleep" : root.mhzText(root.service?.metricNumber("gpu_clock_mhz") ?? null)
+                    value: root.mhzText(root.service?.metricNumber("gpu_clock_mhz") ?? null)
                 }
                 Local.AwccStatCard {
                     objectName: "cpuUsageValue"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: !root.gpu && root.options.showCpuDetails
                     icon: "chip"
                     accent: Theme.primary
@@ -305,6 +332,7 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "cpuClockValue"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: !root.gpu && root.options.showCpuDetails
                     icon: "gauge"
                     accent: Theme.primary
@@ -314,6 +342,7 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "memoryValue"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: !root.gpu && root.options.showCpuDetails
                     icon: "vram"
                     accent: Theme.secondary
@@ -324,6 +353,7 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "cpu_vr_temp"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: !root.gpu && root.options.showBoardTemps && root.boardValue("cpu_vr_temp") !== null
                     icon: "thermo"
                     accent: Theme.tertiary
@@ -331,26 +361,9 @@ Rectangle {
                     value: Presentation.tempText(root.boardValue("cpu_vr_temp"), root.settings, true)
                 }
                 Local.AwccStatCard {
-                    objectName: "ambient_temp"
-                    width: grid.cellFor(this)
-                    visible: !root.gpu && root.options.showBoardTemps && root.boardValue("ambient_temp") !== null
-                    icon: "thermo"
-                    accent: Theme.tertiary
-                    label: "Ambient"
-                    value: Presentation.tempText(root.boardValue("ambient_temp"), root.settings, true)
-                }
-                Local.AwccStatCard {
-                    objectName: "battery_temp"
-                    width: grid.cellFor(this)
-                    visible: !root.gpu && root.options.showBoardTemps && root.boardValue("battery_temp") !== null
-                    icon: "thermo"
-                    accent: Theme.tertiary
-                    label: "Battery"
-                    value: Presentation.tempText(root.boardValue("battery_temp"), root.settings, true)
-                }
-                Local.AwccStatCard {
                     objectName: "gpu_vr_temp"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: root.gpu && root.showDgpu && root.options.showBoardTemps && root.boardValue("gpu_vr_temp") !== null
                     icon: "thermo"
                     accent: Theme.tertiary
@@ -360,6 +373,7 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "vram_temp"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: root.gpu && root.showDgpu && root.options.showBoardTemps && root.boardValue("vram_temp") !== null
                     icon: "thermo"
                     accent: Theme.tertiary
@@ -370,8 +384,8 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "igpuLoad"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
-                    badge: root.iBadge
                     icon: "card"
                     accent: Theme.tertiary
                     label: "iGPU load"
@@ -380,8 +394,8 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "igpuClock"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
-                    badge: root.iBadge
                     icon: "gauge"
                     accent: Theme.tertiary
                     label: "iGPU clock"
@@ -390,8 +404,8 @@ Rectangle {
                 Local.AwccStatCard {
                     objectName: "igpuPower"
                     width: grid.cellFor(this)
+                    height: grid.rowHeight
                     visible: root.gpu && root.igpuPresent && root.showIgpuCards && root.options.showIgpu
-                    badge: root.iBadge
                     icon: "bolt"
                     accent: Theme.tertiary
                     label: "iGPU power"

@@ -22,7 +22,7 @@ ShellRoot {
     function sample(cpuTemp, gpuRpm, asleep) {
         var now=Date.now();
         Dell.AwccService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,
-            gpu_power_w:asleep?null:18,dgpu_present:true,igpu_present:true,igpu_load_pct:12,igpu_clock_mhz:0,igpu_power_w:0.4,gpu_clock_mhz:asleep?null:1500,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:0,gpu_suspended:!!asleep,
+            gpu_power_w:asleep?null:18,dgpu_present:true,igpu_present:true,igpu_load_pct:12,igpu_clock_mhz:933,igpu_power_w:0.4,gpu_clock_mhz:asleep?null:1500,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:0,gpu_suspended:!!asleep,
             sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true,gpu_max_rpm:true,gpu_vr_temp:true,vram_temp:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm,gpu_max_rpm:4800,gpu_vr_temp:47,vram_temp:45}};
         Dell.AwccService.now=now;Dell.AwccService.healthy=true;
     }
@@ -42,7 +42,7 @@ ShellRoot {
             try {
                 var value=named(deck,"instrumentValue"),heading=named(deck,"instrumentHeading"),dial=named(deck,"instrumentDial");
                 if(step===0){
-                    check(value.text==="60","temperature comes from measured CPU data");check(named(deck,"instrumentSecondary").text==="Fan stopped / processor fan","real zero RPM reads as stopped: "+named(deck,"instrumentSecondary").text);
+                    check(value.text==="60","temperature comes from measured CPU data");check(/^0 rpm( · 0%)? \/ processor fan$/.test(named(deck,"instrumentSecondary").text),"real zero RPM reads as 0 rpm: "+named(deck,"instrumentSecondary").text);
                     check(named(deck,"cpuSensor").Accessible.name.indexOf("CPU")>=0&&named(deck,"gpuSensor").Accessible.name.indexOf("GPU")>=0,"both sensor choices named");
                     check(value.font.features.tnum===1,"readout uses tabular digits");check(heading.font.weight>=800&&value.font.weight<=350,"heavy heading contrasts light readout");
                     check(value.width < value.implicitWidth*2,"reserved three-digit field must not leave an oversized unit gap");
@@ -63,7 +63,7 @@ ShellRoot {
                     check(named(deck,"instrumentSecondary").text.indexOf("2,400 rpm · 50%")>=0,"fan share uses the firmware maximum: "+named(deck,"instrumentSecondary").text);
                     check(named(deck,"gpu_vr_temp").visible&&named(deck,"gpu_vr_temp").text==="GPU VRM 47°C"&&named(deck,"vram_temp").text==="VRAM temp 45°C","GPU board temperatures shown");
                     named(deck,"cpuSensor").click();
-                    check(!named(deck,"cpu_vr_temp").visible&&!named(deck,"ambient_temp").visible,"a board sensor the laptop lacks has no card");
+                    check(!named(deck,"cpu_vr_temp").visible&&named(deck,"ambient_temp")===null&&named(deck,"battery_temp")===null,"a board sensor the laptop lacks has no card; ambient and battery live in the Control Panel, not the CPU tab");
                     named(deck,"gpuSensor").click();
                     deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",fanAnimation:false};
                 }else if(step===3){
@@ -108,19 +108,25 @@ ShellRoot {
                     check(!dial.animating,"a hidden panel stops the rotor animation");window.visible=root.visual;
                     sample(64,0,true);settle(deck);
                     check(Dell.AwccService.gpuAsleep,"runtime reports the sleeping dGPU");
-                    check(named(deck,"instrumentAsleep").visible&&!named(deck,"instrumentValue").visible,"the GPU headline says Asleep instead of a number");
-                    check(named(deck,"instrumentSecondary").text==="Board 52 °C · fan stopped","remaining readings are labelled as board and fan: "+named(deck,"instrumentSecondary").text);
-                    check(named(deck,"instrumentAsleepBadge").visible&&!dial.animating,"a moon badge marks the still fan");
-                    check(named(deck,"usageValue").value==="Asleep"&&named(deck,"powerValue").value==="Asleep","GPU load and power cards say Asleep, never 0");
+                    check(named(deck,"instrumentHeading").text==="iGPU"&&named(deck,"instrumentValue").text==="12"&&!named(deck,"instrumentAsleep").visible,"iGPU picked: the big reading is the iGPU's load, not the sleeping dGPU");
+                    check(named(deck,"instrumentSecondary").text==="933 MHz · 0.4 W · fan 0 rpm","the iGPU line is clock, power and the board fan: "+named(deck,"instrumentSecondary").text);
+                    check(!named(deck,"instrumentAsleepBadge").visible&&!dial.animating,"no moon on the iGPU reading; the stopped fan stays still");
+                    for(var r=0;r<3;r++)deck.record("gpu");
+                    check(named(deck,"thermalInstrument").trend.length>=3&&named(deck,"instrumentTrend").visible,"iGPU picked: the graph still shows while the dGPU sleeps ("+named(deck,"thermalInstrument").trend.length+" points)");
+                    deck.gpuPick="d";
+                    check(named(deck,"instrumentAsleep").visible&&named(deck,"instrumentAsleep").text==="dGPU asleep"&&!named(deck,"instrumentValue").visible,"dGPU picked: the headline says dGPU asleep instead of a number");
+                    check(named(deck,"instrumentSecondary").text==="Board 52 °C · fan 0 rpm"&&named(deck,"instrumentAsleepBadge").visible,"remaining readings are labelled as board and fan, with the moon: "+named(deck,"instrumentSecondary").text);
+                    deck.gpuPick="";
+                    check(!named(deck,"usageValue").visible&&!named(deck,"powerValue").visible,"a sleeping dGPU has no load or power cards; the hero says it sleeps");
                     check(named(deck,"gpuSensor").children.some(function(c){return c.text==="Asleep · iGPU 12%";}),"the GPU tab says Asleep, with the iGPU load beside it");
-                    check(named(deck,"igpuLoad").visible&&named(deck,"igpuLoad").value==="12%"&&named(deck,"igpuClock").value==="Idle"&&named(deck,"igpuPower").value==="0.4 W","iGPU row keeps working while the dGPU sleeps");
-                    check(named(named(deck,"igpuLoad"),"statBadge").visible,"both GPUs present: iGPU cards carry a badge");
+                    check(named(deck,"igpuLoad").visible&&named(deck,"igpuLoad").value==="12%"&&named(deck,"igpuClock").value==="933 MHz"&&named(deck,"igpuPower").value==="0.4 W","iGPU row keeps working while the dGPU sleeps");
+                    check(!named(named(deck,"igpuLoad"),"statBadge").visible,"card labels say iGPU, no letter badge");
 function shownCards(){return named(deck,"deckCards").children.filter(function(c){return c.visible;});}
                     check(deck.gpuView==="i"&&named(deck,"gpuSwitch").visible&&!named(deck,"turboChip").visible,"asleep: the GPU tab opens on the iGPU, and the switch replaces the turbo chip");
                     check(shownCards().length===3&&!named(deck,"vramValue").visible,"iGPU view shows only the iGPU cards");
                     deck.gpuPick="d";
                     var shown=shownCards(),xs={};shown.forEach(function(c){xs[Math.round(c.x)]=true;});
-                    check(shown.length===6&&!named(deck,"igpuLoad").visible,"dGPU view: power, VRAM, load, clock and the two board sensors");
+                    check(shown.length===2&&!named(deck,"igpuLoad").visible&&!named(deck,"vramValue").visible,"sleeping dGPU view: only the two board sensors that still read");
                     check(shown.every(function(c){return Math.abs(c.width-shown[0].width)<0.5;}),"dGPU cards share one column width");
                     deck.gpuPick="";
                     deck.settings={panelGraph:"off"};settle(deck);
@@ -131,6 +137,7 @@ function shownCards(){return named(deck,"deckCards").children.filter(function(c)
                     check(named(deck,"deckCards").x>0&&hero.x===0,"on the CPU tab the reading sits left, under its tab");
                     deck.selectedSensor="gpu";settle(deck);
                     deck.settings={};settle(deck);
+                    check(Math.abs(hero.height-hero.implicitHeight)<1,"graph back on: the reading drops back to its own height, not the stretched side-by-side one ("+hero.height+" vs "+hero.implicitHeight+")");
                     deck.selectedSensor="cpu";
                     check(!named(deck,"instrumentAsleep").visible&&named(deck,"instrumentValue").text==="64","the CPU view is unaffected by GPU sleep");
                     deck.selectedSensor="gpu";sample(64,2400);settle(deck);

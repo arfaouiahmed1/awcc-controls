@@ -82,6 +82,7 @@ class IntegratedGpu(unittest.TestCase):
     def test_first_read_has_no_rates_then_a_second_one_does(self):
         self.sample(1_000_000_000, 5_000_000)
         first = self.m.read_igpu_stats()
+        self.assertEqual(first.pop("info")["engines"], {}, "no engine rates before a second sample")
         self.assertEqual(first, {"present": True, "load_pct": None, "clock_mhz": 600, "power_w": None})
         cache = self.m._read_cache(self.m.IGPU_CACHE_FILE)
         cache["t"] -= 2.0  # as if the previous poll was 2 s ago

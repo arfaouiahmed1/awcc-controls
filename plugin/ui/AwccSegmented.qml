@@ -23,7 +23,8 @@ Rectangle {
 
     Rectangle {
         objectName: "segmentSelection"
-        readonly property Item target: row.children[root.chosen] ?? null
+        // itemAt (with count as a dependency) updates once the delegates exist; row.children could be read too early.
+        readonly property Item target: segments.count > 0 ? segments.itemAt(root.chosen) : null
         x: 2 + (target?.x ?? 0)
         y: 2
         width: target?.width ?? 0
@@ -38,6 +39,7 @@ Rectangle {
         x: 2
         anchors.verticalCenter: parent.verticalCenter
         Repeater {
+            id: segments
             model: root.options
             Item {
                 required property var modelData

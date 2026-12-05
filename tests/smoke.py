@@ -22,7 +22,7 @@ FIXTURES = {
     "--settings-deck": "settings-deck", "--interaction": "interaction", "--gallery": "native-visuals",
     "--vertical-bar": "vertical-bar", "--settings-matrix": "settings-matrix", "--review-edges": "review-edges",
     "--osd": "osd", "--tuning": "tuning", "--glyphs": "glyphs", "--settings-shots": "settings-shots", "--banner": "banner", "--bar-gallery": "bar-gallery", "--osd-motion": "osd-motion",
-    "--fan-curve": "fan-curve", "--desktop-widgets": "desktop-widgets",
+    "--fan-curve": "fan-curve", "--desktop-widgets": "desktop-widgets", "--control-panel": "control-panel",
 }
 chosen = [FIXTURES[arg] for arg in sys.argv[1:] if arg in FIXTURES]
 assert len(chosen) <= 1, "pick one fixture flag per run"
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
     if startup:
         env["PATH"] = "/nonexistent-dell-startup-fixture"
     # Screenshot fixtures render in a private headless compositor: steady frames, nothing on your screen.
-    show = visual or fixture in ("native-visuals", "glyphs", "settings-shots", "banner", "bar-gallery", "osd-motion")
+    show = visual or fixture in ("control-panel", "native-visuals", "glyphs", "settings-shots", "banner", "bar-gallery", "osd-motion")
     if show and shutil.which("labwc"):
         with headless_compositor() as display:
             result = run_in_scratchpad(["/usr/bin/qs", "-p", str(root), "--no-color"], dict(env, WAYLAND_DISPLAY=display), timeout=60)
@@ -107,6 +107,10 @@ with tempfile.TemporaryDirectory(prefix="dell-smoke-") as temporary:
             assert calls and all(call in (["json"], ["mode-json"]) for call in calls), "runtime fixture dispatched a mutation"
         elif fixture in ("fanchips", "fan-options"):
             assert all(call in (["json"], ["mode-json"]) for call in calls), "fan chips dispatched a mutation"
+        elif fixture == "interaction":
+            assert all(call in (["json"], ["mode-json"]) or call[:1] == ["custom"] for call in calls), "interaction sent something other than the Custom slider edit"
+        elif fixture == "control-panel":
+            assert all(call in (["json"], ["mode-json"], ["health"]) or call[:1] == ["photo"] for call in calls), "the Control Panel fixture dispatched a mutation"
         elif fixture in ("fan-surfaces", "bar-gallery"):
             assert_calls(calls, allow_reads=True)
         else:

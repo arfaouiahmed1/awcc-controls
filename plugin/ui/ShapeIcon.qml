@@ -18,6 +18,12 @@ Item {
     property color container: Theme.withAlpha(color, Theme.isLightMode ? 0.16 : 0.24)
     property real size: 28
     property real glyphScale: 0.58
+    // Material names used across the plugin mapped to our own drawn glyphs (BarGlyph); anything not listed falls back to the font.
+    readonly property var own: ({thermostat: "thermo", bolt: "bolt", mode_fan: "fan", memory: "chip", chip: "chip", developer_board: "chip", gpu: "card", speed: "gauge",
+        monitoring: "pulse", battery_full: "battery", memory_alt: "vram", tune: "sliders", extension: "puzzle", error: "alert", autorenew: "swap", air: "sun",
+        verified: "check", terminal: "terminal", storage: "disk", shield: "shield", schedule: "clock", power_off: "plug", power: "plug", info: "info",
+        health_and_safety: "shieldplus", favorite: "heart", edit: "pencil", deployed_code: "cube", dashboard: "dashboard", bedtime: "moon"})
+    readonly property string ownName: own[icon] ?? ""
     property bool filled: true
     // Spin the shape (and a fan glyph) while true; `period` is one turn in ms.
     property bool spinning: false
@@ -56,14 +62,14 @@ Item {
             color: root.color
         }
         Local.BarGlyph {
-            visible: root.mode === "" && root.glyph !== ""
+            visible: root.mode === "" && (root.glyph !== "" || root.ownName !== "")
             anchors.centerIn: parent
-            name: root.glyph
+            name: root.glyph || root.ownName
             size: root.size * root.glyphScale
             color: root.color
         }
         DIcon {
-            visible: root.mode === "" && root.glyph === "" && root.icon !== ""
+            visible: root.mode === "" && root.glyph === "" && root.ownName === "" && root.icon !== ""
             anchors.centerIn: parent
             name: root.icon
             size: root.size * root.glyphScale
