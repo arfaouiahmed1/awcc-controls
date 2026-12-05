@@ -12,7 +12,7 @@ project = Path(__file__).resolve().parents[1]
 package = Path(os.environ['DELL_TEST_PACKAGE']) if os.environ.get('DELL_TEST_PACKAGE') else None
 plugin_source = package if package else project / 'plugin'
 # One flag per fixture; --visual adds screenshots to any of them. --banner, --bar-gallery and --osd-motion
-# render README images into $DELL_SHOT_DIR; turn the --osd-motion frames into a GIF with:
+# render README images into $DELL_SHOT_DIR (the banner itself: sh tests/banner.sh <dir>); turn the --osd-motion frames into a GIF with:
 #   (record with --visual so the pop-up keeps its card)
 #   magick -delay 7 -loop 0 osd-frame-*.png -background "#2b2930" -alpha remove -bordercolor "#2b2930" -border 22x18 -layers Optimize osd-switch.gif
 FIXTURES = {
