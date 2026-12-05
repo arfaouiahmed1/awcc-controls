@@ -60,8 +60,10 @@ result.update(startup_policy={"state": "verified", "boot_id": "fixture"},
     tcc_target_c=(state.get("custom_active") or {}).get("target_c", defaults_c.get(state["mode"], 90)))
 if args == ["json"]:
     result.update(sampled_at_ms=stamp, cpu_power_w=0, gpu_power_w=8.5, gpu_vram_used_mb=512,
-                  sensors={"sampled_at_ms": stamp, "valid": {"cpu_temp": True, "gpu_temp": True, "cpu_rpm": True, "gpu_rpm": True},
-                           "cpu_temp": 60, "gpu_temp": 50, "cpu_rpm": 0, "gpu_rpm": 1200})
+                  sensors={"sampled_at_ms": stamp, "cpu_temp": 60, "gpu_temp": 50, "cpu_rpm": 0, "gpu_rpm": 1200,
+                           "cpu_max_rpm": 4000, "gpu_max_rpm": 4300, "cpu_vr_temp": 52, "ambient_temp": 41,
+                           "battery_temp": 29, "gpu_vr_temp": 47, "vram_temp": 45})
+    result["sensors"]["valid"] = {k: True for k in result["sensors"] if k != "sampled_at_ms"}
 result.update(gpu_utilization_pct=37, cpu_utilization_pct=22, gpu_suspended=False)
 if (directory / "gpu_asleep").exists():
     # Mirrors the real backend: a runtime-suspended dGPU reports no GPU-side numbers at all.

@@ -164,6 +164,7 @@ Rectangle {
             sensor: root.gpu ? "gpu" : "cpu"
             temperature: root.selectedTemp
             rpm: root.selectedRpm
+            maxRpm: root.service?.sensorNumber(root.selectedSensor + "_max_rpm") ?? null
             mainReading: root.options.mainReading
             typeEmphasis: root.options.typeEmphasis
             accentRole: root.options.accentRole
@@ -224,6 +225,31 @@ Rectangle {
                 accent: root.gpuSleeping ? Theme.surfaceVariantText : Theme.secondary
                 label: root.gpu ? "GPU load" : "GPU"
                 value: root.gpuSleeping ? "Asleep" : (root.service?.metricValue("gpu_utilization_pct", "%") ?? "Unavailable")
+            }
+        }
+        // Embedded-controller temperatures near the selected chip. Laptops without these sensors show no row.
+        Flow {
+            id: board
+            objectName: "boardTemps"
+            width: parent.width
+            spacing: Theme.spacingXS
+            readonly property var cards: root.gpu
+                ? [{key: "gpu_vr_temp", label: "GPU VRM"}, {key: "vram_temp", label: "VRAM temp"}]
+                : [{key: "cpu_vr_temp", label: "CPU VRM"}, {key: "ambient_temp", label: "Ambient"}, {key: "battery_temp", label: "Battery"}]
+            readonly property var values: cards.map(c => root.service?.sensorNumber(c.key) ?? null)
+            visible: root.options.showBoardTemps && values.some(v => v !== null)
+            Repeater {
+                model: board.cards
+                Local.AwccStatCard {
+                    required property var modelData
+                    required property int index
+                    objectName: modelData.key
+                    width: (board.width - board.spacing * (board.cards.length - 1)) / board.cards.length
+                    icon: "thermo"
+                    accent: Theme.tertiary
+                    label: modelData.label
+                    value: board.values[index] === null ? "Unavailable" : Presentation.tempText(board.values[index], root.settings, true)
+                }
             }
         }
     }

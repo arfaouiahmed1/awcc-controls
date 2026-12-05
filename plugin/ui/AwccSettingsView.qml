@@ -86,6 +86,7 @@ Item {
             {section:"Telemetry cards",key:"showPowerLine",label:"Power and VRAM",description:"Show package/GPU power and graphics memory use."},
             {section:"Telemetry cards",key:"showGpuUtilization",label:"GPU utilization",description:"Show measured GPU activity beneath the instrument."},
             {section:"Telemetry cards",key:"showTccChip",label:"Thermal limit",description:"Show the active CPU temperature wall (TCC target). This does not change it."},
+            {section:"Telemetry cards",key:"showBoardTemps",label:"Board temperatures",description:"Show the voltage regulator, VRAM, ambient and battery sensors, where the laptop has them."},
             {section:"Header & controls",key:"deviceName",label:"Device name",description:"The panel title. Leave it empty to use the model your laptop reports.",kind:"text"},
             {section:"Header & controls",key:"showLogo",label:"Alienware logo",description:"Show the Alienware logo next to the title, in black or white to match the theme."},
             {section:"Header & controls",key:"showTurboControls",label:"CPU turbo controls",description:"Show manual Off / Efficient / Full controls. Hiding them never changes policy."},
@@ -447,6 +448,7 @@ Item {
                     sensor: modelData
                     mirrored: Presentation.fanMirrored(root.settings, sensor)
                     rpm: rpmVal
+                    maxRpm: root.service?.sensorNumber(modelData + "_max_rpm") ?? null
                     temperature: tempVal
                     asleep: modelData === "gpu" && (root.service?.gpuAsleep ?? false)
                     mainReading: root.options.desktopMainReading

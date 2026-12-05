@@ -39,7 +39,10 @@ Item {
     property real effectiveBackgroundOpacity: showBackground ? backgroundOpacity : 0
     // Optional desktop & deck polish layers (all inert / zero-cost when off).
     property bool showDialArc: false
-    property real dialProgress: Presentation.rpmProgress(rpm)
+    // The fan's firmware top speed, when known: scales the arc and adds the fan's percentage.
+    property var maxRpm: null
+    readonly property var fanPercent: Presentation.fanPercent(rpm, maxRpm)
+    property real dialProgress: Presentation.rpmProgress(rpm, maxRpm)
     property bool showUsageChip: false
     property string usageLabel: ""
     property real chipEdgeInset: 0
@@ -312,8 +315,8 @@ Item {
                 ? (root.temperature === null ? "" : "Board " + Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + " · ")
                     + (root.rpm === 0 ? "fan stopped" : root.rpm === null ? "fan unavailable" : Presentation.numberLabel(root.rpm, 0) + " rpm")
                 : root.mainReading === "rpm"
-                ? (root.temperature === null ? "Temperature unavailable" : Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + root.detail)
-                : (root.rpm === null ? "Fan speed unavailable" : Presentation.numberLabel(root.rpm, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm" + root.detail)
+                ? (root.temperature === null ? "Temperature unavailable" : Presentation.numberLabel(Presentation.tempConvert(root.temperature, root.temperatureUnit), 0) + (root.temperatureUnit === "F" ? " °F" : " °C") + (root.fanPercent === null ? "" : " · fan " + root.fanPercent + "%") + root.detail)
+                : (root.rpm === null ? "Fan speed unavailable" : Presentation.numberLabel(root.rpm, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm" + (root.fanPercent === null ? "" : " · " + root.fanPercent + "%") + root.detail)
             font.pixelSize: root.deck ? Theme.fontSizeMedium : Theme.fontSizeSmall
             font.weight: root.deck ? Font.DemiBold : Font.Medium
             font.features: ({tnum: 1})

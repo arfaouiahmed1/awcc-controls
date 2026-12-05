@@ -13,7 +13,7 @@ function presentation() {
 }
 
 // Every stored setting: its default, values it accepts, and junk that must fall back to the default.
-const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showTurboControls','showTurboChip','showEyebrow',
+const BOOL_ON = ['showLogo', 'fanAnimation','showPowerLine','showGpuUtilization','showTccChip','showBoardTemps','showTurboControls','showTurboChip','showEyebrow',
   'showStatusBadge','osdEnabled','fanPillShowIcon','fanPillShowLabel','fanPillShowRpm','fanPillShowUnit','fanPillTemperature',
   'desktopShowTemperature','desktopShowTrend','fanPillMirrorGpu'];
 const BOOL_OFF = ['fanPillShowUsage','fanPillTrend','fanPillIcons','desktopShowChip','fanPillMirrorCpu'];
@@ -195,6 +195,12 @@ test('usage text and the dial progress never invent a reading', () => {
   assert.equal(P.rpmProgress(-10), 0);
   assert.equal(P.rpmProgress(3000), 0.5);
   assert.equal(P.rpmProgress(9000), 1);
+  assert.equal(P.rpmProgress(2000, 4000), 0.5);
+  assert.equal(P.rpmProgress(3000, 0), 0.5);
+  assert.equal(P.fanPercent(2150, 4300), 50);
+  assert.equal(P.fanPercent(0, 4000), 0);
+  assert.equal(P.fanPercent(4600, 4300), 100);
+  for (const [rpm, max] of [[null, 4000], [2000, null], [2000, 0], [-1, 4000], [NaN, 4000]]) assert.equal(P.fanPercent(rpm, max), null);
 });
 
 test('separator dots go between every pair of adjacent data groups', () => {

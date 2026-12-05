@@ -10,7 +10,7 @@ function bounded(value, minimum, maximum, fallback) {
 
 // Every stored preference. Anything else found in a user's settings (older keys) is ignored.
 var keys = ["deviceName", "showLogo", "accentRole", "mainReading", "temperatureUnit", "panelWidth", "densityMode", "typeEmphasis", "fanAnimation", "panelGraph",
-    "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip", "showEyebrow",
+    "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showTurboControls", "showTurboChip", "showEyebrow",
     "barDisplay", "barModeExtra", "barPillTextSize", "showStatusBadge", "osdEnabled",
     "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm", "fanPillShowUnit", "fanPillTemperature",
     "fanPillShowUsage", "fanPillTrend", "fanPillIcons", "fanPillTrendMetric", "fanPillMirrorCpu", "fanPillMirrorGpu",
@@ -71,7 +71,7 @@ function options(source, hostCompact) {
     };
     for (var off of ["fanPillShowUsage", "fanPillTrend", "fanPillIcons", "desktopShowChip"])
         result[off] = flag(s[off], false);
-    for (var on of ["showLogo", "fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showTurboControls", "showTurboChip",
+    for (var on of ["showLogo", "fanAnimation", "showPowerLine", "showGpuUtilization", "showTccChip", "showBoardTemps", "showTurboControls", "showTurboChip",
                     "showEyebrow", "showStatusBadge", "osdEnabled", "fanPillShowIcon", "fanPillShowLabel", "fanPillShowRpm",
                     "fanPillShowUnit", "fanPillTemperature", "desktopShowTemperature", "desktopShowTrend"])
         result[on] = flag(s[on], true);
@@ -249,9 +249,16 @@ function usageText(percent) {
 }
 
 
-function rpmProgress(rpm) {
+// A fan's speed as a share of its firmware maximum, 0–100; null when either reading is missing.
+function fanPercent(rpm, maxRpm) {
+    if (typeof rpm !== "number" || !isFinite(rpm) || rpm < 0 || typeof maxRpm !== "number" || !(maxRpm > 0)) return null;
+    return Math.min(100, Math.round(rpm * 100 / maxRpm));
+}
+
+// Without the fan's firmware maximum, 6000 RPM stands in as the scale.
+function rpmProgress(rpm, maxRpm) {
     if (typeof rpm !== "number" || !isFinite(rpm) || rpm <= 0) return 0;
-    return Math.min(1, rpm / 6000);
+    return Math.min(1, rpm / (typeof maxRpm === "number" && maxRpm > 0 ? maxRpm : 6000));
 }
 
 // ---- M3 Expressive shapes ------------------------------------------------------------------------

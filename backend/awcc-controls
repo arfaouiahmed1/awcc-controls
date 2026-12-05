@@ -1616,7 +1616,7 @@ def _read_labeled_temp_c(hwmon, target_label, fallback_input):
 
 def get_sensors():
     now_ms = int(time.time() * 1000)
-    cpu_rpm = gpu_rpm = cpu_temp = gpu_temp = None
+    cpu_rpm = gpu_rpm = cpu_temp = gpu_temp = cpu_max_rpm = gpu_max_rpm = None
     v_cpu_rpm = v_gpu_rpm = v_cpu_temp = v_gpu_temp = False
 
     # 1. Read real on-die CPU Package temperature
@@ -1640,6 +1640,9 @@ def get_sensors():
         if gt is not None:
             gpu_temp = gt
             v_gpu_temp = True
+        # The firmware's own top speed per fan (WMAX 0x14/9), so a fan's share is a real percentage.
+        cpu_max_rpm = _read_int_file(aw_hwmon / "fan1_max")
+        gpu_max_rpm = _read_int_file(aw_hwmon / "fan2_max")
 
     # 3. Fall back to dell_ddv only for sensors missing from alienware_wmi
     if cpu_rpm is None or gpu_rpm is None or gpu_temp is None:
@@ -1682,14 +1685,38 @@ def get_sensors():
         "gpu_rpm": gpu_rpm,
         "cpu_temp": cpu_temp,
         "gpu_temp": gpu_temp,
+        "cpu_max_rpm": cpu_max_rpm,
+        "gpu_max_rpm": gpu_max_rpm,
         "valid": {
             "cpu_rpm": v_cpu_rpm,
             "gpu_rpm": v_gpu_rpm,
             "cpu_temp": v_cpu_temp,
             "gpu_temp": v_gpu_temp,
+            "cpu_max_rpm": type(cpu_max_rpm) is int and cpu_max_rpm > 0,
+            "gpu_max_rpm": type(gpu_max_rpm) is int and gpu_max_rpm > 0,
         },
         "sampled_at_ms": now_ms,
     }
+
+# Embedded-controller sensors that Intel's thermal driver names as ACPI thermal zones (ECDV on the G15 5520).
+# About 5 EC interrupts a read, so only the panel's telemetry reads them, never the fan-curve loop.
+BOARD_ZONES = {"TCVR": "cpu_vr_temp", "TGVR": "gpu_vr_temp", "AMBT": "ambient_temp", "VRAM": "vram_temp", "BAT0": "battery_temp"}
+
+
+def read_board_temps():
+    """Named board temperatures in °C, keyed like get_sensors(); a missing or invalid zone is left out."""
+    temps = {}
+    for zone in sorted(THERMAL_BASE.glob("thermal_zone*")):
+        try:
+            key = BOARD_ZONES.get((zone / "type").read_text().strip())
+        except OSError:
+            continue
+        if key and key not in temps:
+            value = _read_valid_temp_c(zone / "temp")
+            if value is not None:
+                temps[key] = value
+    return temps
+
 
 _cpu_util_memo = []
 
@@ -1993,6 +2020,9 @@ def get_status_dict(include_telemetry=True):
     if not include_telemetry:
         return data
     sensors = get_sensors()
+    board = read_board_temps()
+    sensors.update(board)
+    sensors["valid"].update(dict.fromkeys(board, True))
     batt = read_battery_limit()
     extra = get_telemetry_extra()
     data.update({

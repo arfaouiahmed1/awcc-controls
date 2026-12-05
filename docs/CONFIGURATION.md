@@ -16,7 +16,7 @@ All settings live in Settings → Plugins → AWCC Controls and take effect imme
 | Panel density | follow DMS, comfortable, compact | follow DMS |
 | Type style | expressive, restrained | expressive |
 | Spinning fans | on / off (panel, bar and desktop) | on |
-| Power and VRAM, GPU utilization, Thermal limit | on / off | on |
+| Power and VRAM, GPU utilization, Thermal limit, Board temperatures | on / off | on |
 | CPU turbo controls, Turbo status, Section label | on / off | on |
 
 ## Bar

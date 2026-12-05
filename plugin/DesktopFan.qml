@@ -31,6 +31,8 @@ DesktopPluginComponent {
     readonly property var cpuTemp: controller?.sensorNumber("cpu_temp") ?? null
     readonly property var gpuRpm: controller?.sensorNumber("gpu_rpm") ?? null
     readonly property var gpuTemp: controller?.sensorNumber("gpu_temp") ?? null
+    readonly property var cpuMaxRpm: controller?.sensorNumber("cpu_max_rpm") ?? null
+    readonly property var gpuMaxRpm: controller?.sensorNumber("gpu_max_rpm") ?? null
     readonly property var rpm: sensor === "gpu" ? gpuRpm : cpuRpm
     readonly property var temperature: sensor === "gpu" ? gpuTemp : cpuTemp
     readonly property real wallC: (typeof controller?.metricNumber === "function" ? controller.metricNumber("tcc_target_c") : null) ?? 85
@@ -114,6 +116,7 @@ DesktopPluginComponent {
         sensor: root.sensor === "gpu" ? "gpu" : "cpu"
         mirrored: Presentation.fanMirrored(root.mergedSettings, root.sensor === "gpu" ? "gpu" : "cpu")
         rpm: root.rpm
+        maxRpm: root.sensor === "gpu" ? root.gpuMaxRpm : root.cpuMaxRpm
         temperature: root.temperature
         mainReading: root.mainReading
         showTemperature: root.showTemperature
@@ -172,6 +175,7 @@ DesktopPluginComponent {
             effectiveBackgroundOpacity: root.bgOpacity
             topInset: combinedModePill.visible ? combinedModePill.y + combinedModePill.height : 0
             rpm: root.cpuRpm
+            maxRpm: root.cpuMaxRpm
             temperature: root.cpuTemp
             mainReading: root.mainReading
             showTemperature: root.showTemperature
@@ -212,6 +216,7 @@ DesktopPluginComponent {
             effectiveBackgroundOpacity: root.bgOpacity
             topInset: combinedModePill.visible ? combinedModePill.y + combinedModePill.height : 0
             rpm: root.gpuRpm
+            maxRpm: root.gpuMaxRpm
             temperature: root.gpuTemp
             mainReading: root.mainReading
             showTemperature: root.showTemperature

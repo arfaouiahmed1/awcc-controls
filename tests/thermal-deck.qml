@@ -23,7 +23,7 @@ ShellRoot {
         var now=Date.now();
         Dell.AwccService.snapshot={sampled_at_ms:now,mode_sampled_at_ms:now,mode:"Balanced",turbo_mode:"efficient",tcc_target_c:85,cpu_power_w:0,
             gpu_power_w:asleep?null:18,gpu_vram_used_mb:asleep?null:512,gpu_utilization_pct:asleep?null:0,gpu_suspended:!!asleep,
-            sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm}};
+            sensors:{sampled_at_ms:now,valid:{cpu_temp:true,gpu_temp:true,cpu_rpm:true,gpu_rpm:true,gpu_max_rpm:true,gpu_vr_temp:true,vram_temp:true},cpu_temp:cpuTemp,gpu_temp:52,cpu_rpm:0,gpu_rpm:gpuRpm,gpu_max_rpm:4800,gpu_vr_temp:47,vram_temp:45}};
         Dell.AwccService.now=now;Dell.AwccService.healthy=true;
     }
     function settle(item) { for(var child of item?.children ?? [])settle(child);if(typeof item?.forceLayout === "function")item.forceLayout(); }
@@ -60,6 +60,11 @@ ShellRoot {
                     sample(62,2400);
                 }else if(step===2){
                     check(deck.selectedSensor==="gpu"&&named(deck,"instrumentSecondary").text.indexOf("2,400 rpm")>=0,"telemetry refresh preserves selected sensor");
+                    check(named(deck,"instrumentSecondary").text.indexOf("2,400 rpm · 50%")>=0,"fan share uses the firmware maximum: "+named(deck,"instrumentSecondary").text);
+                    check(named(deck,"boardTemps").visible&&named(deck,"gpu_vr_temp").text==="GPU VRM 47°C"&&named(deck,"vram_temp").text==="VRAM temp 45°C","GPU board temperatures shown");
+                    named(deck,"cpuSensor").click();
+                    check(!named(deck,"boardTemps").visible,"no CPU board sensors, no row");
+                    named(deck,"gpuSensor").click();
                     deck.settings={mainReading:"rpm",typeEmphasis:"restrained",accentRole:"secondary",fanAnimation:false};
                 }else if(step===3){
                     check(value.text==="2400"&&named(deck,"instrumentUnit").text==="rpm","RPM-first preference keeps measured value and unit");
