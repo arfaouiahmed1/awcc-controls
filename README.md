@@ -18,6 +18,9 @@
 
 AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. It switches the firmware thermal modes through [AWCC for Linux](https://github.com/tr1xem/AWCC), shows CPU and GPU fan speed and temperature, and can optionally set CPU power limits per mode.
 
+> [!NOTE]
+> **Every mode change makes the whole laptop pause for a moment.** For roughly 50–150 ms the cursor stops and audio can click. This comes from Dell's firmware, not from the plugin: it pauses every CPU core while it changes the thermal mode, and the kernel's own `alienware-wmi` driver gets the same pause. Reading modes and fans doesn't do it, only switching. [More below](#the-pause-on-every-mode-change).
+
 > [!WARNING]
 > **This is a side project that needs more work.** It is tested on one machine, a Dell G15 5520 running CachyOS. It talks to firmware and CPU power settings, so read [Compatibility and warnings](#compatibility-and-warnings) before installing. You're free to fork it and take it further.
 
@@ -33,63 +36,32 @@ AWCC Controls is a DMS plugin for Dell G-series and Alienware laptops on Linux. 
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/controls-dark.png" alt="Thermal panel, dark theme"></td>
-    <td width="50%"><img src="docs/screenshots/controls-light.png" alt="Thermal panel, light theme"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/gmode.png" alt="G-Mode in the panel"></td>
-    <td><img src="docs/screenshots/gpu-asleep.png" alt="GPU tab while the GPU is asleep"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/custom.png" alt="Custom mode: power cap, temperature wall and the CPU fan curve"></td>
-    <td><img src="docs/screenshots/fans-dark.png" alt="CPU and GPU fans on the desktop"></td>
-  </tr>
-</table>
+<p align="center"><img src="docs/screenshots/stage-panel.png" alt="The thermal panel in dark and light themes, and in G-Mode" width="100%"></p>
 
-<p align="center"><img src="docs/screenshots/desktop-widgets.png" alt="Desktop widgets: fan, 30-minute history, mode switcher and power draw" width="760"></p>
+### In the bar
 
-### Bar
+A mode chip and two fan pills. They can be as quiet or as loud as you like:
 
-The mode chip and both fan pills, in a few of the looks the settings allow:
-
-Default<br>
-<img src="docs/screenshots/bar-default.png" alt="Default bar: Balanced, CPU and GPU fan speed and temperature" width="474">
-
-G-Mode with turbo, power cap, load and trend lines<br>
-<img src="docs/screenshots/bar-gaming.png" alt="G-Mode in red with turbo and power cap, fan pills with load and trend lines" width="756">
-
-Separate boxes<br>
-<img src="docs/screenshots/bar-boxes.png" alt="Performance with each fan reading in its own box" width="633">
-
-Icons instead of labels<br>
-<img src="docs/screenshots/bar-icons.png" alt="Fan pills using icons instead of words" width="413">
-
-Minimal<br>
-<img src="docs/screenshots/bar-minimal.png" alt="Icon-only mode chip and temperatures only" width="212">
-
-Light theme<br>
-<img src="docs/screenshots/bar-light.png" alt="The default bar in a light theme" width="474">
-
-GPU asleep<br>
-<img src="docs/screenshots/bar-asleep.png" alt="The GPU pill showing Asleep" width="388">
+<p align="center"><img src="docs/screenshots/stage-bars.png" alt="Bar looks: minimal, icons, default, light theme, GPU asleep, separate boxes, and load with trend lines" width="100%"></p>
 
 ### Mode pop-up
 
+Alt+Q steps through the modes, and the pop-up shows where you are in the cycle.
+
 <p align="center"><img src="docs/screenshots/osd-switch.gif" alt="The pop-up as Alt+Q steps through Performance, Battery Saver, Quiet and Balanced" width="380"></p>
+<p align="center"><img src="docs/screenshots/stage-osd.png" alt="The pop-up for each preset, while a mode is being applied, and for G-Mode" width="100%"></p>
 
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/osd-modes.png" alt="The pop-up for Battery Saver, Quiet, Balanced and Performance" width="336"></td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/osd-applying.png" alt="The pop-up while Performance is being applied" width="336"><br><sub>Applying</sub><br><br>
-      <img src="docs/screenshots/osd-gmode.png" alt="The pop-up for G-Mode" width="216"><br><sub>G-Mode</sub>
-    </td>
-  </tr>
-</table>
+### Custom mode and a sleeping GPU
 
-### Settings
+Set your own power cap, temperature ceiling and fan curve. When the NVIDIA GPU powers down, it reads *Asleep* instead of zeros.
+
+<p align="center"><img src="docs/screenshots/stage-custom.png" alt="Custom mode with power cap, temperature wall and CPU fan curve; the GPU tab and fan cards while the GPU is asleep" width="100%"></p>
+
+### On the desktop
+
+<p align="center"><img src="docs/screenshots/stage-desktop.png" alt="Desktop widgets: fan, 30-minute history, mode switcher, power draw and the CPU and GPU fan cards" width="100%"></p>
+
+<details><summary>Settings</summary>
 
 <table>
   <tr>
@@ -97,8 +69,8 @@ GPU asleep<br>
     <td width="50%" valign="top"><img src="docs/screenshots/settings-bar.png" alt="Bar settings"></td>
   </tr>
 </table>
-
-<details><summary>Panel settings</summary><img src="docs/screenshots/settings-panel.png" alt="Panel settings" width="480"></details>
+<img src="docs/screenshots/settings-panel.png" alt="Panel settings" width="480">
+</details>
 
 ## Quick start
 
@@ -182,7 +154,20 @@ Anything else is untested. If you try it, run `python3 system/check.py --report`
 - **`power-profiles-daemon` or TLP:** they also set the energy preference. Running them alongside tuning means whichever writes last wins.
 - Power limits that are too low make the laptop slow; too high, it runs hotter. Every value is checked against what the CPU reports, your stock values are saved when you turn tuning on, and turning it off puts them back. A reboot also returns everything to firmware defaults.
 
+### The pause on every mode change
+
+Switching the thermal mode briefly freezes the whole machine: every CPU core stops while Dell's firmware (through a System Management Interrupt) applies the change. Measured on the G15 5520, the pause lasts about 50–150 ms, longer when the CPU is in a power-saving state. You may see the cursor stop or hear audio click.
+
+- It happens with every way of switching: AWCC for Linux and the kernel's `alienware-wmi` platform profile pause just as long, so the plugin can't avoid it.
+- Only a real mode change does it. Reading the mode, fan speeds and temperatures, and CPU tuning writes, don't.
+- Automatic switching (on battery, on plug-in, or following DMS's power profile) changes the mode, so it pauses too. If that bothers you, leave automatic switching off.
+
 **What can go wrong, and how to undo it.** The plugin never flashes firmware or changes BIOS settings. Mode changes are the same calls the AWCC app makes. To go back to a clean state, turn CPU tuning off (or reboot), and run `sh system/uninstall.sh` to remove the backend, service and permissions.
+
+## Related projects
+
+- [AWCC for Linux](https://github.com/tr1xem/AWCC): the command-line tool and daemon this plugin drives.
+- [alien-tools](https://github.com/T-Troll/alien-tools) (formerly alienfx-tools): lights, fans and power control for Alienware and Dell G-series laptops on Windows.
 
 ## Docs
 
