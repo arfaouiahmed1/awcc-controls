@@ -2,7 +2,8 @@ import QtQuick
 import qs.Common
 import "." as Local
 
-// A mode glyph that shows a still partial fill while its mode is being applied, then fills and pops once the hardware confirms.
+// A mode glyph that fills from the bottom like a liquid while its mode is being applied, ripples
+// near the top until the hardware confirms, then tops off with a small pop.
 Item {
     id: root
     property string mode: ""
@@ -39,20 +40,28 @@ Item {
         }
     }
 
-    // While applying the level sits still (the firmware freezes the CPU); it only moves once confirmed.
     onApplyingChanged: {
-        settle.stop();
-        if (applying) level = 0.35;
-        else if (animated) settle.restart();
-        else level = 1;
+        rise.stop(); settle.stop();
+        if (!animated) { level = applying ? 0.8 : 1; return; }
+        if (applying) { level = 0; rise.restart(); } else settle.restart();
     }
-    // Opening the pop-up mid-apply shows the still level; opening on a settled mode shows it full, no pop.
-    Component.onCompleted: level = applying ? 0.35 : 1
+    // Opening the pop-up mid-apply starts the fill; opening on a settled mode shows it full, no pop.
+    Component.onCompleted: { level = applying ? 0 : 1; if (applying && animated) rise.restart(); else if (applying) level = 0.8; }
 
+    // Rise to most of the way, then ripple until the change is confirmed.
+    SequentialAnimation {
+        id: rise
+        NumberAnimation { target: root; property: "level"; to: 0.8; duration: 900; easing.type: Easing.OutCubic }
+        SequentialAnimation {
+            loops: Animation.Infinite
+            NumberAnimation { target: root; property: "level"; to: 0.9; duration: 420; easing.type: Easing.InOutSine }
+            NumberAnimation { target: root; property: "level"; to: 0.78; duration: 420; easing.type: Easing.InOutSine }
+        }
+    }
     // Confirmed: top off and pop once.
     ParallelAnimation {
         id: settle
-        NumberAnimation { target: root; property: "level"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "level"; to: 1; duration: 180; easing.type: Easing.OutQuad }
         SequentialAnimation {
             NumberAnimation { target: root; property: "scale"; to: 1.18; duration: 140; easing.type: Easing.OutQuad }
             NumberAnimation { target: root; property: "scale"; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
