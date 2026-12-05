@@ -12,6 +12,7 @@ Each release lists what was **Added**, **Changed** and **Fixed**.
 - Installing or updating turns off the old `dell-g15-ac-switch` service. It switched modes on plug and unplug alongside the plugin, so each plug event changed the mode twice, and every mode change briefly freezes the CPU. Its Quiet-on-battery moves to the plugin's "On battery" setting unless you already picked one.
 
 ### Changed
+- The system hitch on a mode switch is about half as long (around 40–50 ms, down from up to 160 ms). Dell's firmware pauses the whole machine while it changes mode, and that pause runs at the CPU's current speed; the energy preference is now held at performance for that moment.
 - Mode switches are about twice as fast (around 0.2 s in the backend, down from up to 0.5 s). With CPU tuning on, turbo no longer turns off and back on at every switch, only when the new mode changes it.
 
 ## 2.1.2 – 2026-12-05
