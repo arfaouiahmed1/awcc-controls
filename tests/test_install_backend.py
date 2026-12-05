@@ -32,8 +32,6 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
     f.write(json.dumps([os.path.basename(sys.argv[0])] + sys.argv[1:]) + '\\n')
 if os.path.basename(sys.argv[0]) == 'systemctl' and 'start' in sys.argv and os.environ.get('FAIL_START'):
     sys.exit(1)
-if 'dell-g15-ac-switch.service' in sys.argv and ('is-enabled' in sys.argv or 'is-active' in sys.argv) and not os.environ.get('LEGACY'):
-    sys.exit(1)
 '''
         for name in ("systemctl", "systemd-analyze"):
             p = self.bin / name
@@ -52,7 +50,6 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
 
     def install(self, **extra):
         env = dict(os.environ, HOME=str(self.home), XDG_STATE_HOME=str(self.home / ".local/state"),
-                   XDG_CONFIG_HOME=str(self.home / ".config"),
                    PATH=str(self.bin) + ":/usr/bin:/bin", TEST_TRACE=str(self.trace), **extra)
         return subprocess.run(["sh", str(self.source / "system/install-backend.sh")],
                               env=env, capture_output=True, text=True, timeout=20)
@@ -80,29 +77,6 @@ with open(os.environ['TEST_TRACE'], 'a') as f:
         self.assertGreater(calls.index(["systemctl", "--user", "start", "--no-block", curve]), start)
         self.assertTrue((self.home / ".config/systemd/user" / curve).is_file())
         self.assertTrue(all(c[0] in ("systemctl", "systemd-analyze", "backend") for c in calls))
-
-    def test_old_ac_switcher_is_turned_off_and_its_battery_mode_kept(self):
-        settings = self.home / ".config/dms/plugin_settings.json"
-        settings.parent.mkdir(parents=True)
-        settings.write_text(json.dumps({"other": {"x": 1}}))
-        result = self.install(LEGACY="1")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(["systemctl", "--user", "disable", "--now", "dell-g15-ac-switch.service"], self.calls())
-        data = json.loads(settings.read_text())
-        self.assertEqual(data["awccControls"]["onBatteryMode"], "quiet")
-        self.assertEqual(data["other"], {"x": 1})
-
-    def test_a_battery_mode_already_chosen_is_kept(self):
-        settings = self.home / ".config/dms/plugin_settings.json"
-        settings.parent.mkdir(parents=True)
-        settings.write_text(json.dumps({"awccControls": {"onBatteryMode": "battery"}}))
-        self.install(LEGACY="1")
-        self.assertEqual(json.loads(settings.read_text())["awccControls"]["onBatteryMode"], "battery")
-
-    def test_no_old_ac_switcher_means_no_change(self):
-        self.install()
-        self.assertFalse(any("dell-g15-ac-switch.service" in c and "disable" in c for c in self.calls()))
-        self.assertFalse((self.home / ".config/dms/plugin_settings.json").exists())
 
     def test_failed_start_reports_backup_and_does_not_announce_success(self):
         result = self.install(FAIL_START="1")

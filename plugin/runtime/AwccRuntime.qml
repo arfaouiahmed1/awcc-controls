@@ -67,22 +67,8 @@ Item {
         confirmedIdentity = state.display;
         busy=state.busy; pending=state.pending; queueTargets=State.project(state); healthy=state.healthy; error=state.error; now=Date.now();
     }
-    // Every firmware mode write freezes the whole machine for 40-125 ms. When the mode pop-up shows, the write
-    // waits until the pop-up reports its slide has finished (osdStill), so the freeze doesn't land mid-slide.
-    // The cap covers a pop-up that never gets on screen.
-    readonly property int osdHoldCapMs: 700
-    property var heldArgs: null
-    Timer {id:settle;interval:root.osdHoldCapMs;onTriggered:root.osdStill()}
-    function osdStill() {if(!heldArgs)return;settle.stop();var args=heldArgs;heldArgs=null;start(args);}
     function launch(args) {
         if(!args)return;
-        if(state.kind==="action" && ["set","toggle-g","custom"].indexOf(args[0])>=0
-                && (SettingsData.pluginSettings.awccControls?.osdEnabled ?? true)) {
-            heldArgs=args; settle.restart(); publish(); return;
-        }
-        start(args);
-    }
-    function start(args) {
         output=""; errors=""; requestId++;
         worker.command=["/usr/bin/timeout","--signal=TERM","--kill-after=2s",state.kind==="action"?"60s":"12s",executable].concat(args);
         worker.running=true; startupWatch.restart();publish();

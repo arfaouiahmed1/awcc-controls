@@ -7,7 +7,6 @@ TCC cooling device. Every change is serialized, verified by reading it back, and
 """
 
 import sys
-import contextlib
 import os
 import subprocess
 import json
@@ -328,36 +327,6 @@ def read_platform_profile_mode():
     return None
 
 
-@contextlib.contextmanager
-def fast_cpu():
-    """A firmware mode change pauses every core, and the pause runs at the CPU's current speed: about 48 ms
-    with the energy preference at performance, 70-90 ms at power. Hold performance for the write, then put
-    back what was there (the new mode's own preference is applied after)."""
-    saved = {}
-    for path in CPUFREQ_BASE.glob("cpu[0-9]*/cpufreq/energy_performance_preference"):
-        try:
-            value = path.read_text().strip()
-            if value != "performance":
-                path.write_text("performance\n")
-                saved[path] = value
-        except OSError:
-            pass
-    try:
-        yield
-    finally:
-        for path, value in saved.items():
-            try:
-                path.write_text(value + "\n")
-            except OSError:
-                pass
-
-
-def set_firmware_mode(cmd):
-    """One firmware mode write (preset, gmode or manual), kept as short as the firmware allows."""
-    with fast_cpu():
-        return run_awcc([cmd])
-
-
 def get_current_mode(prefer_sysfs=True):
     """Query the thermal mode via alienware-wmi sysfs (a live firmware read, ~75 ms faster than
     spawning awcc), else the awcc CLI."""
@@ -437,7 +406,7 @@ def ensure_fan_boost_zero(restore_mode):
         if restore_cmd is None:
             print(f"Error: cannot restore unknown preset '{restore_mode}' after fan reset", file=sys.stderr)
             return False
-        result = set_firmware_mode(restore_cmd)
+        result = run_awcc([restore_cmd])
         if result["exit"] != 0 or result["timed_out"]:
             print(f"Error: AWCC could not restore {restore_mode} after fan reset", file=sys.stderr)
             return False
@@ -714,7 +683,7 @@ def apply_custom_policy(power_w, target_c):
                 if result['exit'] != 0 or result['timed_out'] or read_turbo() is not False: raise RuntimeError('cannot suspend turbo')
             current = get_current_mode()
             if current in NORMAL_CYCLE: save_prev_mode(current)
-            result = set_firmware_mode('manual')
+            result = run_awcc(['manual'])
             if result['exit'] != 0 or result['timed_out'] or get_current_mode() != 'Custom': raise RuntimeError('Custom firmware read-back failed')
             if not _apply_custom_controls(policy, turbo='full'): raise RuntimeError('Custom CPU read-back failed')
             if custom_fan_offsets() is None: raise RuntimeError('Custom fan-offset read-back unavailable')
@@ -767,10 +736,8 @@ def _apply_turbo_policy(profile, power_w=None, target_c=None):
     if current is None:
         print("Error: intel_pstate no_turbo unavailable", file=sys.stderr)
         return False
-    # Toggle turbo only when the profile changes it: an off/on pulse stalls every core, which shows as a
-    # hitch on each mode switch. Limits written while turbo stays on are each read back, and a failure
-    # falls back to the safe CPU state.
-    if current and not wanted_turbo:
+    # Don't leave an already-boosting CPU unrestricted while constructing a new policy.
+    if current:
         result = run_awcc(["setturbo", "0"])
         if result["exit"] != 0 or result["timed_out"] or read_turbo() is not False:
             print("Error: cannot suspend turbo before applying policy", file=sys.stderr)
@@ -786,7 +753,7 @@ def _apply_turbo_policy(profile, power_w=None, target_c=None):
     if not set_max_perf(target):
         print(f"Error: max_perf_pct write/read-back failed for {target}%", file=sys.stderr)
         return False
-    if wanted_turbo and not current:
+    if wanted_turbo:
         result = run_awcc(["setturbo", "1"])
         if result["exit"] != 0 or result["timed_out"]:
             print("Error: AWCC could not enable turbo", file=sys.stderr)
@@ -1201,7 +1168,7 @@ def set_mode(target):
             print(f"Error: cannot engage G-Mode from unverified mode '{current}'", file=sys.stderr)
             return None
         if current != expected or expected == "G-Mode":
-            result = set_firmware_mode(cmd)
+            result = run_awcc([cmd])
             if result["exit"] != 0 or result["timed_out"]:
                 print(f"Error: AWCC set '{cmd}' failed (exit {result['exit']}): {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
                 return None
@@ -1229,7 +1196,7 @@ def _restore_saved_preset(current=None):
         return None
     if current != previous:
         command = VALID_MODES[previous.lower()]
-        result = set_firmware_mode(command)
+        result = run_awcc([command])
         if result["exit"] != 0 or result["timed_out"]:
             print(f"Error: AWCC could not restore {previous}", file=sys.stderr)
             return None
@@ -1404,7 +1371,7 @@ def toggle_g():
         if current not in NORMAL_CYCLE:
             print(f"Error: cannot engage G-Mode from unverified mode '{current}'", file=sys.stderr)
             return None
-        result = set_firmware_mode("gmode")
+        result = run_awcc(["gmode"])
         if result["exit"] != 0 or result["timed_out"]:
             print(f"Error: AWCC G-Mode engage failed: {(result['stderr'] or result['stdout']).strip()[:300]}", file=sys.stderr)
             return None
@@ -1429,7 +1396,7 @@ def cycle_mode():
             return None
         presets = [mode for mode in NORMAL_CYCLE if mode_supported(mode) or mode == current]
         target = presets[(presets.index(current) + 1) % len(presets)]
-        result = set_firmware_mode(VALID_MODES[target.lower()])
+        result = run_awcc([VALID_MODES[target.lower()]])
         if result["exit"] != 0 or result["timed_out"]:
             print(f"Error: AWCC cycle to '{target}' failed", file=sys.stderr)
             return None
@@ -2186,7 +2153,7 @@ def set_boost(which, value):
             if previous not in NORMAL_CYCLE:
                 print("Error: previous preset missing/invalid; fan reset left AWCC in Custom", file=sys.stderr)
                 return None
-            result = set_firmware_mode(VALID_MODES[previous.lower()])
+            result = run_awcc([VALID_MODES[previous.lower()]])
             if result["exit"] != 0 or result["timed_out"]:
                 print(f"Error: AWCC could not restore {previous} after fan reset", file=sys.stderr)
                 return None

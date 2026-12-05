@@ -41,7 +41,7 @@ ShellRoot {
                 var step = root.script[root.next++][1];
                 if (step.end) { console.info("DELL_SMOKE_PASS: pop-up frames saved: " + root.frame); Qt.quit(); return; }
                 if (step.queue) fake.queueTargets = step.queue;
-                if (step.confirm) { fake.displayIdentity = {mode: step.confirm, turbo: "efficient"}; fake.queueTargets = []; }  // the runtime's order
+                if (step.confirm) { fake.queueTargets = []; fake.displayIdentity = {mode: step.confirm, turbo: "efficient"}; }
             }
             if (!root.osd.shouldBeVisible) return;
             var n = root.frame++;

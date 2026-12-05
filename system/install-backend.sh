@@ -33,29 +33,6 @@ systemctl --user stop "$unit" 2>/dev/null || true
 curve_was_running=0
 if systemctl --user is-active --quiet "$curve" 2>/dev/null; then curve_was_running=1; fi
 systemctl --user stop "$curve" 2>/dev/null || true
-# Dell G15 Controls' old AC/battery switcher fights the plugin's own switching: each plug event changed
-# the mode twice, and every mode change freezes the CPU for a moment. Turn it off and keep its
-# Quiet-on-battery behaviour in the plugin, unless a battery mode is already chosen there.
-legacy=dell-g15-ac-switch.service
-if systemctl --user is-enabled --quiet "$legacy" 2>/dev/null || systemctl --user is-active --quiet "$legacy" 2>/dev/null; then
-    systemctl --user disable --now "$legacy" 2>/dev/null || true
-    python3 - "${XDG_CONFIG_HOME:-$HOME/.config}/dms/plugin_settings.json" <<'EOF' || true
-import json, os, sys
-path = sys.argv[1]
-try:
-    data = json.load(open(path))
-except (OSError, ValueError):
-    data = {}
-settings = data.setdefault("awccControls", {})
-if settings.get("onBatteryMode", "off") == "off":
-    settings["onBatteryMode"] = "quiet"
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
-EOF
-    echo "Turned off the old dell-g15-ac-switch service; AWCC Controls switches modes on battery itself (Settings > Bar > Automatic switching)."
-fi
 trap 'printf "Installation failed; inspect the CPU policy and journal. Backup: %s\n" "$backup" >&2' 0
 staged=$(mktemp "$HOME/.local/bin/.awcc-controls.XXXXXX")
 install -m 0755 "$source_backend" "$staged"

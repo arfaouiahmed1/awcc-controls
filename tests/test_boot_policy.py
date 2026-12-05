@@ -354,24 +354,6 @@ class CpuPolicyTests(unittest.TestCase):
         self.assertFalse(self.m.set_power_limits(0, 40))
         self.assertFalse(self.m.set_power_limits(40, 1000))
 
-    def test_the_firmware_write_runs_with_the_cpu_at_full_speed(self):
-        # The firmware's pause runs at the CPU's current speed, so the write holds EPP at performance.
-        epp = sorted(self.m.CPUFREQ_BASE.glob("cpu[0-9]*/cpufreq/energy_performance_preference"))
-        self.assertTrue(epp, "fixture has EPP files")
-        for path in epp: path.write_text("power\n")
-        seen = []
-        real = self.m.run_awcc
-        def watch(args, **kwargs):
-            if args[0] in self.m.CMD_TO_DISPLAY: seen.append({p.read_text().strip() for p in epp})
-            return real(args, **kwargs)
-        self.m.run_awcc = watch
-        self.addCleanup(setattr, self.m, "run_awcc", real)
-        self.m.set_tuning(False)
-        for path in epp: path.write_text("power\n")
-        self.assertEqual(self.m.set_mode("quiet"), "Quiet")
-        self.assertEqual(seen, [{"performance"}])
-        self.assertEqual({p.read_text().strip() for p in epp}, {"power"}, "put back after the write")
-
     def test_native_alienware_wmi_sysfs_reads_zero_awcc_calls(self):
         self.put("platform-profile/platform-profile-0/name", "alienware-wmi")
         self.put("platform-profile/platform-profile-0/profile", "balanced")
