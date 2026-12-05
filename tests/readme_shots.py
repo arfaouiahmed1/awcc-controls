@@ -66,9 +66,11 @@ def backdrop(w, h, ghosts, glows, seed=3):
     return img
 
 
-def card(name, scale=1.0, angle=0.0, radius=22):
-    """A screenshot with rounded corners and a soft shadow, optionally tilted."""
+def card(name, scale=1.0, angle=0.0, radius=22, crop=None):
+    """A screenshot with rounded corners and a soft shadow, optionally tilted or cut to `crop` px tall."""
     shot = Image.open(SHOTS / name).convert("RGBA")
+    if crop and shot.height > crop:
+        shot = shot.crop((0, 0, shot.width, crop))
     if scale != 1.0:
         shot = shot.resize((round(shot.width * scale), round(shot.height * scale)), Image.LANCZOS)
     mask = Image.new("L", shot.size, 0)
@@ -156,5 +158,15 @@ def osd():
     save(img, "stage-osd.png")
 
 
+def settings():
+    # Three settings tabs side by side, cut to their top half, with a slight tilt each way.
+    img = backdrop(1280, 600, [("purple", 0.5, 0.0, 300, 9, 0.07, 0.0), ("balanced", 0.02, 0.9, 300, 6, 0.07, 0.3),
+                               ("gmode", 0.98, 0.95, 320, 12, 0.32, 0.1)],
+                   [("purple", 0.5, 0.55, 420), ("quiet", 0.15, 0.6, 220), ("performance", 0.85, 0.6, 220)])
+    for name, x, angle in (("settings-bar.png", 225, 3), ("settings-tuning.png", 1055, -3), ("settings-panel.png", 640, 0)):
+        place(img, card(name, 0.4, angle, 18, crop=1150), x, 300 + (0 if angle == 0 else 22))
+    save(img, "stage-settings.png")
+
+
 if __name__ == "__main__":
-    panel(); custom(); desktop(); bars(); osd()
+    panel(); custom(); desktop(); bars(); osd(); settings()

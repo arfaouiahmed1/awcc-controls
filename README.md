@@ -61,15 +61,23 @@ Set your own power cap, temperature ceiling and fan curve. When the NVIDIA GPU p
 
 <p align="center"><img src="docs/screenshots/stage-desktop.png" alt="Desktop widgets: fan, 30-minute history, mode switcher, power draw and the CPU and GPU fan cards" width="100%"></p>
 
-<details><summary>Settings</summary>
+### Settings
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/settings-tuning.png" alt="CPU tuning settings"></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/settings-bar.png" alt="Bar settings"></td>
-  </tr>
-</table>
-<img src="docs/screenshots/settings-panel.png" alt="Panel settings" width="480">
+Five tabs in Settings → Plugins → AWCC Controls, each with a live preview of what it changes.
+
+<p align="center"><img src="docs/screenshots/stage-settings.png" alt="The Bar, Panel and CPU tuning settings tabs" width="100%"></p>
+
+<details><summary><b>Every settings tab at full size</b></summary>
+<br>
+
+| Panel | Bar | Fans |
+|---|---|---|
+| <img src="docs/screenshots/settings-panel.png" alt="Panel settings"> | <img src="docs/screenshots/settings-bar.png" alt="Bar settings"> | <img src="docs/screenshots/settings-fan.png" alt="Fan pill settings"> |
+
+| Desktop | CPU tuning |
+|---|---|
+| <img src="docs/screenshots/settings-desktop.png" alt="Desktop widget settings"> | <img src="docs/screenshots/settings-tuning.png" alt="CPU tuning settings"> |
+
 </details>
 
 ## Quick start
