@@ -68,17 +68,17 @@ Item {
         busy=state.busy; pending=state.pending; queueTargets=State.project(state); healthy=state.healthy; error=state.error; now=Date.now();
     }
     // Every firmware mode write freezes the whole machine for 40-125 ms. When the mode pop-up shows, the write
-    // waits until the pop-up has finished moving in, so the freeze lands while nothing on screen moves.
-    readonly property int osdSettleMs: 300
-    property double pressedAt: 0
+    // waits until the pop-up reports its slide has finished (osdStill), so the freeze doesn't land mid-slide.
+    // The cap covers a pop-up that never gets on screen.
+    readonly property int osdHoldCapMs: 700
     property var heldArgs: null
-    Timer {id:settle;onTriggered:{var args=root.heldArgs;root.heldArgs=null;root.start(args);}}
+    Timer {id:settle;interval:root.osdHoldCapMs;onTriggered:root.osdStill()}
+    function osdStill() {if(!heldArgs)return;settle.stop();var args=heldArgs;heldArgs=null;start(args);}
     function launch(args) {
         if(!args)return;
-        var wait=osdSettleMs-(Date.now()-pressedAt);
-        if(state.kind==="action" && ["set","toggle-g","custom"].indexOf(args[0])>=0 && wait>0
+        if(state.kind==="action" && ["set","toggle-g","custom"].indexOf(args[0])>=0
                 && (SettingsData.pluginSettings.awccControls?.osdEnabled ?? true)) {
-            heldArgs=args; settle.interval=wait; settle.restart(); publish(); return;
+            heldArgs=args; settle.restart(); publish(); return;
         }
         start(args);
     }
@@ -98,7 +98,7 @@ Item {
     property var history: []
     onSnapshotChanged: history=Model.appendHistory(history,{cpu_temp:sensorNumber("cpu_temp"),gpu_temp:sensorNumber("gpu_temp"),
         cpu_rpm:sensorNumber("cpu_rpm"),gpu_rpm:sensorNumber("gpu_rpm")},Date.now())
-    function act(kind,value) {pressedAt=Date.now();var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}
+    function act(kind,value) {var next=State.request(state,kind,value,Date.now());if(state.rejected)rejectedAt=Date.now();publish();launch(next);return !state.rejected;}
     function sensorNumber(key) {
         var data=snapshot?.sensors;
         return healthy && data ? Model.sensor(data,key,now) : null;

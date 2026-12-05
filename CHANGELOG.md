@@ -6,7 +6,7 @@ Each release lists what was **Added**, **Changed** and **Fixed**.
 
 ### Fixed
 - The Battery Saver icon's plus no longer clogs at small sizes.
-- The mode pop-up no longer stutters on a switch. The firmware write now waits until the pop-up has finished appearing (about 0.3 s after the key press), so its freeze lands while nothing moves.
+- The mode pop-up no longer stutters on a switch. The firmware write now waits until the pop-up has finished sliding, so the brief freeze doesn't land mid-slide.
 - Installing or updating turns off the old `dell-g15-ac-switch` service. It switched modes on plug and unplug alongside the plugin, so each plug event changed the mode twice, and every mode change briefly freezes the CPU. Its Quiet-on-battery moves to the plugin's "On battery" setting unless you already picked one.
 
 ### Changed

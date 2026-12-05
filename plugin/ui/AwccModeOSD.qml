@@ -60,14 +60,17 @@ DOSD {
         // Set once on creation, then moved one notch at a time (a binding here would move it twice).
         property int position: 4
         property bool ready: false
-        Component.onCompleted: { position = 4 + Math.max(0, target); ready = true; }
+        Component.onCompleted: { position = 4 + Math.max(0, target); ready = true; still.restart(); }
         property bool snapping: false
         onTargetChanged: {
             if (!ready || target < 0) return;
             var delta = ((target - position % 4) + 4) % 4;
             position += delta === 3 ? -1 : delta;
             wrap.restart();
+            still.restart();
         }
+        // Tells the runtime the slide is over, so the firmware's freeze doesn't land mid-slide.
+        Timer { id: still; interval: 300; onTriggered: root.controller?.osdStill?.() }
         Timer {
             id: wrap
             interval: 320
